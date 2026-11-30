@@ -14,6 +14,13 @@
  * schedule.json stays. Outside the range, the day is the normal grid again.
  * Christmas or New Year's is another object in that file, not a code change.
  *
+ * specials.json is optional. A dated special plays in the first gap between
+ * episodes at or after a clock time: the episode before it finishes, the
+ * parts play back to back, and any show the special would have cut into is
+ * left off the air. The next show that still starts on its mark is unchanged.
+ * The eight-minute episode rule does not apply. Outside the listed dates,
+ * the day is the normal grid.
+ *
  * This is the stand-in for a real encoder, so a test night can go out before
  * Icecast exists. To move over later:
  *   1. Run Liquidsoap against this same schedule.json: same Eastern blocks,
@@ -54,7 +61,7 @@
   var TZ = 'America/New_York';
   var DAY = 86400;
   var BLOCKS = [], byId = {}, byTheme = {}, SCHED = null, CAT = null;
-  var BREAK_MIN = 18, IDENT = '', UPNEXT = {}, PACK = null, HOLIDAYS = null;
+  var BREAK_MIN = 18, IDENT = '', UPNEXT = {}, PACK = null, HOLIDAYS = null, SPECIALS = null;
   var poolCache = {}, planCache = {}, zoneFmt = {};
   var booted = false, fail = null, clockMs = null, timer = null, obs = null;
   var state = {
@@ -520,10 +527,84 @@
     });
     return items;
   }
+
+  // A special is not a catalog episode, so the eight-minute rule never sees it.
+  // It starts at the first episode boundary at or after its clock time. Shows
+  // it would overlap are omitted whole. The next show that still begins on its
+  // original mark is left where the grid put it.
+  function specialUrl(url){
+    if (!url) return '';
+    if (/^(https?:|\/)/.test(url)) return url;
+    return asset('live/' + String(url).replace(/^\//, ''));
+  }
+  function specialsFor(dateKey){
+    var list = (SPECIALS && SPECIALS.specials) || [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s || s.date !== dateKey) continue;
+      if ((s.tz || TZ) !== TZ) continue;
+      out.push(s);
+    }
+    out.sort(function(a, b){ return hhmm(a.after) - hhmm(b.after); });
+    return out;
+  }
+  function makeSpecialItem(block, start, dur, spec, part){
+    var it = baseFields(block, start, dur, 'special');
+    it.showName = spec.title || 'Special';
+    it.title = spec.credit || '';
+    it.credit = spec.credit || '';
+    it.url = specialUrl(part && part.url);
+    it.specialId = spec.id || '';
+    it.part = (part && part.id) || '';
+    it.trimmed = false;
+    it.holiday = false;
+    return it;
+  }
+  function placeSpecial(items, spec){
+    var anchor = hhmm(spec.after);
+    var parts = (spec.parts || []).filter(function(p){ return p && +p.dur > 0 && p.url; });
+    if (!parts.length) return items;
+    var bi = -1;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.kind !== 'break' || it.start + 1e-4 < anchor) continue;
+      var prev = items[i - 1];
+      if (!prev || (prev.kind !== 'show' && prev.kind !== 'special')) continue;
+      bi = i;
+      break;
+    }
+    if (bi < 0) return items;
+    var start = items[bi].start;
+    var end = start;
+    for (var p = 0; p < parts.length; p++) end += +parts[p].dur;
+    var resume = items.length;
+    for (var j = bi + 1; j < items.length; j++) {
+      if (items[j].kind === 'show' && items[j].start + 1e-4 >= end) { resume = j; break; }
+    }
+    var resumeAt = resume < items.length ? items[resume].start : DAY;
+    var host = items[bi];
+    var mid = [], cursor = start;
+    for (var n = 0; n < parts.length; n++) {
+      var d = +parts[n].dur;
+      mid.push(makeSpecialItem(host, cursor, d, spec, parts[n]));
+      cursor += d;
+    }
+    if (resumeAt - cursor > 0.001) mid.push(makeBreak(host, cursor, resumeAt - cursor));
+    return items.slice(0, bi).concat(mid, items.slice(resume));
+  }
+  function insertSpecials(dateKey, items){
+    var specs = specialsFor(dateKey);
+    if (!specs.length) return items;
+    var out = items;
+    for (var i = 0; i < specs.length; i++) out = placeSpecial(out, specs[i]);
+    return out;
+  }
+
   var linked = {};
   function assemble(dateKey){
     if (linked[dateKey]) return linked[dateKey];
-    var items = buildItems(dateKey);
+    var items = insertSpecials(dateKey, buildItems(dateKey));
     var tomorrow = buildItems(addDays(dateKey, 1));
     var first = null;
     for (var i = 0; i < tomorrow.length; i++) if (tomorrow[i].kind === 'show') { first = tomorrow[i]; break; }
@@ -550,7 +631,7 @@
           ? "You're listening to Old Time Radio on listen O T R dot com. Up next, " + following.showName + '.'
           : "You're listening to Old Time Radio on listen O T R dot com.";
       }
-      if (it.kind === 'show') following = it;
+      if (it.kind === 'show' || it.kind === 'special') following = it;
     }
     // A break at the end of the day points at tomorrow only when `following`
     // was still `first` as we walked onto it. Shows earlier in the day take
@@ -567,6 +648,7 @@
       showId: it.showId || null, epIndex: it.epIndex == null ? null : it.epIndex,
       show: it.showName || null, title: it.title || null, date: it.date || null,
       trimmed: !!it.trimmed, holiday: !!it.holiday, audio: it.audio || null, url: it.url || null,
+      credit: it.credit || null, specialId: it.specialId || null, part: it.part || null,
       line: it.line || null, nextShowId: it.nextShowId || null, nextShow: it.nextShow || null,
       nextTitle: it.nextTitle || null, nextDate: it.nextDate || null, nextStart: it.nextStart == null ? null : it.nextStart,
       nextEp: it.nextEp || null, epId: it.epId || null,
@@ -580,7 +662,9 @@
     var stamp = ms == null ? nowMs() : ms;
     var w = wallClock(stamp);
     var items = assemble(w.dateKey).items;
-    var sec = Math.floor(w.sod);
+    // Fractional starts (a special's second part) have to be found by the real
+    // offset. Integer episode starts land on the same item either way.
+    var sec = w.sod;
     if (sec >= DAY) sec = DAY - 1;
     if (sec < 0) sec = 0;
     var lo = 0, hi = items.length - 1;
@@ -600,6 +684,22 @@
   function lineupRows(dateKey){
     var items = assemble(dateKey).items, map = {}, rows = [];
     items.forEach(function(it){
+      if (it.kind === 'special') {
+        var key = 'special:' + (it.specialId || it.start);
+        var specRow = map[key];
+        if (!specRow) {
+          specRow = {
+            id: key, start: it.start, end: it.start + it.dur,
+            time: clock12(it.start / 60), label: 'Special', theme: it.theme,
+            night: !!it.night, shows: [{
+              showId: null, show: it.showName, title: it.credit || it.title || '', date: '', epIndex: null
+            }]
+          };
+          map[key] = specRow;
+          rows.push(specRow);
+        } else specRow.end = it.start + it.dur;
+        return;
+      }
       if (it.kind !== 'show') return;
       var row = map[it.blockId];
       if (!row) {
@@ -680,7 +780,10 @@
     if (tailSum > br.dur) tailSum = br.dur;
     var tailAt = Math.max(0, br.dur - tailSum);
     var fillers = [], cursor = 0, guard = 0;
-    while (tailAt - cursor > 3.5 && guard++ < 80) {
+    // A recovery gap after a special can be most of a half hour. Short breaks
+    // still stop once they are full, so the higher cap does not add clips there.
+    var guardMax = Math.max(80, Math.ceil((br.dur || 0) / 2.5) + 8);
+    while (tailAt - cursor > 3.5 && guard++ < guardMax) {
       var room = tailAt - cursor - 0.35;
       if (room < 3.2) break;
       var piece = pickFiller(String(br.start) + ':' + guard, room);
@@ -701,13 +804,15 @@
     tail.forEach(function (c) { c.at0 = at; at += c.dur; });
     return fillers.concat(tail);
   }
-  function init(catalog, schedule, pack, holidays){
+  function init(catalog, schedule, pack, holidays, specials){
     CAT = catalog;
     SCHED = schedule;
     PACK = pack || null;
     HOLIDAYS = holidays || null;
+    SPECIALS = specials || null;
     poolCache = {};
     planCache = {};
+    linked = {};
     setZone(schedule.tz || TZ);
     catalog.shows.forEach(function(s){
       if (!s || !s.eps || !s.eps.length || s.adv || s.id === 'commercials') return;
@@ -732,8 +837,13 @@
       if (r.status === 404) return null;
       if (!r.ok) throw new Error('holidays HTTP ' + r.status);
       return r.json();
+    }),
+    fetch(asset('live/specials.json'), { cache: 'no-cache' }).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('specials HTTP ' + r.status);
+      return r.json();
     })
-  ]).then(function(pair){ init(pair[0], pair[1], pair[2], pair[3]); }).catch(function(e){ fail = e; throw e; });
+  ]).then(function(pair){ init(pair[0], pair[1], pair[2], pair[3], pair[4]); }).catch(function(e){ fail = e; throw e; });
 
   function absUrl(url){ return new URL(url, location.origin).href; }
   function hold(){ state.hold = true; try { audio.pause(); } catch (e) {} }
@@ -838,7 +948,7 @@
     var a = onAir();
     var t = seekTarget(a);
     // A finished announcer clip must not leave the episode stuck on hold.
-    if (state.hold && a && a.kind === 'show' && t.url) {
+    if (state.hold && a && (a.kind === 'show' || a.kind === 'special') && t.url) {
       state.hold = false;
       state.loadedKey = null;
     }
@@ -851,7 +961,7 @@
     if (hearingClip && a.kind === 'break' && audio.currentTime + 0.45 < (t.at || 0)) return;
     if (state.loadedKey !== token) { load(a); setMedia(a); return; }
     if (state.hold || !t.url) {
-      if (a.kind === 'show' && t.url) {
+      if ((a.kind === 'show' || a.kind === 'special') && t.url) {
         state.hold = false;
         state.loadedKey = null;
         load(a);
@@ -879,8 +989,10 @@
     try {
       if (state.mediaKey === a.key) return;
       state.mediaKey = a.key;
-      var title = a.kind === 'break' ? 'Station break' : (airTitle(a.title, a.date) || a.show || 'Listenotr Radio');
-      var artist = a.kind === 'break' ? 'Listenotr Radio' : (a.show || 'Listenotr Radio');
+      var title = a.kind === 'break' ? 'Station break'
+        : (a.kind === 'special' ? (a.show || 'Listenotr Radio') : (airTitle(a.title, a.date) || a.show || 'Listenotr Radio'));
+      var artist = a.kind === 'break' ? 'Listenotr Radio'
+        : (a.kind === 'special' ? (a.credit || a.title || 'Listenotr Radio') : (a.show || 'Listenotr Radio'));
       navigator.mediaSession.metadata = new MediaMetadata({ title: title, artist: artist, album: 'Listenotr Radio' });
       navigator.mediaSession.setActionHandler('play', function(){
         if (!state.started || state.userPaused) userPlay(); else setMuted(false);
@@ -1350,6 +1462,8 @@
     failed: function(){ return fail ? String(fail.message || fail) : ''; },
     onAir: function(ms){ return onAir(ms); },
     day: function(dateKey){ return assemble(dateKey).items.map(function(it){ return plain(it); }); },
+    // The grid before dated specials. Same episodes, same start times.
+    grid: function(dateKey){ return buildItems(dateKey).map(function(it){ return plain(it); }); },
     lineup: function(dateKey){ return lineupRows(dateKey); },
     wall: function(ms){ return wallClock(ms == null ? nowMs() : ms); },
     unixFor: function(dateKey, sod){ return unixFor(dateKey, sod); },
