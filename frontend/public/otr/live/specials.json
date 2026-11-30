@@ -1,0 +1,51 @@
+{
+  "_readme": [
+    "Dated historic specials for Listenotr Radio. schedule.json stays the daily block grid, and holidays.json is not used for these.",
+    "A special airs on one Eastern civil date, in the first gap between episodes at or after `after` (America/New_York, HH:MM). It starts when that episode ends. Parts play back to back, intro first. Durations are seconds.",
+    "The eight-minute episode rule does not apply here. A part may be a short introduction. Anything under a minute is still played.",
+    "The special is never cut into a show. If it runs longer than the gap, the shows it would have overlapped are left off the air entirely, and the next show that still starts on its original mark plays whole. Outside the listed dates the day is the normal grid.",
+    "A part url that starts with http is streamed from there, the same way catalog episodes stream from archive.org. Any other url is a file under live/."
+  ],
+  "specials": [
+    {
+      "id": "fdr-day-of-infamy-1941-noon",
+      "date": "2026-12-08",
+      "tz": "America/New_York",
+      "after": "12:30",
+      "title": "FDR Address to Congress, December 8, 1941",
+      "credit": "Courtesy of the Franklin D. Roosevelt Library Digital Archives",
+      "parts": [
+        {
+          "id": "intro",
+          "url": "specials/fdr-day-of-infamy-1941-12-08-intro.mp3",
+          "dur": 27.193469
+        },
+        {
+          "id": "speech",
+          "url": "https://archive.org/download/FranklinDelanoRooseveltDayOfInfamySpeech/FDR_pearlharborspeech.mp3",
+          "dur": 520.49
+        }
+      ]
+    },
+    {
+      "id": "fdr-day-of-infamy-1941-evening",
+      "date": "2026-12-08",
+      "tz": "America/New_York",
+      "after": "20:00",
+      "title": "FDR Address to Congress, December 8, 1941",
+      "credit": "Courtesy of the Franklin D. Roosevelt Library Digital Archives",
+      "parts": [
+        {
+          "id": "intro",
+          "url": "specials/fdr-day-of-infamy-1941-12-08-intro.mp3",
+          "dur": 27.193469
+        },
+        {
+          "id": "speech",
+          "url": "https://archive.org/download/FranklinDelanoRooseveltDayOfInfamySpeech/FDR_pearlharborspeech.mp3",
+          "dur": 520.49
+        }
+      ]
+    }
+  ]
+}
