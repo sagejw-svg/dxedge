@@ -1,0 +1,296 @@
+{
+  "name": "The Cliffside Keep",
+  "playerStart": {
+    "levelId": "keep",
+    "col": 2,
+    "row": 2,
+    "facing": "E",
+    "layerIndex": 0
+  },
+  "levels": [
+    {
+      "id": "keep",
+      "name": "The Cliffside Keep",
+      "environment": "dungeon",
+      "ceiling": false,
+      "skybox": "daylight",
+      "dustMotes": true,
+      "layers": [
+        {
+          "id": "0",
+          "ceiling": true,
+          "defaults": {
+            "wallTexture": "stone",
+            "floorTexture": "stone_tile",
+            "ceilingTexture": "dark_rock"
+          },
+          "grid": [
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..###.........#",
+            "#..#.#.........#",
+            "#..#.#.........#",
+            "#....#.........#",
+            "#...#..........#",
+            "#..............#",
+            "################"
+          ],
+          "entities": [
+            {
+              "id": "sign_cellar",
+              "col": 2,
+              "row": 1,
+              "type": "sign",
+              "wall": "N",
+              "text": "Stores under the keep. Take the iron sword. The hearth key is on the south floor, past the rubble. Step north onto the stair beside it to reach the hall."
+            },
+            {
+              "id": "sconce_cellar",
+              "col": 1,
+              "row": 2,
+              "type": "torch_sconce",
+              "wall": "W"
+            },
+            {
+              "id": "sword_start",
+              "col": 3,
+              "row": 2,
+              "type": "equipment",
+              "itemId": "sword_iron"
+            },
+            {
+              "id": "potion_cellar",
+              "col": 8,
+              "row": 2,
+              "type": "consumable",
+              "itemId": "health_potion_small"
+            },
+            {
+              "id": "rat_stores",
+              "col": 4,
+              "row": 4,
+              "type": "enemy",
+              "enemyType": "rat"
+            },
+            {
+              "id": "barrel_stores",
+              "col": 8,
+              "row": 6,
+              "type": "barrel",
+              "hp": 4
+            },
+            {
+              "id": "key_hearth",
+              "col": 12,
+              "row": 8,
+              "type": "key",
+              "keyId": "hearth_key"
+            },
+            {
+              "id": "rubble_cellar",
+              "col": 6,
+              "row": 8,
+              "type": "prop",
+              "propId": "rubble"
+            },
+            {
+              "id": "ramp_cellar",
+              "col": 4,
+              "row": 8,
+              "type": "ramp",
+              "facing": "N",
+              "style": "stairs"
+            }
+          ]
+        },
+        {
+          "id": "1",
+          "ceiling": true,
+          "defaults": {
+            "wallTexture": "brick",
+            "floorTexture": "stone_tile",
+            "ceilingTexture": "wooden_beams"
+          },
+          "grid": [
+            "################",
+            "#.........#....#",
+            "#.........#....#",
+            "#.........#....#",
+            "#..............#",
+            "#.........#....#",
+            "#.........#....#",
+            "#.........#....#",
+            "#.........#...##",
+            "################"
+          ],
+          "entities": [
+            {
+              "id": "sign_hall",
+              "col": 1,
+              "row": 2,
+              "type": "sign",
+              "wall": "W",
+              "text": "Hall of the watch. The door in the wall takes the hearth key. The stair to the battlement is against the east wall of the far room."
+            },
+            {
+              "id": "sconce_hall",
+              "col": 1,
+              "row": 5,
+              "type": "torch_sconce",
+              "wall": "W"
+            },
+            {
+              "id": "fountain_hall",
+              "col": 2,
+              "row": 7,
+              "type": "fountain",
+              "healAmount": 20
+            },
+            {
+              "id": "goblin_hall",
+              "col": 4,
+              "row": 4,
+              "type": "enemy",
+              "enemyType": "goblin"
+            },
+            {
+              "id": "door_hearth",
+              "col": 10,
+              "row": 4,
+              "type": "door",
+              "state": "closed",
+              "keyId": "hearth_key"
+            },
+            {
+              "id": "chest_hall",
+              "col": 12,
+              "row": 4,
+              "type": "chest",
+              "state": "locked",
+              "keyId": "hearth_key",
+              "facing": "W",
+              "drops": {
+                "guaranteed": [
+                  {
+                    "itemId": "rations",
+                    "quality": "common"
+                  },
+                  {
+                    "itemId": "health_potion_small",
+                    "quality": "common"
+                  }
+                ],
+                "suppressTable": true
+              }
+            },
+            {
+              "id": "ramp_hall",
+              "col": 13,
+              "row": 8,
+              "type": "ramp",
+              "facing": "E",
+              "style": "stairs"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "ceiling": false,
+          "defaults": {
+            "wallTexture": "stone",
+            "floorTexture": "stone_tile",
+            "ceilingTexture": "dark_rock"
+          },
+          "areas": [
+            {
+              "fromCol": 0,
+              "toCol": 15,
+              "fromRow": 0,
+              "toRow": 9,
+              "environment": "outdoor",
+              "wallTexture": "stone",
+              "floorTexture": "stone_tile"
+            }
+          ],
+          "grid": [
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "################"
+          ],
+          "entities": [
+            {
+              "id": "sign_watch",
+              "col": 1,
+              "row": 5,
+              "type": "sign",
+              "wall": "W",
+              "text": "The cliff holds. The watch is yours. Take the steel sword from the chest and keep the wall."
+            },
+            {
+              "id": "skeleton_wall",
+              "col": 6,
+              "row": 5,
+              "type": "enemy",
+              "enemyType": "skeleton"
+            },
+            {
+              "id": "statue_wall",
+              "col": 4,
+              "row": 6,
+              "type": "prop",
+              "propId": "statue",
+              "rotation": 1
+            },
+            {
+              "id": "chest_watch",
+              "col": 8,
+              "row": 6,
+              "type": "chest",
+              "state": "closed",
+              "facing": "N",
+              "drops": {
+                "guaranteed": [
+                  {
+                    "itemId": "sword_steel",
+                    "quality": "common"
+                  }
+                ],
+                "suppressTable": true
+              }
+            },
+            {
+              "id": "pillar_wall",
+              "col": 11,
+              "row": 6,
+              "type": "prop",
+              "propId": "pillar"
+            },
+            {
+              "id": "banner_wall",
+              "col": 14,
+              "row": 3,
+              "type": "prop",
+              "propId": "banner",
+              "wall": "E"
+            },
+            {
+              "id": "sconce_wall",
+              "col": 14,
+              "row": 5,
+              "type": "torch_sconce",
+              "wall": "E"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

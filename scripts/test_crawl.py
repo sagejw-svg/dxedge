@@ -3,9 +3,10 @@
 
 The page is a prebuilt static bundle, an EUPL-1.2 fork of DelveWard. It must
 stay out of the site nav, keep its noindex tag, serve LICENSE and NOTICE, and
-show the boot screen. The service worker and nginx treat the directory as
-mutable, the same way /dm/ is served. Commercial game data files are not
-part of this tree.
+show the boot screen for The Cliffside Keep. The service worker and nginx
+treat the directory as mutable, the same way /dm/ is served. Commercial game
+data files are not part of this tree. The editor page must not ship a baked
+token.
 
 Run from the repo root:  python3 scripts/test_crawl.py
 """
@@ -21,7 +22,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 PUBLIC = os.path.join(ROOT, 'frontend', 'public')
 CRAWL = os.path.join(PUBLIC, 'crawl')
 PORT = 8785
-BUNDLE = 'main-BCD1ap5Y.js'
+BUNDLE = 'main-CaGP5uIR.js'
 SKYBOX = 'skybox-wdbuDcCz.js'
 BANNED_EXT = ('.dat', '.cps', '.vcn', '.vmp', '.maz', '.exe', '.pak', '.wad')
 BANNED_NAMES = {'dungeon.dat', 'graphics.dat', 'item.dat', 'itemtype.dat'}
@@ -70,8 +71,23 @@ def main():
     ok(f'/crawl/assets/{SKYBOX}' in page_html, 'the skybox chunk is served from /crawl/')
     ok('HEARTHVAULT' in bundle and 'A fork of DelveWard' in bundle and 'EUPL-1.2' in bundle,
        'the bundle contains the Hearthvault boot screen')
+    ok('/levels/cliffside_keep.json' in bundle, 'the bundle boots The Cliffside Keep')
+    level = open(os.path.join(CRAWL, 'levels', 'cliffside_keep.json'), encoding='utf-8').read()
+    ok('"name": "The Cliffside Keep"' in level, 'the keep level is named The Cliffside Keep')
+    editor_html = open(os.path.join(CRAWL, 'editor.html'), encoding='utf-8').read()
+    ok('window.__EDITOR_TOKEN' not in editor_html, 'the editor page has no baked token')
+    baked = []
+    for dirpath, _, files in os.walk(CRAWL):
+        for name in files:
+            if name.lower().endswith(('.png', '.woff', '.woff2')):
+                continue
+            text = open(os.path.join(dirpath, name), encoding='utf-8', errors='replace').read()
+            if 'window.__EDITOR_TOKEN=' in text or "window.__EDITOR_TOKEN ='" in text:
+                baked.append(name)
+    ok(not baked, 'a baked editor token remains in ' + ', '.join(baked))
     ok('EUROPEAN UNION PUBLIC LICENCE v. 1.2' in license_txt, 'LICENSE is EUPL-1.2')
     ok('fork of DelveWard' in notice and 'EUPL-1.2' in notice, 'NOTICE records the fork')
+    ok('Cliffside Keep' in notice, 'NOTICE records The Cliffside Keep')
     ok('href="/crawl/"' not in app and "id: 'crawl'" not in app, 'the game is not in the site nav')
     cache = re.search(r"CACHE_NAME = 'dxedge-v(\d+)'", sw)
     ok(cache is not None and int(cache.group(1)) >= 153, 'service worker cache bumped')
@@ -92,7 +108,7 @@ def main():
             if r.status < 400:
                 return
             # /api/levels/latest is optional. This host has no editor API, and
-            # the game falls back to /crawl/levels/ruins.json. A missing
+            # the game falls back to /crawl/levels/cliffside_keep.json. A missing
             # favicon is the browser, not the bundle.
             if '/api/' in r.url or r.url.endswith('/favicon.ico'):
                 return
