@@ -286,7 +286,7 @@ jobs:
           # GET, not HEAD: these paths proxy to the backend, which answers 405
           # to HEAD, and a 405 carries no cache-control at all - the check would
           # pass by finding nothing.
-          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/salvage/ https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
+          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/planet/ https://dxedge.net/salvage/ https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
             CC=$(curl -s -D- -o /dev/null "$U" | tr -d '\r' | grep -i '^cache-control:' | tr '\n' ' ')
             if [ -z "$CC" ]; then
               echo "ERROR: $U returned no cache-control header at all."
@@ -343,18 +343,52 @@ jobs:
           fi
           html=$(curl -sf https://dxedge.net/crawl/)
           echo "$html" | grep -q 'noindex' || { echo "ERROR: /crawl/ is missing noindex"; exit 1; }
-          echo "$html" | grep -q '/crawl/assets/main-BCD1ap5Y.js' || { echo "ERROR: /crawl/ is not the published game"; exit 1; }
-          js=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/crawl/assets/main-BCD1ap5Y.js)
+          echo "$html" | grep -q 'id="root"' && { echo "ERROR: /crawl/ fell through to the dashboard"; exit 1; }
+          echo "$html" | grep -q '/crawl/assets/main-CaGP5uIR.js' || { echo "ERROR: /crawl/ is not the published game"; exit 1; }
+          curl -s -D /tmp/crawl.js.h -o /tmp/crawl.js https://dxedge.net/crawl/assets/main-CaGP5uIR.js
+          js=$(grep -i '^HTTP/' /tmp/crawl.js.h | tail -1 | awk '{print $2}')
           sky=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/crawl/assets/skybox-wdbuDcCz.js)
           lic=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/crawl/LICENSE)
           notice=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/crawl/NOTICE)
-          echo "/crawl/ js $js skybox $sky license $lic notice $notice"
-          if [ "$js" != "200" ] || [ "$sky" != "200" ] || [ "$lic" != "200" ] || [ "$notice" != "200" ]; then
+          keep=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/crawl/levels/cliffside_keep.json)
+          echo "/crawl/ js $js skybox $sky license $lic notice $notice keep $keep"
+          if [ "$js" != "200" ] || [ "$sky" != "200" ] || [ "$lic" != "200" ] || [ "$notice" != "200" ] || [ "$keep" != "200" ]; then
             echo "ERROR: /crawl/ assets are not 200"
             exit 1
           fi
+          grep -qi '^content-type:.*javascript' /tmp/crawl.js.h || { echo "ERROR: /crawl/ bundle is not JavaScript"; exit 1; }
+          grep -q 'HEARTHVAULT' /tmp/crawl.js || { echo "ERROR: /crawl/ bundle is not Hearthvault"; exit 1; }
+          grep -q 'cliffside_keep' /tmp/crawl.js || { echo "ERROR: /crawl/ bundle does not boot Cliffside Keep"; exit 1; }
+          curl -sf https://dxedge.net/crawl/levels/cliffside_keep.json | grep -q 'The Cliffside Keep' || { echo "ERROR: /crawl/ level is not The Cliffside Keep"; exit 1; }
           curl -sf https://dxedge.net/crawl/LICENSE | grep -q 'EUPL' || { echo "ERROR: /crawl/LICENSE is not the EUPL"; exit 1; }
           curl -sf https://dxedge.net/crawl/NOTICE | grep -q 'fork of DelveWard' || { echo "ERROR: /crawl/NOTICE is missing the fork notice"; exit 1; }
+
+      - name: Verify Telluria is live
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/planet/)
+          echo "/planet/ $code"
+          if [ "$code" != "200" ]; then
+            echo "ERROR: /planet/ is not 200"
+            exit 1
+          fi
+          html=$(curl -sf https://dxedge.net/planet/)
+          echo "$html" | grep -q 'noindex' || { echo "ERROR: /planet/ is missing noindex"; exit 1; }
+          echo "$html" | grep -q 'id="root"' && { echo "ERROR: /planet/ fell through to the dashboard"; exit 1; }
+          echo "$html" | grep -q 'DXEdge - Propagation' && { echo "ERROR: /planet/ is the dashboard"; exit 1; }
+          echo "$html" | grep -q '<title>Telluria</title>' || { echo "ERROR: /planet/ is not Telluria"; exit 1; }
+          echo "$html" | grep -q '/planet/assets/index-BIU4QDHc.js' || { echo "ERROR: /planet/ is not the published game"; exit 1; }
+          echo "$html" | grep -q '/planet/assets/index-0EN9HNDZ.css' || { echo "ERROR: /planet/ is missing its stylesheet"; exit 1; }
+          curl -s -D /tmp/planet.js.h -o /tmp/planet.js https://dxedge.net/planet/assets/index-BIU4QDHc.js
+          js=$(grep -i '^HTTP/' /tmp/planet.js.h | tail -1 | awk '{print $2}')
+          css=$(curl -s -o /dev/null -w '%{http_code}' https://dxedge.net/planet/assets/index-0EN9HNDZ.css)
+          echo "/planet/ js $js css $css"
+          if [ "$js" != "200" ] || [ "$css" != "200" ]; then
+            echo "ERROR: /planet/ assets are not 200"
+            exit 1
+          fi
+          grep -qi '^content-type:.*javascript' /tmp/planet.js.h || { echo "ERROR: /planet/ bundle is not JavaScript"; exit 1; }
+          grep -q 'Telluria' /tmp/planet.js || { echo "ERROR: /planet/ bundle is not Telluria"; exit 1; }
+          grep -q 'Shape an age' /tmp/planet.js || { echo "ERROR: /planet/ bundle is missing the title screen"; exit 1; }
 
       - name: Verify Deadweight is live
         run: |

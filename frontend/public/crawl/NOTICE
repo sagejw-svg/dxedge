@@ -21,6 +21,7 @@ Modifications in this fork include:
 - an entity-type registry used by save/load and the editor
 - a generated WebAudio soundtrack (footsteps, mechanisms, ambient beds)
 - a static build served from the /crawl/ subpath
+- The Cliffside Keep, an original three-layer level
 
 DelveWard's sprites, levels, and code are part of the upstream work
 and remain under EUPL-1.2. Hearthvault adds no assets from Dungeon
