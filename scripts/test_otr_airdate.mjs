@@ -44,7 +44,7 @@ for (const [show, title, date] of samples) {
   ck(title + ' label', air.withAirDate(title, row && row[1]) === title + ' · ' + date, air.withAirDate(title, row && row[1]));
 }
 
-// Broadcast numbers 10-28. Matched by catalog title and air date.
+// Broadcast numbers 10-31. Matched by catalog title and air date.
 // Cold Equations and Childs Play keep the catalog spelling.
 const YT = [
   ['Nightmare', '21 Jul 1955', 'DBwxJavF8MA'],
@@ -65,7 +65,10 @@ const YT = [
   ['The Outer Limit', '16 Nov 1955', 'spv2aA8a98w'],
   ['Zero Hour', '23 Nov 1955', 'giI6lZ9jXUg'],
   ['The Vital Factor', '30 Nov 1955', 'GotLsKsHL0g'],
-  ['Nightfall', '07 Dec 1955', 'TJzQNgFnugQ']
+  ['Nightfall', '07 Dec 1955', 'TJzQNgFnugQ'],
+  ['To The Future', '14 Dec 1955', '7tQnGNYWTRc'],
+  ['Marionettes Inc', '21 Dec 1955', 'qfs4BN2EgZg'],
+  ['A Logic Named Joe', '28 Dec 1955', 'Ht_RTkBW7cw']
 ];
 const ytIds = new Set(YT.map((row) => row[2]));
 for (const [title, date, id] of YT) {
@@ -82,7 +85,7 @@ for (const show of catalog.shows) {
 }
 const zeroDouble = ep('x-minus-one', 'There Will Come Soft Rains- Zero Hour', '05 Dec 1956');
 ck('1956 Zero Hour double bill has no youtube id', !!zeroDouble && zeroDouble.length === 5, zeroDouble && zeroDouble.length);
-ck('youtube ids are only these nineteen X Minus One videos', strayYt === 0 && ytIds.size === 19, strayYt);
+ck('youtube ids are only these twenty-two X Minus One videos', strayYt === 0 && ytIds.size === 22, strayYt);
 
 const sky = catalog.shows.find((s) => s.id === 'gunsmoke').eps.find((e) => e[0] === 'Sky rehearsal');
 ck('Sky rehearsal date stays blank', !!sky && sky[1] === '', sky && sky[1]);
