@@ -63,20 +63,58 @@ const YT = [
   ['Hello Tomorrow', '03 Nov 1955', 'lo7kJHvYkKg'],
   ['Dwellers In Silence', '10 Nov 1955', 'tNwOkbH1bnI']
 ];
-const ytIds = new Set(YT.map((row) => row[2]));
+// Exploring Tomorrow. Matched by catalog title and air date.
+// A YouTube title that is an alternate name is stored only when that
+// broadcast is the one catalog row. Catalog spelling stays as it is.
+// The Gift The Happiness Effect is left without an id: two videos name
+// the two halves of that one title.
+const ET = [
+  ['Convict-No Opening No Cl', '11 Dec 1957', 'R1ZKsqbcF0w'],
+  ['Country Boy', '18 Dec 1957', 'XH1WtGNDq6E'],
+  ['Desert Object Aka Nago', '25 Dec 1957', '82e7HXyXmAU'],
+  ['Dreams', '01 Jan 1958', 'z15pXwnIxeg'],
+  ['First Contact', '15 Jan 1958', '9dCnfKnqMg4'],
+  ['First Men On The Moon Aka', '22 Jan 1958', 'SaKJaCeLVf0'],
+  ['Flashback', '29 Jan 1958', 'DlhUk6czFrE'],
+  ['The Last Doctor', '19 Feb 1958', 'OdV66LFCntw'],
+  ['The Liar by Isaac Asimov', '26 Feb 1958', 'FX0qcB1S-h0'],
+  ['Made In Avack Aka Fair Fight', '12 Mar 1958', 'aVyDDipyezw'],
+  ['The Mimic', '19 Mar 1958', 'd49VSc0QA0I'],
+  ['The Mutant', '26 Mar 1958', 'zoJQeE5_rbU'],
+  ['Sound Decision The Martian Queen', '02 Apr 1958', 'seK7nLvut18'],
+  ['Overpopulation No Way Out', '09 Apr 1958', 'eRLeN4pPraY'],
+  ['Planet Of Geniuses Aka Ge', '16 Apr 1958', 'FDZ9B8ur3JU'],
+  ['The Secret With All The Trappings', '23 Apr 1958', '9UAswz1HQ1k'],
+  ['The Stowaway', '30 Apr 1958', 'ichl-OK5ZM8'],
+  ['Telepathic', '07 May 1958', 'd7iOfRPdZE4'],
+  ['Time Heals', '14 May 1958', 'PP-r2MPG1hw'],
+  ['Time Traveleraka Meddlers Moon', '21 May 1958', '0nRh3RB4G4Y'],
+  ['The Trouble With Robots A', '28 May 1958', 'hOFZ4jtIC6k'],
+  ['The Mountain of Diamond Inferiority', '04 Jun 1958', 'x9oPQf7zafs'],
+  ['Vincent Deem 1997 The Man From The Past', '11 Jun 1958', 'KE8qNv8Xh3U'],
+  ['The First Baby In Space Aka Space Baby', '18 Jun 1958', '6k_TwVKtFu0'],
+  ['The Adventure Of The Beauty Queen', '25 Jun 1958', 'r-EASjY11FA']
+];
+const ytIds = new Set([...YT, ...ET].map((row) => row[2]));
 for (const [title, date, id] of YT) {
   const row = ep('x-minus-one', title, date);
   ck(title + ' ' + date + ' youtube id', !!row && row[5] === id, row && row[5]);
 }
+for (const [title, date, id] of ET) {
+  const row = ep('exploring-tomorrow', title, date);
+  ck(title + ' ' + date + ' youtube id', !!row && row[5] === id, row && row[5]);
+}
 const helloRepeat = ep('x-minus-one', 'Hello Tomorrow', '29 Feb 1956');
 ck('Hello Tomorrow repeat has no youtube id', !!helloRepeat && helloRepeat.length === 5, helloRepeat && helloRepeat.length);
+const gift = ep('exploring-tomorrow', 'The Gift The Happiness Effect', '05 Feb 1958');
+ck('Gift and Happiness Effect has no youtube id', !!gift && gift.length === 5, gift && gift.length);
 let strayYt = 0;
 for (const show of catalog.shows) {
   for (const row of show.eps) {
     if (row[5] != null && (!ytIds.has(row[5]) || !/^[A-Za-z0-9_-]{11}$/.test(row[5]))) strayYt++;
   }
 }
-ck('youtube ids are only these fifteen X Minus One videos', strayYt === 0 && ytIds.size === 15, strayYt);
+ck('youtube ids are only these X Minus One and Exploring Tomorrow videos', strayYt === 0 && ytIds.size === YT.length + ET.length, strayYt + '/' + ytIds.size);
 
 const sky = catalog.shows.find((s) => s.id === 'gunsmoke').eps.find((e) => e[0] === 'Sky rehearsal');
 ck('Sky rehearsal date stays blank', !!sky && sky[1] === '', sky && sky[1]);
