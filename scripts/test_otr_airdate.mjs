@@ -44,7 +44,7 @@ for (const [show, title, date] of samples) {
   ck(title + ' label', air.withAirDate(title, row && row[1]) === title + ' · ' + date, air.withAirDate(title, row && row[1]));
 }
 
-// Broadcast numbers 10-24. Matched by catalog title and air date.
+// Broadcast numbers 10-33. Matched by catalog title and air date.
 // Cold Equations and Childs Play keep the catalog spelling.
 const YT = [
   ['Nightmare', '21 Jul 1955', 'DBwxJavF8MA'],
@@ -61,7 +61,16 @@ const YT = [
   ['Childs Play', '20 Oct 1955', '9tdbuHA-Gs0'],
   ['Requiem', '27 Oct 1955', 'E1hHJSBmrZg'],
   ['Hello Tomorrow', '03 Nov 1955', 'lo7kJHvYkKg'],
-  ['Dwellers In Silence', '10 Nov 1955', 'tNwOkbH1bnI']
+  ['Dwellers In Silence', '10 Nov 1955', 'tNwOkbH1bnI'],
+  ['The Outer Limit', '16 Nov 1955', 'spv2aA8a98w'],
+  ['Zero Hour', '23 Nov 1955', 'giI6lZ9jXUg'],
+  ['The Vital Factor', '30 Nov 1955', 'GotLsKsHL0g'],
+  ['Nightfall', '07 Dec 1955', 'TJzQNgFnugQ'],
+  ['To The Future', '14 Dec 1955', '7tQnGNYWTRc'],
+  ['Marionettes Inc', '21 Dec 1955', 'qfs4BN2EgZg'],
+  ['A Logic Named Joe', '28 Dec 1955', 'Ht_RTkBW7cw'],
+  ['The Roads Must Roll', '04 Jan 1956', 'xxZZQwzF1Rg'],
+  ['Time And Time Again', '11 Jan 1956', 'JOMHpFA21tg']
 ];
 const ytIds = new Set(YT.map((row) => row[2]));
 for (const [title, date, id] of YT) {
@@ -76,7 +85,9 @@ for (const show of catalog.shows) {
     if (row[5] != null && (!ytIds.has(row[5]) || !/^[A-Za-z0-9_-]{11}$/.test(row[5]))) strayYt++;
   }
 }
-ck('youtube ids are only these fifteen X Minus One videos', strayYt === 0 && ytIds.size === 15, strayYt);
+const zeroDouble = ep('x-minus-one', 'There Will Come Soft Rains- Zero Hour', '05 Dec 1956');
+ck('1956 Zero Hour double bill has no youtube id', !!zeroDouble && zeroDouble.length === 5, zeroDouble && zeroDouble.length);
+ck('youtube ids are only these twenty-four X Minus One videos', strayYt === 0 && ytIds.size === 24, strayYt);
 
 const sky = catalog.shows.find((s) => s.id === 'gunsmoke').eps.find((e) => e[0] === 'Sky rehearsal');
 ck('Sky rehearsal date stays blank', !!sky && sky[1] === '', sky && sky[1]);
