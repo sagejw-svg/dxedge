@@ -6,7 +6,10 @@ import { CRANE } from '../data/crane.js';
 
 export function createState() {
   return {
-    time: { t: 0, dt: 1 / 120, frame: 0, fps: 0 },
+    // ALPHA shape change, declared under hard rule 6: how far the wall clock is
+    // between the last tick and the next, 0..1, written by main.js once per
+    // frame. render.js uses it to draw the head between ticks.
+    time: { t: 0, dt: 1 / 120, frame: 0, fps: 0, alpha: 1 },
 
     // title | playing | paused | afteraction
     phase: 'title',
@@ -179,7 +182,15 @@ export function createState() {
     // against the seat: he leans out over the glass. Without it the front bar of
     // the floor frame sits square across the line to the load through a whole
     // band of pitch, and there is nothing the player can do about it.
-    look: { yaw: 0, pitch: -0.35, tracking: false, leanX: 0, leanY: 0 },
+    // PREV shape change, declared under hard rule 6: prevYaw, prevPitch,
+    // prevLeanX and prevLeanY are the head as it was at the start of the last
+    // tick, written by crane.js. render.js draws the head at
+    // prev + (now - prev) * time.alpha, so a fast turn does not step on a
+    // display that refreshes faster than the 120 Hz tick.
+    look: {
+      yaw: 0, pitch: -0.35, tracking: false, leanX: 0, leanY: 0,
+      prevYaw: 0, prevPitch: -0.35, prevLeanX: 0, prevLeanY: 0
+    },
 
     debug: { show: false, events: [] }
   };

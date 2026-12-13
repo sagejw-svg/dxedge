@@ -1,7 +1,7 @@
 // Console gauges, captions, cards, debug overlay. READ state, never write it.
 // Two exceptions, both display choices that touch no simulation state and are
-// owned here for that reason: debug.show, toggled by F3, and settings.hud,
-// toggled by G. hud hides the screen console; the same gauges are drawn on the
+// owned here for that reason: debug.show, toggled by F3, and settings, set from
+// the pause card (settings.hud also by G). hud hides the screen console; the same gauges are drawn on the
 // cab's own instrument panels by render.js, so hiding it puts the operator's
 // eyes in the cab rather than taking his instruments away.
 // Unit conversion for display lives here and only here.
@@ -65,6 +65,65 @@ export function init(ctx) {
   });
 
   applyHud(ctx.state);
+  initSettings(ctx);
+}
+
+// The pause card's settings. Every one of these has been saved, clamped and
+// restored by save.js since Phase 4, and until now the only way to change any
+// of them was localStorage by hand. Read into the form whenever the card opens
+// (G may have changed hud since), written back on every input, and saved
+// through the settings.changed event save.js already listens for and nothing
+// used to emit.
+function initSettings(ctx) {
+  const form = $('settings');
+  if (!form) return;
+  const s = ctx.state.settings;
+  const sens = $('set-sens'), sensOut = $('set-sens-out');
+  const damp = $('set-damp'), dampOut = $('set-damp-out'), dampHint = $('set-damp-hint');
+  const hud = $('set-hud'), mute = $('set-mute');
+
+  const label = () => {
+    sensOut.textContent = `${Number(s.sensitivity).toFixed(2)}x`;
+    dampOut.textContent = `${Math.round(s.damping * 100)}%`;
+    dampHint.textContent = s.damping <= 0.001
+      ? 'A raw crane: a swing rings until you catch it.'
+      : s.damping >= 0.999
+        ? 'Heavy help: swings die on their own. Easier than any real crane.'
+        : '0 is a raw crane: a swing rings until you catch it.';
+  };
+  const read = () => {
+    for (const r of form.querySelectorAll('input[name=units]')) r.checked = r.value === s.units;
+    sens.value = String(s.sensitivity);
+    damp.value = String(s.damping);
+    hud.checked = s.hud !== false;
+    mute.checked = !!s.mute;
+    label();
+  };
+  const changed = (key) => {
+    label();
+    ctx.bus.emit('settings.changed', { [key]: s[key] });
+  };
+
+  form.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.name === 'units') { s.units = t.value === 'metric' ? 'metric' : 'imperial'; changed('units'); }
+    else if (t === hud) { s.hud = hud.checked; applyHud(ctx.state); changed('hud'); }
+    else if (t === mute) { s.mute = mute.checked; changed('mute'); }
+    else if (t === sens || t === damp) changed(t === sens ? 'sensitivity' : 'damping');
+  });
+  // Sliders write live so the readout and the feel move together; the save
+  // waits for 'change', when the hand lets go.
+  sens.addEventListener('input', () => {
+    s.sensitivity = Math.min(3, Math.max(0.1, Number(sens.value) || 1));
+    label();
+  });
+  damp.addEventListener('input', () => {
+    s.damping = Math.min(1, Math.max(0, Number(damp.value) || 0));
+    label();
+  });
+
+  ctx.bus.on('phase.change', (phase) => { if (phase === 'paused') read(); });
+  read();
 }
 
 // The screen console, shown or not. Kept off aria-hidden as well as hidden so a

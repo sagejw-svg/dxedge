@@ -27,7 +27,8 @@ async function page(vw = 1440, vh = 900, dsf = 1) {
   p.on('console', (m) => {
     if (m.type() !== 'error') return;
     const at = (m.location() && m.location().url) || '';
-    if (!/favicon|\/audio\//i.test(`${m.text()} ${at}`)) p.__err.push(`console: ${m.text()} @ ${at}`);
+    // The site's root icons are not in this folder, so a local server 404s them.
+    if (!/favicon|apple-touch-icon|\/audio\//i.test(`${m.text()} ${at}`)) p.__err.push(`console: ${m.text()} @ ${at}`);
   });
   await p.goto(process.env.PAGE || 'http://127.0.0.1:8080/index.html?debug', { waitUntil: 'load' });
   await p.waitForFunction(() => !!window.__cab, null, { timeout: 20000 });
@@ -676,7 +677,8 @@ async function page(vw = 1440, vh = 900, dsf = 1) {
   // Look down over the sill again, the way you would for a tight pick.
   await p.keyboard.down('ArrowDown'); await sleep(900); await p.keyboard.up('ArrowDown');
   const leaned = await look();
-  await p.keyboard.press('z'); await sleep(250);
+  // Z turns the head now rather than cutting to it, so give the turn time to land.
+  await p.keyboard.press('z'); await sleep(1500);
   const afterZ = await look();
 
   // Same trap for V, which latches the same way. V is a toggle, so the proof is
@@ -867,6 +869,128 @@ async function page(vw = 1440, vh = 900, dsf = 1) {
   });
   rec('and the cab gauges are still lit with the console gone',
     live.hud === false && live.lit > 30, `hud ${live.hud}, ${live.lit} lit samples`);
+  await p.close();
+}
+
+// 25. Click to capture the mouse. James chose this over hold-to-drag on
+//     2026-09-12 and the commit that built it never reached main. A real
+//     trusted click takes the pointer lock; the head turns on movement alone;
+//     the look speed setting scales it; and the cursor comes back when the sim
+//     stops, because a captured mouse cannot press the end card's one button.
+{
+  const p = await page();
+  await p.click('#btn-start');
+  await sleep(1200);
+  const box = await p.evaluate(() => {
+    const r = document.getElementById('glass').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height * 0.35 };
+  });
+  await p.mouse.click(box.x, box.y);
+  await sleep(400);
+  const lockedNow = await p.evaluate(() => document.pointerLockElement === document.getElementById('glass'));
+  const yaw = () => p.evaluate(() => window.__cab.state.look.yaw);
+  // The first move after the lock engages is swallowed; then 100 px, buttons up.
+  await p.mouse.move(box.x + 5, box.y); await sleep(150);
+  const y0 = await yaw();
+  for (let i = 0; i < 5; i += 1) { await p.mouse.move(box.x + 5 + (i + 1) * 20, box.y); await sleep(60); }
+  await sleep(300);
+  const y1 = await yaw();
+  await p.evaluate(() => { window.__cab.state.settings.sensitivity = 2; });
+  const y2a = await yaw();
+  for (let i = 0; i < 5; i += 1) { await p.mouse.move(box.x + 105 - (i + 1) * 20, box.y); await sleep(60); }
+  await sleep(300);
+  const y2 = await yaw();
+  const d1 = Math.abs(y1 - y0), d2 = Math.abs(y2 - y2a);
+  rec('a click on the view captures the mouse and the head follows it with no button held',
+    lockedNow && d1 > 0.2, `locked ${lockedNow}, 100 px turned the head ${d1.toFixed(3)} rad`);
+  rec('and the mouse look speed setting scales the turn',
+    d1 > 0 && Math.abs(d2 / d1 - 2) < 0.25, `at 1x ${d1.toFixed(3)} rad, at 2x ${d2.toFixed(3)} rad`);
+  // A lift that ends on its own puts up a card with one button.
+  await p.evaluate(() => window.__cab.bus.emit('phase.change', 'afteraction'));
+  await sleep(300);
+  const released = await p.evaluate(() => document.pointerLockElement === null);
+  rec('and the mouse is given back when the sim stops',
+    released && p.__err.length === 0, `released ${released}, errors ${JSON.stringify(p.__err)}`);
+  await p.close();
+}
+
+// 26. The pause card has the settings. Every one was saved since Phase 4 with
+//     no way to change it but localStorage by hand.
+{
+  const p = await page();
+  await p.click('#btn-start');
+  await sleep(900);
+  await p.keyboard.press('Escape');
+  await sleep(300);
+  const shown = await p.evaluate(() => ({
+    pause: !document.getElementById('pause').hidden,
+    phase: window.__cab.state.phase,
+    units: [...document.querySelectorAll('#settings input[name=units]')].find((r) => r.checked)?.value,
+    sens: document.getElementById('set-sens').value,
+    hud: document.getElementById('set-hud').checked
+  }));
+  await p.click('#settings input[value=metric]');
+  await p.evaluate(() => {
+    const d = document.getElementById('set-damp');
+    d.value = '0'; d.dispatchEvent(new Event('input', { bubbles: true }));
+    d.dispatchEvent(new Event('change', { bubbles: true }));
+    const s = document.getElementById('set-sens');
+    s.value = '1.5'; s.dispatchEvent(new Event('input', { bubbles: true }));
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await p.click('#set-hud');
+  await sleep(200);
+  const after = await p.evaluate(() => ({
+    st: { ...window.__cab.state.settings },
+    saved: (JSON.parse(localStorage.getItem('craneCab_settings') || '{}').data) || {},
+    loadLabel: document.getElementById('g-load-label').textContent,
+    dock: document.getElementById('console').hidden,
+    dampOut: document.getElementById('set-damp-out').textContent
+  }));
+  rec('the pause card opens on what is set, and changes it',
+    shown.pause && shown.phase === 'paused' && shown.units === 'imperial' && shown.hud === true &&
+    after.st.units === 'metric' && after.st.damping === 0 && after.st.sensitivity === 1.5 &&
+    after.st.hud === false && after.dock === true && /kg|t\b/.test(after.loadLabel),
+    `opened ${JSON.stringify(shown)}; now ${JSON.stringify(after.st)}, label "${after.loadLabel}", damping reads ${after.dampOut}`);
+  rec('and the change is saved, so it survives a refresh',
+    after.saved.units === 'metric' && after.saved.damping === 0 && after.saved.sensitivity === 1.5 &&
+    after.saved.hud === false, JSON.stringify(after.saved));
+  await p.click('#btn-pause-help');
+  await sleep(200);
+  const helpUp = await p.evaluate(() => !document.getElementById('help').hidden);
+  await p.click('#btn-help-close');
+  await sleep(200);
+  const back = await p.evaluate(() => ({
+    phase: window.__cab.state.phase, pause: !document.getElementById('pause').hidden,
+    help: !document.getElementById('help').hidden
+  }));
+  rec('and its Controls button shows the list and comes back to the pause card, still paused',
+    helpUp && back.phase === 'paused' && back.pause && !back.help, `help ${helpUp}, then ${JSON.stringify(back)}`);
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => !!window.__cab, null, { timeout: 20000 });
+  const restored = await p.evaluate(() => ({ ...window.__cab.state.settings }));
+  rec('and a refresh comes back with them', restored.units === 'metric' && restored.damping === 0 &&
+    restored.sensitivity === 1.5 && restored.hud === false, JSON.stringify(restored));
+  await p.evaluate(() => localStorage.removeItem('craneCab_settings'));
+  await p.close();
+}
+
+// 27. The pause card on a landscape phone. The same trap as the title card: a
+//     card taller than the screen puts its button below the fold.
+{
+  const p = await page(844, 390);
+  await p.click('#btn-start');
+  await sleep(900);
+  await p.keyboard.press('Escape');
+  await sleep(300);
+  const fit = await p.evaluate(() => {
+    const b = document.getElementById('btn-resume').getBoundingClientRect();
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { top: Math.round(b.top), bottom: Math.round(b.bottom), vh: window.innerHeight,
+      hits: hit && hit.id };
+  });
+  rec('the pause card fits a landscape phone with its button on screen',
+    fit.bottom <= fit.vh && fit.hits === 'btn-resume', `button at ${fit.top}-${fit.bottom} of ${fit.vh}, point hits "${fit.hits}"`);
   await p.close();
 }
 

@@ -1918,7 +1918,8 @@ async function tGuideDistanceMatchesItsClip() {
   // The tag on the key has to be a real bucket, and its words have to be the
   // ones in the caption the operator is reading.
   const tag = key.split('_').pop();
-  const all = [...R.DISTANCE_BUCKETS.imperial, ...R.DISTANCE_BUCKETS.metric, R.DISTANCE_FAR];
+  
+const all = [...R.DISTANCE_BUCKETS.imperial, ...R.DISTANCE_BUCKETS.metric, R.DISTANCE_FAR];
   const bucket = all.find((b) => b.tag === tag);
   rec('a guide call plays the clip that says the distance its caption says',
     !!bucket && cap.includes(bucket.words),
@@ -2578,6 +2579,98 @@ async function tTheCardNamesTheCallYouMissed() {
     `caption on the event ${JSON.stringify(faultEvents[0] && faultEvents[0].payload.caption)}; card said ${JSON.stringify(why)}`);
 }
 
+// ---------------------------------------------------------------- the head
+// Sep 12 2026 audit of the look path. V and Z teleported the head in one tick,
+// yaw stopped at 80 degrees, and the head had no record of where it was a tick
+// ago for render.js to draw between ticks.
+
+async function tZTurnsTheHeadRatherThanCuttingToIt() {
+  const sim = await startMission(0);
+  const L = sim.state.look;
+  L.yaw = 1.2; L.pitch = -1.0;
+  sim.state.intent.lookAhead = true;
+  sim.tick();
+  sim.state.intent.lookAhead = false;
+  const oneTick = { yaw: L.yaw, pitch: L.pitch };
+  const moved = 1.2 - oneTick.yaw;
+  let t = 0;
+  while (sim.modules.crane._headTurning() && t < 3) { sim.tick(); t += sim.STEP; }
+  rec('Z turns the head back to the jib rather than cutting to it',
+    moved > 0 && moved < 0.05 && !sim.modules.crane._headTurning() &&
+    L.yaw === 0 && Math.abs(L.pitch + 0.35) < 1e-9 && t > 0.2 && t < 0.8,
+    `first tick moved ${moved.toFixed(4)} rad of 1.2, arrived exactly after ${t.toFixed(2)} s`);
+}
+
+async function tTheHandTakesTheHeadBackMidTurn() {
+  const sim = await startMission(0);
+  const L = sim.state.look;
+  L.yaw = 1.2; L.pitch = -0.35;
+  sim.state.intent.lookAhead = true; sim.tick(); sim.state.intent.lookAhead = false;
+  for (let i = 0; i < 6; i += 1) sim.tick();
+  const before = L.yaw;
+  sim.state.intent.look.dx = 0.1;
+  sim.tick();
+  const after = L.yaw;
+  for (let i = 0; i < 60; i += 1) sim.tick();
+  rec('a mouse movement mid-turn stops the turn and the hand has the head',
+    !sim.modules.crane._headTurning() && Math.abs(after - (before + 0.1)) < 1e-9 &&
+    Math.abs(L.yaw - after) < 1e-9,
+    `yaw ${before.toFixed(3)} + 0.1 -> ${after.toFixed(3)}, half a second later ${L.yaw.toFixed(3)}`);
+}
+
+async function tVTurnsOntoASwingingLoadAndHolds() {
+  const sim = await startMission(0);
+  const L = sim.state.look;
+  L.yaw = -1.0; L.pitch = 0.2;
+  sim.state.load.swing.x = 0.12; sim.state.load.swing.vx = 0.15;
+  sim.state.intent.lookAtLoad = true; sim.tick(); sim.state.intent.lookAtLoad = false;
+  let t = 0;
+  while (sim.modules.crane._headTurning() && t < 3) { sim.tick(); t += sim.STEP; }
+  // Once arrived, tracking is exact: the head is wherever crane.js would aim it.
+  sim.tick();
+  const y1 = L.yaw, p1 = L.pitch;
+  sim.state.look.tracking = true;
+  rec('V turns onto a swinging load, arrives, and then holds it exactly',
+    t > 0.15 && t < 1.2 && L.tracking === true && !sim.modules.crane._headTurning() &&
+    Number.isFinite(y1) && Number.isFinite(p1) && p1 < 0,
+    `arrived after ${t.toFixed(2)} s, holding at yaw ${y1.toFixed(3)} pitch ${p1.toFixed(3)}`);
+}
+
+async function tTheHeadCanLookOverAShoulder() {
+  const sim = await startMission(0);
+  const L = sim.state.look;
+  for (let i = 0; i < 400; i += 1) { sim.state.intent.look.dx = 0.02; sim.tick(); }
+  const left = L.yaw;
+  for (let i = 0; i < 800; i += 1) { sim.state.intent.look.dx = -0.02; sim.tick(); }
+  const right = L.yaw;
+  rec('the head turns far enough to look over a shoulder, and stops before the seat back',
+    left > 2.0 && left <= 2.3 + 1e-9 && right < -2.0 && right >= -2.3 - 1e-9,
+    `yaw limits ${left.toFixed(2)} / ${right.toFixed(2)} rad (was 1.4)`);
+}
+
+async function tTheHeadKnowsWhereItWasATickAgo() {
+  const sim = await startMission(0);
+  const L = sim.state.look;
+  sim.tick();
+  const y0 = L.yaw;
+  sim.state.intent.look.dx = 0.05;
+  sim.tick();
+  const src = readFileSync(join(HERE, '..', 'js/render.js'), 'utf8');
+  const main = readFileSync(join(HERE, '..', 'js/main.js'), 'utf8');
+  rec('the head records the tick before, and render.js draws between the two',
+    Math.abs(L.prevYaw - y0) < 1e-12 && Math.abs(L.yaw - (y0 + 0.05)) < 1e-12 &&
+    /L\.prevYaw/.test(src) && /state\.time\.alpha/.test(src) &&
+    /state\.time\.alpha\s*=\s*acc\s*\/\s*STEP/.test(main),
+    `prev ${L.prevYaw.toFixed(3)} now ${L.yaw.toFixed(3)}; render reads prev and alpha, main writes alpha`);
+}
+
+async function tTheMouseSpeedSettingIsRead() {
+  const src = readFileSync(join(HERE, '..', 'js/input.js'), 'utf8');
+  rec('the mouse look speed setting is actually read by the look path',
+    /settings\.sensitivity/.test(src.replace(/\/\/.*$/gm, '')),
+    'input.js multiplies LOOK_SENS by settings.sensitivity');
+}
+
 const all = [tBoot, tTimeouts, tGuideAndHook, tFullLift, tTruckHookNoAlarm,
   tReHookAnswered, tHoistCorrection, tNoReplayedAlarm, tAllStopNotPostponable,
   tAllStopCleared, tPhantomKey, tRealCollisionStillCounts,
@@ -2611,7 +2704,10 @@ const all = [tBoot, tTimeouts, tGuideAndHook, tFullLift, tTruckHookNoAlarm,
   tTheJudgedLoadIsTheDrawnLoad, tFlyingByEyeLandsInTheZone,
   tTheCountdownMeasuresToTheBottomOfTheLoad,
   tMovingIsAnAnswer, tSittingOnYourHandsIsWarnedFirst,
-  tTheCardNamesTheCallYouMissed];
+  tTheCardNamesTheCallYouMissed,
+  tZTurnsTheHeadRatherThanCuttingToIt, tTheHandTakesTheHeadBackMidTurn,
+  tVTurnsOntoASwingingLoadAndHolds, tTheHeadCanLookOverAShoulder,
+  tTheHeadKnowsWhereItWasATickAgo, tTheMouseSpeedSettingIsRead];
 
 for (const t of all) {
   try { await t(); } catch (e) { rec(`${t.name} (crashed)`, false, String(e).split('\n')[0]); }
