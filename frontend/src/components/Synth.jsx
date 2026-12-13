@@ -11,7 +11,7 @@
  * ------------------------------------------------------------------ */
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function Synth() {
   return (

@@ -42,7 +42,7 @@ function HeatMap({ hours, currentUtc }) {
           {hours.map(h => (
             <div key={h.utc} style={{
               width: cellW, textAlign: 'center',
-              fontFamily: 'var(--font-mono)', fontSize: 9,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               color: h.utc === currentUtc ? 'var(--teal)' : 'var(--dim)',
               fontWeight: h.utc === currentUtc ? 700 : 400,
               borderBottom: h.utc === currentUtc ? '2px solid var(--teal)' : '2px solid transparent',
@@ -68,7 +68,7 @@ function HeatMap({ hours, currentUtc }) {
                     background: relColor(r),
                     border: isCurrent ? '2px solid var(--teal)' : '1px solid #0a0a0a',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontFamily: 'var(--font-mono)', fontSize: 9,
+                    fontFamily: 'var(--font-mono)', fontSize: 12,
                     color: r > 0.1 ? relText(r) : 'transparent',
                     cursor: 'default', flexShrink: 0,
                     borderRadius: 2 }}>
@@ -81,11 +81,11 @@ function HeatMap({ hours, currentUtc }) {
 
         {/* MUF row */}
         <div style={{ display: 'flex', alignItems: 'center', marginTop: 6 }}>
-          <div style={{ width: 40, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', textAlign: 'right', paddingRight: 6, flexShrink: 0 }}>MUF</div>
+          <div style={{ width: 40, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', textAlign: 'right', paddingRight: 6, flexShrink: 0 }}>MUF</div>
           {hours.map(h => (
             <div key={h.utc} style={{
               width: cellW, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontFamily: 'var(--font-mono)', fontSize: 8,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               color: h.utc === currentUtc ? 'var(--teal)' : 'var(--dim)',
               flexShrink: 0 }}>{h.muf}</div>
           ))}
@@ -102,7 +102,7 @@ function HeatMap({ hours, currentUtc }) {
           ].map(l => (
             <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <div style={{ width: 14, height: 14, background: l.color, borderRadius: 2, border: '1px solid #333' }} />
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>{l.label}</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>{l.label}</span>
             </div>
           ))}
         </div>
@@ -154,7 +154,7 @@ const VOACAP = memo(function VOACAP({ grid }) {
       {/* Controls */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>from grid</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>from grid</label>
           <input
             value={txGrid}
             onChange={e => setTxGrid(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6))}
@@ -175,7 +175,7 @@ const VOACAP = memo(function VOACAP({ grid }) {
         </div>
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, color: 'var(--dim)', alignSelf: 'flex-end', paddingBottom: 6 }}>→</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>to region</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>to region</label>
           <select value={region} onChange={e => setRegion(e.target.value)} style={selectStyle}>
             {REGIONS.map(r => <option key={r.code} value={r.code}>{r.name}</option>)}
           </select>
@@ -205,9 +205,9 @@ const VOACAP = memo(function VOACAP({ grid }) {
               background: 'var(--bg1)', border: '1px solid var(--border)',
               borderRadius: 8, padding: '10px 16px', minWidth: 110
             }}>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 4 }}>{item.label}</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }}>{item.label}</div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 700, color: item.label === 'best band now' ? 'var(--teal)' : 'var(--text)' }}>{item.value}</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>{item.sub}</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{item.sub}</div>
             </div>
           ))}
         </div>
@@ -223,7 +223,7 @@ const VOACAP = memo(function VOACAP({ grid }) {
       {/* Heat map */}
       {loading && !data && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 40, textAlign: 'center' }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)', letterSpacing: 3, animation: 'pulse 1.4s infinite' }}>COMPUTING PROPAGATION...</div>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, animation: 'pulse 1.4s infinite' }}>COMPUTING PROPAGATION...</div>
         </div>
       )}
 
@@ -231,14 +231,14 @@ const VOACAP = memo(function VOACAP({ grid }) {
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>
                 band reliability · 24h forecast
               </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 12 }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 12 }}>
                 {grid} → {data.region_name}
               </span>
             </div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
               current UTC: {String(currentUtc).padStart(2,'0')}:00Z ↓
             </span>
           </div>

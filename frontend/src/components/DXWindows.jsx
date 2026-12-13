@@ -17,14 +17,14 @@ export default function DXWindows({ grid = 'CM95' }) {
   return (
     <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
       <div style={{ padding: '12px 16px 8px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>dx windows from {grid.toUpperCase()}</span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)' }}>{String(utcH).padStart(2, '0')}:00Z now</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>dx windows from {grid.toUpperCase()}</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>{String(utcH).padStart(2, '0')}:00Z now</span>
       </div>
 
       {/* Column headers */}
       <div style={{ display: 'grid', gridTemplateColumns: '26px 70px 80px 80px 1fr', gap: 10, padding: '4px 12px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)' }}>
         {['', 'region', 'bands', 'window', 'note'].map(h => (
-          <span key={h} style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase' }}>{h}</span>
+          <span key={h} style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase' }}>{h}</span>
         ))}
       </div>
 
@@ -41,9 +41,9 @@ export default function DXWindows({ grid = 'CM95' }) {
           }}>
             <span style={{ fontSize: 15 }}>{CONT_FLAG[w.cont] || '📡'}</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: active ? 'var(--teal)' : 'var(--text)' }}>{w.region}</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--blue)' }}>{w.bands.join('/')}</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: active ? 'var(--yellow)' : 'var(--dim)' }}>{timeStr}</span>
-            <span style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>{w.note}</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--blue)' }}>{w.bands.join('/')}</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: active ? 'var(--yellow)' : 'var(--dim)' }}>{timeStr}</span>
+            <span style={{ fontSize: 12, color: 'var(--muted)', fontStyle: 'italic' }}>{w.note}</span>
           </div>
         )
       })}

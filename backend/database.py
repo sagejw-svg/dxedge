@@ -181,13 +181,19 @@ def save_solar(data: dict):
 
 
 def load_solar_history(hours: int = 48) -> list[dict]:
-    """Load solar readings for the last N hours."""
+    """Load solar readings for the last N hours.
+
+    Rows are stored with datetime.isoformat (+00:00 and a T). SQLite's
+    datetime('now') uses a space and no offset, and that string does not
+    order against the stored values. Compare an ISO cutoff instead.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     with get_conn() as conn:
         rows = conn.execute("""
             SELECT * FROM solar_readings
-            WHERE timestamp >= datetime('now', ? || ' hours')
+            WHERE timestamp >= ?
             ORDER BY timestamp ASC
-        """, (f"-{hours}",)).fetchall()
+        """, (cutoff,)).fetchall()
     return [dict(r) for r in rows]
 
 

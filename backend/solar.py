@@ -105,10 +105,11 @@ class SolarPoller:
         return f"{prop} {geo}"
 
     def _band_conditions(self, sfi, kp):
-        """
-        Band conditions based on SFI and K-index only.
-        Note: Does NOT apply time-of-day adjustments - those are shown
-        in the 24h hourly summary which uses proper solar geometry.
+        """Flux-only sketch kept for the solar payload and the synth.
+
+        The home page does not use this. Bands, the one-hour line and the
+        24h chart all read conditions.build_conditions, which applies the
+        time of day. This list stays so /api/solar does not change shape.
         """
         bands = ["160m","80m","40m","30m","20m","17m","15m","12m","10m","6m"]
         thresholds = {

@@ -11,13 +11,13 @@ function SortHeader({ label, field, sort, onSort, style }) {
   const icon = !active ? '⇅' : sort.dir === 'asc' ? '↑' : '↓'
   return (
     <span onClick={() => onSort(field)} style={{
-      fontFamily: 'var(--font-mono)', fontSize: 10, color: active ? 'var(--teal)' : 'var(--dim)',
-      letterSpacing: 2, textTransform: 'uppercase', cursor: 'pointer',
+      fontFamily: 'var(--font-mono)', fontSize: 12, color: active ? 'var(--teal)' : 'var(--dim)',
+      letterSpacing: 0.4, textTransform: 'uppercase', cursor: 'pointer',
       userSelect: 'none', display: 'flex', alignItems: 'center', gap: 3,
       ...style
     }}>
       {label}
-      <span style={{ fontSize: 9, opacity: active ? 1 : 0.4 }}>{icon}</span>
+      <span style={{ fontSize: 12, opacity: active ? 1 : 0.4 }}>{icon}</span>
     </span>
   )
 }
@@ -37,13 +37,13 @@ function SpotRow({ spot, needed }) {
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, color: needed ? 'var(--teal)' : 'var(--text)' }}>
           {spot.callsign}
         </span>
-        {needed && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--teal)', marginLeft: 6, background: '#7affb220', padding: '1px 6px', borderRadius: 3 }}>NEED</span>}
+        {needed && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--teal)', marginLeft: 6, background: '#7affb220', padding: '1px 6px', borderRadius: 3 }}>NEED</span>}
         <div style={{ fontSize: 12, color: 'var(--muted)', fontStyle: 'italic', marginTop: 2 }}>{spot.comment || spot.dxcc || ''}</div>
       </div>
       <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--teal)' }}>{spot.freq} kHz</span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--yellow)', background: '#ffd60015', padding: '2px 6px', borderRadius: 3, textAlign: 'center' }}>{spot.band}</span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>{spot.mode}</span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)' }}>{spot.time_utc}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--yellow)', background: '#ffd60015', padding: '2px 6px', borderRadius: 3, textAlign: 'center' }}>{spot.band}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>{spot.mode}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>{spot.time_utc}</span>
     </div>
   )
 }
@@ -123,13 +123,13 @@ const Spots = memo(function Spots({ spots, needsMatrix }) {
           {(filterBand || filterMode) && <span style={{ color: 'var(--yellow)' }}> (filtered)</span>}
         </span>
         {hasNeeds && (
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--teal)', background: '#7affb215', padding: '3px 10px', borderRadius: 3 }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--teal)', background: '#7affb215', padding: '3px 10px', borderRadius: 3 }}>
             LoTW needs active
           </span>
         )}
         {sort.field !== 'time_utc' && (
           <button onClick={() => setSort({ field: 'time_utc', dir: 'desc' })} style={{
-            fontFamily: 'var(--font-mono)', fontSize: 10, background: 'transparent',
+            fontFamily: 'var(--font-mono)', fontSize: 12, background: 'transparent',
             border: '1px solid var(--border)', color: 'var(--muted)',
             padding: '4px 10px', borderRadius: 4, cursor: 'pointer'
           }}>reset sort</button>

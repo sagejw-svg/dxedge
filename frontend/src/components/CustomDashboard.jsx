@@ -28,7 +28,7 @@ const WIDGET_REGISTRY = [
   { id: 'satellites', label: 'Satellites',           icon: '🛰️', desc: 'Ham satellite passes & map' },
 ]
 
-const DEFAULT_LAYOUT = ['clocks','solar','spots','grayline','psk','history']
+const DEFAULT_LAYOUT = ['solar','spots','grayline','psk','history']
 
 function loadLayout() {
   try {
@@ -47,14 +47,14 @@ function saveLayout(layout) {
   localStorage.setItem('dxedge_custom_layout', JSON.stringify(layout))
 }
 
-function WidgetRenderer({ id, grid, callsign, solar, spots, pskSpots, matrix }) {
+function WidgetRenderer({ id, grid, callsign, solar, spots, pskSpots, matrix, report }) {
   switch(id) {
     case 'clocks':     return <Clocks />
-    case 'solar':      return solar ? <><Solar data={solar} /><Bands conditions={solar.band_conditions} /></> : null
+    case 'solar':      return solar ? <><Solar data={solar} />{report && <Bands report={report} />}</> : null
     case 'history':    return <SolarHistory />
-    case 'hourly':     return <HourlySummary grid={grid} />
+    case 'hourly':     return <HourlySummary grid={grid} report={report} />
     case 'spots':      return <Spots spots={spots} needsMatrix={matrix} />
-    case 'psk':        return <PSK spots={pskSpots} grid={grid} gridsUsed={[]} onRefresh={() => {}} conditions={solar?.band_conditions} />
+    case 'psk':        return <PSK spots={pskSpots} grid={grid} gridsUsed={[]} onRefresh={() => {}} conditions={report?.bands} />
     case 'predict':    return <VOACAP grid={grid} />
     case 'grayline':   return <GrayLine grid={grid} />
     case 'pota':       return <Activations />
@@ -64,7 +64,7 @@ function WidgetRenderer({ id, grid, callsign, solar, spots, pskSpots, matrix }) 
   }
 }
 
-export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots, matrix }) {
+export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots, matrix, report }) {
   const [layout, setLayout] = useState(loadLayout)
   const [editing, setEditing] = useState(false)
   const [cols, setCols] = useState(() => {
@@ -126,7 +126,7 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
   const inactiveWidgets = WIDGET_REGISTRY.filter(w => !layout.includes(w.id))
 
   const btnStyle = (active) => ({
-    fontFamily: 'var(--font-mono)', fontSize: 10,
+    fontFamily: 'var(--font-mono)', fontSize: 12,
     background: active ? '#7affb220' : 'var(--bg1)',
     border: `1px solid ${active ? 'var(--teal)' : 'var(--border)'}`,
     color: active ? 'var(--teal)' : 'var(--muted)',
@@ -142,18 +142,18 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
         </button>
         {editing && (
           <>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)' }}>columns:</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>columns:</span>
             {[1, 2, 3].map(n => (
               <button key={n} onClick={() => updateCols(n)} style={btnStyle(cols === n)}>{n}</button>
             ))}
             <button onClick={resetLayout} style={{
-              fontFamily: 'var(--font-mono)', fontSize: 10,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               background: 'transparent', border: '1px solid var(--border)',
               color: 'var(--dim)', padding: '5px 12px', borderRadius: 4, cursor: 'pointer'
             }}>reset</button>
           </>
         )}
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', marginLeft: 'auto' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginLeft: 'auto' }}>
           {layout.length} widget{layout.length !== 1 ? 's' : ''} · saved automatically
         </span>
       </div>
@@ -161,7 +161,7 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
       {/* Widget picker (edit mode) */}
       {editing && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 16 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 12 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 12 }}>
             available widgets — drag cards below to reorder
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -169,7 +169,7 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
               const active = layout.includes(w.id)
               return (
                 <button key={w.id} onClick={() => toggleWidget(w.id)} style={{
-                  fontFamily: 'var(--font-mono)', fontSize: 11,
+                  fontFamily: 'var(--font-mono)', fontSize: 12,
                   background: active ? '#7affb220' : 'var(--bg2)',
                   border: `1px solid ${active ? 'var(--teal)' : 'var(--border)'}`,
                   color: active ? 'var(--teal)' : 'var(--muted)',
@@ -178,7 +178,7 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
                 }}>
                   <span>{w.icon}</span>
                   <span>{w.label}</span>
-                  {active ? <span style={{ color: '#7affb266' }}>✓</span> : <span style={{ color: '#444' }}>+</span>}
+                  {active ? <span style={{ color: '#7affb266' }}>✓</span> : <span style={{ color: '#8a8a8a' }}>+</span>}
                 </button>
               )
             })}
@@ -189,7 +189,7 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
       {/* Active widget order list (edit mode) */}
       {editing && layout.length > 0 && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 16 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 10 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10 }}>
             active layout — drag to reorder
           </div>
           <div onDragOver={e => e.preventDefault()} onDrop={handleDrop}>
@@ -208,22 +208,22 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
                 <span style={{ color: 'var(--dim)', fontSize: 12 }}>⠿</span>
                 <span style={{ fontSize: 16 }}>{w.icon}</span>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text)', flex: 1 }}>{w.label}</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', fontStyle: 'italic' }}>{w.desc}</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>{w.desc}</span>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button onClick={() => moveUp(i)} disabled={i === 0} style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 10, background: 'transparent',
+                    fontFamily: 'var(--font-mono)', fontSize: 12, background: 'transparent',
                     border: '1px solid var(--border)', color: 'var(--muted)',
                     padding: '2px 6px', borderRadius: 3, cursor: i === 0 ? 'default' : 'pointer',
                     opacity: i === 0 ? 0.3 : 1
                   }}>↑</button>
                   <button onClick={() => moveDown(i)} disabled={i === layout.length-1} style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 10, background: 'transparent',
+                    fontFamily: 'var(--font-mono)', fontSize: 12, background: 'transparent',
                     border: '1px solid var(--border)', color: 'var(--muted)',
                     padding: '2px 6px', borderRadius: 3, cursor: i === layout.length-1 ? 'default' : 'pointer',
                     opacity: i === layout.length-1 ? 0.3 : 1
                   }}>↓</button>
                   <button onClick={() => toggleWidget(w.id)} style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 10, background: 'transparent',
+                    fontFamily: 'var(--font-mono)', fontSize: 12, background: 'transparent',
                     border: '1px solid #ff4d4d33', color: '#ff4d4d',
                     padding: '2px 6px', borderRadius: 3, cursor: 'pointer'
                   }}>✕</button>
@@ -260,15 +260,16 @@ export default function CustomDashboard({ grid, callsign, solar, spots, pskSpots
               }}
             >
               {editing && (
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', marginBottom: 6, display: 'flex', justifyContent: 'space-between', letterSpacing: 1 }}>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginBottom: 6, display: 'flex', justifyContent: 'space-between', letterSpacing: 1 }}>
                   <span>{w.icon} {w.label}</span>
-                  <button onClick={() => toggleWidget(w.id)} style={{ fontFamily: 'var(--font-mono)', fontSize: 9, background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }}>remove</button>
+                  <button onClick={() => toggleWidget(w.id)} style={{ fontFamily: 'var(--font-mono)', fontSize: 12, background: 'transparent', border: 'none', color: '#ff4d4d', cursor: 'pointer' }}>remove</button>
                 </div>
               )}
               <ErrorBoundary label={w.label}>
                 <WidgetRenderer
                   id={w.id} grid={grid} callsign={callsign}
                   solar={solar} spots={spots} pskSpots={pskSpots} matrix={matrix}
+                  report={report}
                 />
               </ErrorBoundary>
             </div>

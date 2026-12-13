@@ -210,15 +210,15 @@ const GrayLine = memo(function GrayLine({ grid }) {
     <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>gray line</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>{utcStr}</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>gray line</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>{utcStr}</span>
           {isGray && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--yellow)', background: '#ffd60018', padding: '1px 6px', borderRadius: 3 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--yellow)', background: '#ffd60018', padding: '1px 6px', borderRadius: 3 }}>
               🌅 gray line near {grid?.slice(0,4)}
             </span>
           )}
         </div>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
           ☀️ {Math.round(sunPos.lat)}°, {Math.round(sunPos.lon)}°
         </span>
       </div>
@@ -226,7 +226,7 @@ const GrayLine = memo(function GrayLine({ grid }) {
       <canvas ref={canvasRef}
         style={{ width: '100%', height: 'auto', display: 'block', aspectRatio: '2/1' }} />
 
-      <div style={{ padding: '6px 14px', display: 'flex', gap: 16, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
+      <div style={{ padding: '6px 14px', display: 'flex', gap: 16, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
         <span style={{ color: '#1a2d1a', background: '#3a5a3a', padding: '1px 4px', borderRadius: 2 }}>land</span>
         <span>■ night</span>
         <span style={{ color: '#ffd600' }}>— terminator</span>

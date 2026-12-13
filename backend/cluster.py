@@ -42,12 +42,44 @@ def freq_to_band(khz: float) -> str:
     return "other"
 
 
-def parse_mode(comment: str) -> str:
-    comment_upper = comment.upper()
-    for mode in ["FT8", "FT4", "JS8", "RTTY", "PSK31", "SSB", "CW", "AM", "FM"]:
-        if mode in comment_upper:
+# IARU Region 2 segments, in kHz. First match wins. FT8 dials are checked
+# before these, so 14074 stays FT8 rather than the digital label.
+# 28033.7 sits in the 10 m CW segment. The old parser returned SSB whenever
+# the comment named no mode, which is how that spot was mislabeled.
+_MODE_RE = re.compile(r"(?<![A-Z0-9])(FT8|FT4|JS8|RTTY|PSK31|SSTV|SSB|CW|AM|FM)(?![A-Z0-9])")
+_FT8_DIALS = (1840, 3573, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 50323)
+_SEGMENTS = [
+    (1800, 1840, "CW"), (1840, 2000, "SSB"),
+    (3500, 3570, "CW"), (3570, 3600, "DIGI"), (3600, 4000, "SSB"),
+    (7000, 7040, "CW"), (7040, 7125, "DIGI"), (7125, 7300, "SSB"),
+    (10100, 10130, "CW"), (10130, 10150, "DIGI"),
+    (14000, 14070, "CW"), (14070, 14100, "DIGI"), (14100, 14150, "CW"), (14150, 14350, "SSB"),
+    (18068, 18095, "CW"), (18095, 18110, "DIGI"), (18110, 18168, "SSB"),
+    (21000, 21070, "CW"), (21070, 21150, "DIGI"), (21150, 21200, "CW"), (21200, 21450, "SSB"),
+    (24890, 24915, "CW"), (24915, 24930, "DIGI"), (24930, 24990, "SSB"),
+    (28000, 28070, "CW"), (28070, 28190, "DIGI"), (28190, 28300, "CW"), (28300, 29700, "SSB"),
+    (50000, 50100, "CW"), (50100, 54000, "SSB"),
+]
+
+
+def mode_from_khz(khz: float) -> str:
+    for dial in _FT8_DIALS:
+        if abs(khz - dial) <= 2.0:
+            return "FT8"
+    for lo, hi, mode in _SEGMENTS:
+        if lo <= khz <= hi:
             return mode
-    return "SSB"  # default assumption for cluster spots
+    return "SSB"
+
+
+def parse_mode(comment: str, khz: float | None = None) -> str:
+    comment_upper = (comment or "").upper()
+    found = _MODE_RE.search(comment_upper)
+    if found:
+        return found.group(1)
+    if khz is not None:
+        return mode_from_khz(khz)
+    return "SSB"
 
 
 def parse_spot(line: str) -> dict | None:
@@ -60,7 +92,7 @@ def parse_spot(line: str) -> dict | None:
     except ValueError:
         return None
     band = freq_to_band(freq)
-    mode = parse_mode(comment or "")
+    mode = parse_mode(comment or "", freq)
     return {
         "spotter": spotter.rstrip(":"),
         "freq": freq,
@@ -109,6 +141,10 @@ class ClusterPoller:
                 # Re-enrich DXCC data in case it was missing when stored
                 enriched = 0
                 for s in db_spots:
+                    if s.get("freq"):
+                        # Stored rows kept the old "SSB unless the comment
+                        # says otherwise" guess. Re-read them on the way in.
+                        s["mode"] = parse_mode(s.get("comment") or "", float(s["freq"]))
                     if not s.get("flag") or not s.get("dxcc"):
                         enrich_spot(s)
                         enriched += 1

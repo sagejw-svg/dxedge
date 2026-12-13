@@ -88,7 +88,7 @@ export default function HamClock() {
 
   return (
     <div>
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 16 }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 16 }}>
         ham radio tools & resources
       </div>
 
@@ -116,11 +116,11 @@ export default function HamClock() {
                     {tool.label}
                   </span>
                 </div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
                   {tool.embed ? (isActive ? '▲ close' : '▼ embed') : '↗ open'}
                 </span>
               </div>
-              <p style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic', lineHeight: 1.5, margin: 0 }}>
+              <p style={{ fontSize: 12, color: 'var(--muted)', fontStyle: 'italic', lineHeight: 1.5, margin: 0 }}>
                 {tool.description}
               </p>
             </div>
@@ -138,11 +138,11 @@ export default function HamClock() {
             </div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <a href={activeEmbed.url} target="_blank" rel="noreferrer"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 10px', borderRadius: 4, textDecoration: 'none' }}>
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 10px', borderRadius: 4, textDecoration: 'none' }}>
                 open full ↗
               </a>
               <button onClick={() => setActiveEmbed(null)} style={{
-                fontFamily: 'var(--font-mono)', fontSize: 10,
+                fontFamily: 'var(--font-mono)', fontSize: 12,
                 background: 'transparent', border: '1px solid var(--border)',
                 color: 'var(--muted)', padding: '3px 10px', borderRadius: 4, cursor: 'pointer'
               }}>close ✕</button>

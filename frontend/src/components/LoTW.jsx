@@ -68,8 +68,8 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
   }
 
   const labelStyle = {
-    fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)',
-    letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6,
+    fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)',
+    letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6,
     display: 'block',
   }
 
@@ -78,7 +78,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
   return (
     <div>
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 20 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
           LoTW — Logbook of the World
         </div>
 
@@ -88,7 +88,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
 
         {/* Important note about LoTW password */}
         <div style={{ background: '#ffd60010', border: '1px solid #ffd60033', borderRadius: 6, padding: '10px 14px', marginBottom: 18 }}>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--yellow)' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--yellow)' }}>
             ⚠ Use your <strong>LoTW password</strong> — not your ARRL website password. Get it at{' '}
             <a href="https://lotw.arrl.org/lotwuser/default" target="_blank" rel="noreferrer" style={{ color: 'var(--blue)' }}>
               lotw.arrl.org ↗
@@ -160,7 +160,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
           </button>
 
           {loading && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)', fontStyle: 'italic' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>
               LoTW can take 15–30 seconds for large logs. Please wait.
             </div>
           )}
@@ -170,7 +170,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
       {/* Success summary */}
       {summary && (
         <div style={{ background: 'var(--bg1)', border: '1px solid #7affb233', borderRadius: 10, padding: 20, marginTop: 14 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 16 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 16 }}>
             ✓ needs matrix loaded
           </div>
           <div style={{ display: 'flex', gap: 28, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -178,7 +178,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, color: 'var(--teal)', fontWeight: 700 }}>
                 {summary.qsos.toLocaleString()}
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>
                 confirmed QSOs
               </div>
             </div>
@@ -186,7 +186,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, color: 'var(--yellow)', fontWeight: 700 }}>
                 {summary.entities}
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>
                 DXCC confirmed
               </div>
             </div>
@@ -194,7 +194,7 @@ export default function LoTW({ callsign: defaultCallsign, onSuccess, matrixLoade
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 28, color: 'var(--blue)', fontWeight: 700 }}>
                 {Math.max(0, 340 - summary.entities)}
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>
                 still needed
               </div>
             </div>

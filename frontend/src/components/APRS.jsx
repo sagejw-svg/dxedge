@@ -88,7 +88,7 @@ export default function APRS({ grid, callsign }) {
       <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {/* Map picker */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>map source</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>map source</label>
           <div style={{ display: 'flex', gap: 5 }}>
             {APRS_SITES.map(s => (
               <button key={s.name} onClick={() => {
@@ -96,7 +96,7 @@ export default function APRS({ grid, callsign }) {
                   else window.open(s.url(lat, lon, lookupCall), '_blank')
                 }}
                 style={{
-                  fontFamily: 'var(--font-mono)', fontSize: 11,
+                  fontFamily: 'var(--font-mono)', fontSize: 12,
                   background: activeMap === s.name ? '#7affb220' : 'var(--bg1)',
                   border: `1px solid ${activeMap === s.name ? 'var(--teal)' : 'var(--border)'}`,
                   color: activeMap === s.name ? 'var(--teal)' : 'var(--muted)',
@@ -110,7 +110,7 @@ export default function APRS({ grid, callsign }) {
 
         {/* Callsign lookup */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>callsign lookup</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>callsign lookup</label>
           <div style={{ display: 'flex', gap: 6 }}>
             <input value={lookupCall} onChange={e => setLookupCall(e.target.value.toUpperCase())}
               onKeyDown={e => e.key === 'Enter' && doLookup()}
@@ -124,7 +124,7 @@ export default function APRS({ grid, callsign }) {
               {lookupLoading ? '...' : 'find'}
             </button>
             <button onClick={() => setShowKeyInput(v => !v)} style={{
-              fontFamily: 'var(--font-mono)', fontSize: 10,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               background: apiKey ? '#7affb215' : 'var(--bg1)',
               border: `1px solid ${apiKey ? '#7affb244' : 'var(--border)'}`,
               color: apiKey ? 'var(--teal)' : 'var(--dim)',
@@ -139,7 +139,7 @@ export default function APRS({ grid, callsign }) {
       {/* API key input */}
       {showKeyInput && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px', marginBottom: 14 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginBottom: 8 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
             Free API key from <a href="https://aprs.fi/page/api" target="_blank" rel="noreferrer" style={{ color: 'var(--blue)' }}>aprs.fi/page/api ↗</a> — required for callsign lookup
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -147,7 +147,7 @@ export default function APRS({ grid, callsign }) {
               placeholder="your aprs.fi API key"
               style={{ ...inputStyle, flex: 1 }} />
             <button onClick={() => setShowKeyInput(false)} style={{
-              fontFamily: 'var(--font-mono)', fontSize: 11, background: 'var(--bg2)',
+              fontFamily: 'var(--font-mono)', fontSize: 12, background: 'var(--bg2)',
               border: '1px solid var(--border)', color: 'var(--muted)',
               padding: '7px 12px', borderRadius: 6, cursor: 'pointer'
             }}>done</button>
@@ -163,7 +163,7 @@ export default function APRS({ grid, callsign }) {
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 16, fontWeight: 700, color: 'var(--teal)', marginBottom: 4 }}>
                 {lookupResult.name}
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>
                 {lookupResult.srccall !== lookupResult.name && `via ${lookupResult.srccall}`}
               </div>
             </div>
@@ -176,23 +176,23 @@ export default function APRS({ grid, callsign }) {
               lookupResult.altitude && { label: 'alt', value: `${lookupResult.altitude}m` },
             ].filter(Boolean).map(item => (
               <div key={item.label}>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase' }}>{item.label}</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase' }}>{item.label}</div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--text)' }}>{item.value}</div>
               </div>
             ))}
           </div>
           {lookupResult.comment && (
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#777', fontStyle: 'italic', marginTop: 8 }}>{lookupResult.comment}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#777', fontStyle: 'italic', marginTop: 8 }}>{lookupResult.comment}</div>
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
             <a href={`https://aprs.fi/#!call=a%2F${lookupResult.name}&timerange=3600`}
               target="_blank" rel="noreferrer"
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
+              style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
               view on aprs.fi ↗
             </a>
             <a href={`https://www.findu.com/cgi-bin/find.cgi?call=${lookupResult.name}`}
               target="_blank" rel="noreferrer"
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
+              style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
               FindU history ↗
             </a>
           </div>
@@ -209,15 +209,15 @@ export default function APRS({ grid, callsign }) {
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)' }}>
           <div>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: 'var(--teal)' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--teal)' }}>
               {activeMap}
             </span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 10 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 10 }}>
               {activeSite?.desc}
             </span>
           </div>
           <a href={activeSite?.url(lat, lon, lookupCall)} target="_blank" rel="noreferrer"
-            style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 10px', borderRadius: 4, textDecoration: 'none' }}>
+            style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--blue)', border: '1px solid var(--border)', padding: '3px 10px', borderRadius: 4, textDecoration: 'none' }}>
             open full ↗
           </a>
         </div>
@@ -233,7 +233,7 @@ export default function APRS({ grid, callsign }) {
 
       {/* What is APRS */}
       <div style={{ marginTop: 14, padding: '14px 16px', background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 }}>about aprs</div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 8 }}>about aprs</div>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.7, margin: 0 }}>
           APRS (Automatic Packet Reporting System) is a digital communications system used by amateur radio operators to broadcast real-time data including GPS positions, weather readings, and short messages over the 144.390 MHz simplex frequency. An iGate (internet gateway) receives these RF packets and feeds them to the APRS-IS internet network, making them visible on maps worldwide. Your VHF/UHF radio + a TNC or phone + APRSDroid/Ham Tracker = an APRS station.
         </p>

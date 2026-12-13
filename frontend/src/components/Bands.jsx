@@ -1,57 +1,49 @@
-const C = {
-  excellent: { bg: '#00ff9d18', border: '#00ff9d', text: '#00ff9d', bars: 4 },
-  good:      { bg: '#7affb218', border: '#7affb2', text: '#7affb2', bars: 3 },
-  fair:      { bg: '#ffd60018', border: '#ffd600', text: '#ffd600', bars: 2 },
-  poor:      { bg: '#ff6b6b18', border: '#ff6b6b', text: '#ff6b6b', bars: 1 },
-}
+import { CONDITION_COLOR } from '../bandScale'
 
-const NOTES = {
-  '160m': 'Night paths only; gray line DX',
-  '80m':  'Regional DX at night; EU overnight',
-  '40m':  'Reliable workhorse; EU opens ~0000Z',
-  '30m':  'WARC; consistent all-day DX',
-  '20m':  'Primary DX band; EU 1300-1800Z',
-  '17m':  'WARC; EU/AS afternoon',
-  '15m':  'SA/EU when open; check noon',
-  '12m':  'WARC; try midday when flux high',
-  '10m':  'Wide open near solar max; check noon',
-  '6m':   'Magic band; sporadic-E spring/summer',
-}
+const BARS = { excellent: 4, good: 3, fair: 2, poor: 1, closed: 0 }
 
-function BandRow({ band, condition }) {
-  const c = C[condition] || C.poor
+function BandRow({ band, condition, note }) {
+  const word = condition || 'closed'
+  const ink = (word === 'closed' || word === 'poor') ? '#c4beb0' : (CONDITION_COLOR[word] || '#c4beb0')
+  const bars = BARS[word] ?? 0
   return (
     <div style={{
-      display: 'grid', gridTemplateColumns: '52px 70px 1fr auto',
-      alignItems: 'center', gap: 10, padding: '6px 12px',
-      borderRadius: 6, background: c.bg, border: `1px solid ${c.border}22`
+      display: 'grid', gridTemplateColumns: '48px 72px minmax(0, 1fr) 28px',
+      alignItems: 'center', gap: 8, padding: '7px 10px',
+      borderRadius: 6,
+      background: word === 'closed' ? 'transparent' : `${ink}14`,
+      border: '1px solid var(--border)',
     }}>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>{band}</span>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{band}</span>
       <span style={{
-        fontFamily: 'var(--font-mono)', fontSize: 10, color: c.text,
-        background: `${c.border}20`, padding: '2px 6px', borderRadius: 3,
-        textTransform: 'uppercase', letterSpacing: 1, textAlign: 'center'
-      }}>{condition}</span>
-      <span style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>{NOTES[band] || ''}</span>
-      <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end' }}>
+        fontFamily: 'var(--font-mono)', fontSize: 12, color: ink,
+        textTransform: 'uppercase', letterSpacing: 0.4, textAlign: 'center'
+      }}>{word}</span>
+      <span style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.4, minWidth: 0 }}>{note || ''}</span>
+      <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end' }} aria-hidden="true">
         {[1, 2, 3, 4].map(i => (
-          <div key={i} style={{ width: 4, height: 3 + i * 3, background: i <= c.bars ? c.border : 'var(--bg2)', borderRadius: 1 }} />
+          <div key={i} style={{ width: 4, height: 4 + i * 3, background: i <= bars ? ink : 'var(--bg2)', borderRadius: 1 }} />
         ))}
       </div>
     </div>
   )
 }
 
-export default function Bands({ conditions }) {
-  if (!conditions) return null
+export default function Bands({ report }) {
+  if (!report?.bands) return null
+  const hour = String(report.hour).padStart(2, '0')
   return (
     <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>band conditions</div>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', fontStyle: 'italic' }}>based on solar flux · see 24h chart for time-of-day</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--muted)' }}>
+          Bands this hour · {hour}Z
+        </div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
+          Same reading as the chart below
+        </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-        {conditions.map(b => <BandRow key={b.band} {...b} />)}
+        {report.bands.map(b => <BandRow key={b.band} {...b} />)}
       </div>
     </div>
   )

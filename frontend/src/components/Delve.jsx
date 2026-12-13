@@ -5,7 +5,7 @@
  * ------------------------------------------------------------------ */
 
 const mono = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function Delve() {
   return (
@@ -33,7 +33,7 @@ export default function Delve() {
         />
       </div>
 
-      <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+      <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
         W forward, S back, A D turn, Q E strafe. Space swings the front rank. Z X C V attack one champion. H lists keys. Click the game once so the keys land in it.
       </div>
     </div>

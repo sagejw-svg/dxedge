@@ -34,31 +34,31 @@ function SpotRow({ spot, type }) {
           {primary}
         </span>
         {secondary && (
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', marginLeft: 8 }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginLeft: 8 }}>
             {secondary}
           </span>
         )}
         {type === 'heard_by' && spot.country && (
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 8, fontStyle: 'italic' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 8, fontStyle: 'italic' }}>
             {spot.flag} {spot.country}
           </span>
         )}
       </div>
       <span style={{
-        fontFamily: 'var(--font-mono)', fontSize: 11,
+        fontFamily: 'var(--font-mono)', fontSize: 12,
         color: snrColor(spot.snr), textAlign: 'right', fontWeight: 700
       }}>
         {spot.snr > 0 ? '+' : ''}{spot.snr} dB
       </span>
       <span style={{
-        fontFamily: 'var(--font-mono)', fontSize: 11,
+        fontFamily: 'var(--font-mono)', fontSize: 12,
         color: BAND_COLOR[spot.band] || 'var(--muted)',
         background: `${BAND_COLOR[spot.band] || '#888'}15`,
         padding: '2px 6px', borderRadius: 3, textAlign: 'center'
       }}>
         {spot.band}
       </span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>
+      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>
         {spot.mode}
       </span>
     </div>
@@ -69,10 +69,10 @@ function Section({ title, spots, type, emptyMsg }) {
   return (
     <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
       <div style={{ padding: '10px 14px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase' }}>
           {title}
         </span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: spots.length > 0 ? 'var(--teal)' : 'var(--dim)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: spots.length > 0 ? 'var(--teal)' : 'var(--dim)' }}>
           {spots.length} station{spots.length !== 1 ? 's' : ''}
         </span>
       </div>
@@ -80,7 +80,7 @@ function Section({ title, spots, type, emptyMsg }) {
       {spots.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 60px 64px 52px', gap: 10, padding: '5px 14px', borderBottom: '1px solid var(--border)' }}>
           {['station','snr','band','mode'].map(h => (
-            <span key={h} style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase', textAlign: h === 'snr' ? 'right' : 'left' }}>{h}</span>
+            <span key={h} style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase', textAlign: h === 'snr' ? 'right' : 'left' }}>{h}</span>
           ))}
         </div>
       )}
@@ -142,7 +142,7 @@ export default function CallsignLookup({ callsign: defaultCall }) {
       {/* Controls */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 18, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>callsign</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>callsign</label>
           <input
             value={inputCall}
             onChange={e => setInputCall(e.target.value.toUpperCase())}
@@ -153,7 +153,7 @@ export default function CallsignLookup({ callsign: defaultCall }) {
           />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>time window</label>
+          <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>time window</label>
           <select value={hours} onChange={e => setHours(Number(e.target.value))} style={selectStyle}>
             <option value={1}>last 1 hour</option>
             <option value={2}>last 2 hours</option>
@@ -176,7 +176,7 @@ export default function CallsignLookup({ callsign: defaultCall }) {
         {/* Quick buttons for common lookups */}
         {defaultCall && defaultCall !== inputCall && (
           <button onClick={() => { setInputCall(defaultCall); doLookup(defaultCall) }} style={{
-            fontFamily: 'var(--font-mono)', fontSize: 11,
+            fontFamily: 'var(--font-mono)', fontSize: 12,
             background: 'transparent', border: '1px solid var(--border)',
             color: 'var(--muted)', padding: '8px 12px', borderRadius: 6,
             cursor: 'pointer', alignSelf: 'flex-end'
@@ -196,7 +196,7 @@ export default function CallsignLookup({ callsign: defaultCall }) {
       {/* Results */}
       {data && !loading && (
         <>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
             PSKReporter results for {searched} · last {data.hours}h
           </div>
 
@@ -226,7 +226,7 @@ export default function CallsignLookup({ callsign: defaultCall }) {
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--dim)', marginBottom: 8 }}>
             enter a callsign to see recent PSKReporter activity
           </div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)', fontStyle: 'italic' }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>
             shows who heard you and what you've been hearing · digital modes only
           </div>
         </div>
