@@ -92,10 +92,10 @@ export default function Shell({ station, children }) {
                 onChange={e => setCallsign(e.target.value.toUpperCase())} />
             </div>
             <div className="field">
-              <label htmlFor="dial-grid">Grid</label>
-              <input id="dial-grid" value={grid} maxLength={6}
+              <label htmlFor="dial-grid">San Diego / DM12</label>
+              <input id="dial-grid" value={grid} maxLength={6} placeholder="DM12"
                 onChange={e => setGrid(e.target.value.toUpperCase())} />
-              <p>Defaults to CM95, the ranch on the central California coast. San Diego is DM12. Saved in this browser, shared with the current site.</p>
+              <p>San Diego / DM12. Saved in this browser, shared with the current site.</p>
             </div>
             <div className="field">
               <label>Theme</label>

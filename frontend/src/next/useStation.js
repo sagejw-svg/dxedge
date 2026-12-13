@@ -36,7 +36,7 @@ function useLiveSpots(onSpot, onStatus) {
 
 export function useStation() {
   const [callsign, setCallsign] = useState(() => localStorage.getItem('dxedge_call') || 'K6WRJ')
-  const [grid, setGrid] = useState(() => localStorage.getItem('dxedge_grid') || 'CM95')
+  const [grid, setGrid] = useState(() => localStorage.getItem('dxedge_grid') || 'DM12')
   const [theme, setTheme] = useState(() => localStorage.getItem('dxedge_dial_theme') || 'auto')
   const [systemLight, setSystemLight] = useState(() =>
     window.matchMedia('(prefers-color-scheme: light)').matches)
