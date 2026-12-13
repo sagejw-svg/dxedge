@@ -112,14 +112,14 @@ function HeatMap({ hours, currentUtc }) {
 }
 
 const VOACAP = memo(function VOACAP({ grid }) {
-  const [txGrid, setTxGrid] = useState(grid || 'CM95')
+  const [txGrid, setTxGrid] = useState(grid || 'DM12')
   const [region, setRegion] = useState('EU')
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   // Sync txGrid with prop only on initial mount
   useEffect(() => {
-    setTxGrid(prev => prev === 'CM95' && grid ? grid : prev)
+    setTxGrid(prev => prev === 'DM12' && grid ? grid : prev)
   }, [grid])
 
   const currentUtc = new Date().getUTCHours()
@@ -160,7 +160,7 @@ const VOACAP = memo(function VOACAP({ grid }) {
             onChange={e => setTxGrid(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6))}
             onBlur={() => { if (txGrid.length >= 4) fetchPrediction() }}
             onKeyDown={e => e.key === 'Enter' && txGrid.length >= 4 && fetchPrediction()}
-            placeholder="CM95"
+            placeholder="DM12"
             maxLength={6}
             autoCorrect="off"
             autoCapitalize="characters"

@@ -225,7 +225,7 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [lastUpdate, setLastUpdate] = useState(null)
   const [error, setError] = useState(null)
-  const [grid, setGrid] = useState(() => localStorage.getItem('dxedge_grid') || 'CM95')
+  const [grid, setGrid] = useState(() => localStorage.getItem('dxedge_grid') || 'DM12')
   const [callsign, setCallsign] = useState(() => localStorage.getItem('dxedge_call') || 'K6WRJ')
   const [matrix, setMatrix] = useState(null)
   const [conditions, setConditions] = useState(null)

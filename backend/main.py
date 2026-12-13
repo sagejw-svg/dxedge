@@ -240,7 +240,7 @@ async def get_spots(band: str = None, mode: str = None, limit: int = 100):
 
 # --- PSKReporter ---
 @app.get("/api/psk")
-async def get_psk(grid: str = Query(default="CM95", min_length=4, max_length=6)):
+async def get_psk(grid: str = Query(default="DM12", min_length=4, max_length=6)):
     grid4 = grid[:4].upper()
     data = cache.get(f"psk_{grid4}")
     if not data:
@@ -296,7 +296,7 @@ async def cached_conditions(grid: str) -> dict:
 # --- One band reading for the card, the list and the 24h chart ---
 @app.get("/api/conditions")
 async def get_conditions(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
     return await cached_conditions(grid)
 
@@ -304,7 +304,7 @@ async def get_conditions(
 # --- Dashboard (single endpoint for initial page load) ---
 @app.get("/api/dashboard")
 async def get_dashboard(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
     """Single endpoint returning solar + spots + the shared band reading."""
     from datetime import datetime, timezone
@@ -352,7 +352,7 @@ async def get_solar_history(hours: int = 48):
 # --- VOACAP propagation prediction ---
 @app.get("/api/voacap")
 async def get_voacap(request: Request,
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
     region: str = Query(default="EU"),
 ):
     ip = request.headers.get("X-Real-IP") or (request.client.host if request.client else "unknown")
@@ -380,7 +380,7 @@ async def get_voacap(request: Request,
 
 @app.get("/api/voacap/summary")
 async def get_voacap_summary(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
     """24-hour band grid. Same cells as /api/conditions, not a separate average."""
     cond = await cached_conditions(grid)
@@ -405,7 +405,7 @@ async def get_regions():
 # --- Operating recommendation ---
 @app.get("/api/recommendation")
 async def get_recommendation(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
     """Best band for this hour. Same object the dashboard and the chart use.
 
@@ -538,7 +538,7 @@ async def get_sat_positions():
 @app.get("/api/satellites/passes")
 async def get_sat_passes(
     request: Request,
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
     hours: int = Query(default=24, ge=1, le=48),
 ):
     ip = request.headers.get("X-Real-IP") or (request.client.host if request.client else "unknown")

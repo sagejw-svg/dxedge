@@ -65,14 +65,14 @@ export default function Header({ callsign, grid, onCallsign, onGrid, loading, la
           />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 280 }}>
-          <label style={{ ...mono, fontSize: 12, color: 'var(--muted)' }} htmlFor="station-grid">Station grid</label>
+          <label style={{ ...mono, fontSize: 12, color: 'var(--muted)' }} htmlFor="station-grid">San Diego / DM12</label>
           <input
             id="station-grid"
             value={grid}
             onChange={e => onGrid(e.target.value.toUpperCase())}
-            placeholder="CM95"
+            placeholder="DM12"
             maxLength={6}
-            aria-label="Station grid"
+            aria-label="San Diego / DM12"
             style={{
               ...mono, fontSize: 16, fontWeight: 700,
               background: 'var(--bg1)', border: '1px solid var(--border)',
@@ -103,7 +103,7 @@ export default function Header({ callsign, grid, onCallsign, onGrid, loading, la
         )}
       </div>
       <p style={{ ...mono, fontSize: 12, color: 'var(--dim)', lineHeight: 1.45, marginTop: 8, maxWidth: 520 }}>
-        Station grid defaults to CM95, the ranch on the central California coast. San Diego is DM12. Saved in this browser only.
+        San Diego / DM12. Saved in this browser only.
       </p>
     </div>
   )

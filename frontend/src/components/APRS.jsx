@@ -44,7 +44,7 @@ export default function APRS({ grid, callsign }) {
   const [lookupError, setLookupError] = useState(null)
   const [showKeyInput, setShowKeyInput] = useState(false)
 
-  const { lat, lon } = gridToLatLon(grid || 'CM95')
+  const { lat, lon } = gridToLatLon(grid || 'DM12')
   const activeSite = APRS_SITES.find(s => s.name === activeMap)
   const embedUrl = activeSite?.canEmbed ? activeSite.url(lat, lon, lookupCall) : null
 

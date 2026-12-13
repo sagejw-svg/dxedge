@@ -112,7 +112,7 @@ const Satellites = memo(function Satellites({ grid }) {
     try {
       const [posData, passData] = await Promise.all([
         api.get('/satellites/positions'),
-        api.get(`/satellites/passes?grid=${grid || 'CM95'}&hours=24`),
+        api.get(`/satellites/passes?grid=${grid || 'DM12'}&hours=24`),
       ])
       setPositions(posData.positions || [])
       setPasses(passData.passes || [])
@@ -169,7 +169,7 @@ const Satellites = memo(function Satellites({ grid }) {
     }
 
     // Observer location
-    const { lat: olat, lon: olon } = gridToLatLon(grid || 'CM95')
+    const { lat: olat, lon: olon } = gridToLatLon(grid || 'DM12')
     const [ox, oy] = ll2xy(olon, olat)
     ctx.beginPath(); ctx.arc(ox, oy, 5, 0, 2*Math.PI)
     ctx.fillStyle = '#7affb2'; ctx.fill()
@@ -302,7 +302,7 @@ const Satellites = memo(function Satellites({ grid }) {
         <>
           {loading && (
             <div style={{ padding: 40, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', animation: 'pulse 1.4s infinite' }}>
-              computing passes from {grid?.slice(0,4) || 'CM95'}...
+              computing passes from {grid?.slice(0,4) || 'DM12'}...
             </div>
           )}
           {!loading && passes.length === 0 && (

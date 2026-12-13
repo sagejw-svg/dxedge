@@ -11,7 +11,7 @@ const WINDOWS = [
 
 const CONT_FLAG = { EU: '🌍', AS: '🌏', OC: '🌏', AF: '🌍', SA: '🌎', NA: '🌎' }
 
-export default function DXWindows({ grid = 'CM95' }) {
+export default function DXWindows({ grid = 'DM12' }) {
   const utcH = new Date().getUTCHours()
 
   return (
