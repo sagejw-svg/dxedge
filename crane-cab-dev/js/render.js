@@ -1843,11 +1843,18 @@ export function update(ctx, dt) {
   // Out of the seat by however far crane.js says he is leaning. The seat is at
   // 0.2; leaning takes him forward over the glass floor and down, which is the
   // only way past the floor frame's front bar on a close pick.
-  eye.set(EYE_LOCAL.x + state.look.leanX, EYE_LOCAL.y + state.look.leanY, EYE_LOCAL.z);
+  // Drawn between the last two ticks rather than at the last one. The head
+  // integrates at 120 Hz and this runs at the display's rate, so on a 144 Hz
+  // panel some frames got no new tick and a fast turn stepped. Costs one tick
+  // of lag, 8 ms, which no hand can feel.
+  const L = state.look;
+  const a = Math.min(1, Math.max(0, state.time.alpha ?? 1));
+  const lerp = (p, n) => (typeof p === 'number' ? p + (n - p) * a : n);
+  eye.set(EYE_LOCAL.x + lerp(L.prevLeanX, L.leanX), EYE_LOCAL.y + lerp(L.prevLeanY, L.leanY), EYE_LOCAL.z);
   parts.cabGroup.localToWorld(eye);
   camera.position.copy(eye);
-  const yaw = -c.slew + state.look.yaw;
-  const pitch = state.look.pitch;
+  const yaw = -c.slew + lerp(L.prevYaw, L.yaw);
+  const pitch = lerp(L.prevPitch, L.pitch);
   dir.set(
     Math.cos(pitch) * Math.cos(yaw),
     Math.sin(pitch),

@@ -147,6 +147,9 @@ function closeHelp() {
   }
 }
 document.getElementById('btn-help').addEventListener('click', openHelp);
+// The pause card's Controls button opens the same list over it. The sim is
+// already paused, so closing the list leaves it paused with the pause card up.
+document.getElementById('btn-pause-help').addEventListener('click', openHelp);
 document.getElementById('btn-help-close').addEventListener('click', closeHelp);
 
 window.addEventListener('keydown', (e) => {
@@ -193,6 +196,12 @@ function frame(now) {
   if (state.phase === 'playing') {
     acc += elapsed;
     while (acc >= STEP) { tick(STEP); acc -= STEP; }
+    // Where between ticks this frame falls, for render.js to draw the head at.
+    state.time.alpha = acc / STEP;
+  } else {
+    // Nothing is ticking, so draw where the head is, not part way back to where
+    // it was a tick before the pause.
+    state.time.alpha = 1;
   }
 
   render.update(ctx, elapsed);

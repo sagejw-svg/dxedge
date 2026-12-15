@@ -184,8 +184,17 @@ html, body {
   -webkit-line-clamp: 3;
 }
 
-/* Ack countdown. A thin bar under the caption that empties over node.timeout. */
+/* Ack countdown. A thin bar along the foot of the radio head that empties over
+   node.timeout. Out of the flow: as a grid row it added 9 px to the head the
+   moment ground's reply window opened, which pushed the lamp row two pixels off
+   the bottom of a landscape phone on every call. The layout sweep had been
+   failing on it, put down to the metric pass because that pass ran second. */
+.radio { position: relative; }
 .radio .ackbar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
   height: 3px;
   background: #1b2427;
   border-radius: 2px;
@@ -396,6 +405,70 @@ html, body {
 #btn-help:focus-visible { outline: 2px solid var(--lamp); }
 
 #help button { margin-top: 8px; }
+
+/* Pause card settings. A short stack, left aligned inside the centred card, so
+   the labels line up and a slider's readout sits where the eye expects it. */
+.card .settings {
+  width: 100%;
+  max-width: 26em;
+  margin: 0;
+  text-align: left;
+  display: grid;
+  gap: 10px;
+}
+.card .settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.card .settings legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.card .settings .slider {
+  display: grid;
+  grid-template-columns: 11em 1fr 3.5em;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.card .settings input[type=range] { width: 100%; accent-color: var(--lamp); }
+.card .settings input[type=radio],
+.card .settings input[type=checkbox] { accent-color: var(--lamp); }
+.card .settings output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--lamp);
+}
+.card .settings .hint {
+  margin: -6px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.card .settings .check { font-size: 15px; }
+.card .settings small { color: var(--text-dim); }
+.card .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.card button.quiet {
+  color: var(--lamp);
+  background: transparent;
+  border: 1px solid var(--lamp-dim);
+}
+@media (max-width: 520px) {
+  .card .settings .slider { grid-template-columns: 1fr 3.5em; }
+  .card .settings .slider > span { grid-column: 1 / -1; }
+}
+@media (max-height: 520px) {
+  .card .settings { gap: 6px; }
+  .card .row button { margin-top: 10px; padding: 8px 20px; }
+}
+
+/* The cursor is captured while looking; nothing should suggest otherwise. */
+body.looking { cursor: none; }
 
 /* Debug overlay */
 #debug {

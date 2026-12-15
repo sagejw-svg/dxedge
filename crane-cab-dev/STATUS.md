@@ -176,6 +176,35 @@ fresh session doesn't have to reverse-engineer it from git history.
     how a cab comes to disagree with its own HUD about what is on the hook.
   - `state.settings.hud` is new (hard rule 6, declared in state.js).
   - Suite is 113 headless checks and 30 browser checks.
+- **Head, settings and a layout fix, Dec 13 2026.** A round of improvements
+  picked off the Notion page's "Head and view" to-dos and the Phase 5 settings
+  work:
+  - Click-to-capture pointer lock is in. James chose it on Sep 12; the commit
+    that built it (9b8d776) was delivered as a patch and never reached main, so
+    this is a rebuild, not a merge. Drag stays as the fallback for a refused
+    lock. The first move after the lock engages is swallowed and every event is
+    clamped to 200 px, the lock is released on any phase.change, and
+    requestPointerLock's rejection is caught.
+  - `settings.sensitivity` is read at last (it never was), and the pause card
+    finally has the settings: units, mouse look speed, swing damping assist,
+    screen console, mute. It emits `settings.changed`, so save.js persists them.
+  - V and Z turn the head over 0.22-0.6 s on a smootherstep instead of cutting.
+    The stroke blends toward where the target is now, so V lands on a swinging
+    load on time; a spring was tried first and took 1.7 s to close the last
+    degree on a moving load. The mouse is not smoothed.
+  - Yaw limit 80 to 132 degrees, so the operator can look over a shoulder.
+  - render.js draws the head between ticks (`look.prev*`, `time.alpha`, both
+    declared in state.js under hard rule 6), which takes the step out of a fast
+    turn on a display faster than the 120 Hz tick.
+  - The radio's ack countdown bar was a grid row, and the moment ground's reply
+    window opened it pushed the lamp row 2 px off an 844x390 phone. The layout
+    sweep had been failing on it, misread as a metric bug because the metric
+    pass ran second. It is out of the flow now.
+  - Suites: regress 113 to 119, smoke 30 to 38, layout clean, 7/7 jobs flown.
+    The smoke console filter now ignores the site's root apple-touch-icon, which
+    a local server cannot serve and which had been failing two checks.
+  - Still open from "Head and view": the lean coupling off pitch, and phone
+    look-drag (no touch sticks yet, Phase 5).
 - Live at: https://dxedge.net/crane-cab (standalone) and as the first tab
   group on https://dxedge.net/
 - Repo: sagejw-svg/dxedge, branch main

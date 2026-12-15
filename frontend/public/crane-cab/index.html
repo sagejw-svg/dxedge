@@ -102,7 +102,7 @@
         <div><dt><kbd>Space</kbd></dt><dd>E-stop (press again to clear)</dd></div>
         <div><dt><kbd>B</kbd></dt><dd>Slew brake (toggle)</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Hook cam (off on the shaft job)</dd></div>
-        <div><dt>Drag</dt><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>Move your head</dd></div>
+        <div><dt>Click</dt><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>Move your head (Esc frees the mouse)</dd></div>
         <div><dt><kbd>V</kbd></dt><dd>Eyes on the load</dd></div>
         <div><dt><kbd>Z</kbd></dt><dd>Eyes front</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Hide the screen console</dd></div>
@@ -117,10 +117,35 @@
       <p class="build" id="build-stamp"></p>
     </div>
 
-    <!-- Pause card. Phase 5 fills controls and settings. -->
+    <!-- Pause card, with the settings that were saved since Phase 4 and had no
+         way to change them. ui.js reads state into these when the card opens
+         and writes back on every change; save.js persists on settings.changed. -->
     <div id="pause" class="card" hidden>
       <h2>Paused</h2>
-      <button id="btn-resume" type="button">Back to the seat</button>
+      <form class="settings" id="settings" onsubmit="return false" aria-label="Settings">
+        <fieldset class="seg">
+          <legend>Units</legend>
+          <label><input type="radio" name="units" value="imperial"> Feet and pounds</label>
+          <label><input type="radio" name="units" value="metric"> Meters and kilograms</label>
+        </fieldset>
+        <label class="slider">
+          <span>Mouse look speed</span>
+          <input type="range" id="set-sens" min="0.25" max="3" step="0.05">
+          <output id="set-sens-out">1.00x</output>
+        </label>
+        <label class="slider">
+          <span>Swing damping assist</span>
+          <input type="range" id="set-damp" min="0" max="1" step="0.05">
+          <output id="set-damp-out">50%</output>
+        </label>
+        <p class="hint" id="set-damp-hint">0 is a raw crane: a swing rings until you catch it.</p>
+        <label class="check"><input type="checkbox" id="set-hud"> Screen console (G)</label>
+        <label class="check"><input type="checkbox" id="set-mute"> Mute cab noise <small>(alarms and radio stay on)</small></label>
+      </form>
+      <div class="row">
+        <button id="btn-resume" type="button">Back to the seat</button>
+        <button id="btn-pause-help" type="button" class="quiet">Controls</button>
+      </div>
     </div>
 
     <!-- End-of-lift card. Phase 3 keeps it plain; Phase 4 replaces it with the
@@ -172,7 +197,7 @@
         <div><dt><kbd>Space</kbd></dt><dd>E-stop (press again to clear)</dd></div>
         <div><dt><kbd>B</kbd></dt><dd>Slew brake (toggle)</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Hook cam (off on the shaft job)</dd></div>
-        <div><dt>Drag</dt><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>Move your head</dd></div>
+        <div><dt>Click</dt><dt><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></dt><dd>Move your head (Esc frees the mouse)</dd></div>
         <div><dt><kbd>V</kbd></dt><dd>Eyes on the load</dd></div>
         <div><dt><kbd>Z</kbd></dt><dd>Eyes front</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Hide the screen console</dd></div>

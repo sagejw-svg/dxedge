@@ -5,7 +5,9 @@
 //   T PTT (hold), H horn, B slew brake, C hook cam, Space E-stop, 1-8 reply,
 //   V eyes on the load, Z eyes front. G is ui.js's (it hides the screen console,
 //   which is a display choice and touches no simulation state), as F3 is.
-//   mouse drag = look. Escape and F3 are handled in main.js / ui.js.
+//   Click the view to capture the mouse (pointer lock) and look with it; Esc
+//   gives the cursor back. Drag still works where the lock is refused.
+//   Escape and F3 are handled in main.js / ui.js.
 // Phone (Phase 5): left stick slew + trolley, right stick hoist, PTT, E-stop, micro, look-drag.
 //
 // Rules: intent axes are -1..1 with no inertia (crane.js adds inertia).
@@ -31,11 +33,26 @@ function edge(code) {
   return true;
 }
 
-// Mouse-drag look accumulator. Filled by pointer events, flushed into
-// intent.look once per tick in update(), then cleared by main.js's endTick.
+// Look accumulator. Filled by pointer events, flushed into intent.look once per
+// tick in update(), then cleared by main.js's endTick.
 let lookAccumDx = 0;
 let lookAccumDy = 0;
 let dragging = false;
+
+// Pointer lock. James chose click-to-capture over hold-to-drag on 2026-09-12:
+// a drag runs out at the screen edge, so a full look over the shoulder took
+// several strokes with the button re-pressed. Under a lock the head turns on
+// mouse movement alone until Esc frees the cursor. Drag stays as the fallback
+// for a refused lock (the cooldown a browser imposes right after an Esc, a
+// sandboxed frame, no API at all). Both feed the same accumulator.
+let locked = false;
+// Chrome delivers one huge movementX/Y on the first move after the lock engages,
+// carrying the cursor's whole old offset from centre. Swallowed, or a click
+// snaps the head straight to its stop.
+let swallowNext = false;
+// A real hand cannot move 200 px in one event at any sane polling rate; anything
+// bigger is the same kind of browser artefact, so it is clamped rather than fed.
+const MAX_EVENT_PX = 200;
 
 // Mouse sensitivity, radians per pixel of drag.
 const LOOK_SENS = 0.0035;
@@ -148,6 +165,8 @@ export function init(ctx) {
     // The pointerup that would have ended a look-drag goes to whatever took the
     // focus, so alt-tabbing with the button down left the view dragging.
     dragging = false;
+    // The browser drops a pointer lock on blur by itself; keep our flag honest.
+    if (document.pointerLockElement !== canvas) locked = false;
   };
   // Blur covers alt-tab and clicking another window. visibilitychange covers the
   // cases blur does not always reach: switching tabs, and the OS screenshot and
@@ -158,12 +177,17 @@ export function init(ctx) {
     if (document.visibilityState === 'hidden') forgetKeys();
   });
 
-  // Mouse-drag look. Left button drag only, so it doesn't fight the reply
-  // strip or console buttons.
+  // Look. Left button on the view only, so it doesn't fight the reply strip or
+  // console buttons, which sit above the canvas.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
+    if (locked) return;
+    // Ask for the lock, and start a drag at the same time: if the lock comes
+    // through the drag is dropped by pointerlockchange; if it is refused the
+    // drag is what the operator gets, with no second click needed.
     dragging = true;
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (e.pointerType === 'mouse' && ctx.state.phase === 'playing') requestLock(canvas);
   });
   canvas.addEventListener('pointerup', (e) => {
     dragging = false;
@@ -171,11 +195,54 @@ export function init(ctx) {
   });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
   canvas.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    lookAccumDx += e.movementX || 0;
-    lookAccumDy += e.movementY || 0;
+    if (!locked && !dragging) return;
+    if (locked && swallowNext) { swallowNext = false; return; }
+    const clamp = (v) => Math.max(-MAX_EVENT_PX, Math.min(MAX_EVENT_PX, v || 0));
+    lookAccumDx += clamp(e.movementX);
+    lookAccumDy += clamp(e.movementY);
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    locked = document.pointerLockElement === canvas;
+    if (locked) {
+      swallowNext = true;
+      dragging = false;          // the lock supersedes the drag it started with
+    }
+    document.body.classList.toggle('looking', locked);
+  });
+  // A refused lock (cooldown after Esc, a sandboxed frame) is not a fault; the
+  // drag that started with the click carries on.
+  document.addEventListener('pointerlockerror', () => { locked = false; });
+
+  // The cursor has to come back whenever the sim is not running. Esc covers
+  // pausing, but a lift that simply ends puts the end-of-lift card up with one
+  // button, and a captured mouse cannot press it.
+  ctx.bus.on('phase.change', (phase) => {
+    if (phase !== 'playing') releaseLock();
   });
 }
+
+function requestLock(canvas) {
+  if (!canvas.requestPointerLock) return;
+  try {
+    // Returns a promise in current browsers and undefined in older ones. It
+    // rejects on the post-Esc cooldown; unhandled that is a console fault the
+    // operator can do nothing about.
+    const r = canvas.requestPointerLock();
+    if (r && typeof r.catch === 'function') r.catch(() => {});
+  } catch { /* ignore */ }
+}
+
+function releaseLock() {
+  if (document.pointerLockElement && document.exitPointerLock) {
+    try { document.exitPointerLock(); } catch { /* ignore */ }
+  }
+  locked = false;
+  dragging = false;
+}
+
+// Test seam: whether the mouse is captured right now.
+export function _locked() { return locked; }
 
 function axis(negCode, posCode) {
   let v = 0;
@@ -212,8 +279,12 @@ export function update(ctx, dt) {
   if (pressed.has('ArrowUp')) lookAccumDy -= LOOK_KEY_STEP;
   if (pressed.has('ArrowDown')) lookAccumDy += LOOK_KEY_STEP;
 
-  intent.look.dx = -lookAccumDx * LOOK_SENS;
-  intent.look.dy = -lookAccumDy * LOOK_SENS;
+  // settings.sensitivity has been saved, clamped and restored since Phase 4 and
+  // until now nothing read it. It matters more under a lock, which has no
+  // screen edge to slow a fast hand down. The pause card's slider sets it.
+  const sens = LOOK_SENS * (ctx.state.settings.sensitivity || 1);
+  intent.look.dx = -lookAccumDx * sens;
+  intent.look.dy = -lookAccumDy * sens;
   lookAccumDx = 0;
   lookAccumDy = 0;
 }

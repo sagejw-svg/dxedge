@@ -46,8 +46,12 @@ const LMI_BRAKE_FACTOR = 2.0;    // trolley-out decel multiplier while locked
 // sits at -76 degrees, below anything the neck could reach.
 const LOOK_PITCH_MIN = -1.50;
 const LOOK_PITCH_MAX = 0.6;
-const LOOK_YAW_MIN = -1.4;
-const LOOK_YAW_MAX = 1.4;
+// Plus or minus 132 degrees. It was 80, which stopped the head before it could
+// look over a shoulder at the counter jib or back down the slew path it was
+// turning into. Head plus a twist of the shoulders gets a seated operator about
+// this far; past it the seat back is in the way.
+const LOOK_YAW_MIN = -2.3;
+const LOOK_YAW_MAX = 2.3;
 const LOOK_HOME_PITCH = -0.35;   // the seated default, matching state.js
 
 // Structural deflection. A load bends the jib downward and, on a tower crane,
@@ -84,6 +88,21 @@ const LEAN_FORWARD = 0.95;       // m the eye travels forward, out past the floo
 const LEAN_DOWN = 0.34;          // m it drops as he comes out of the seat
 
 let wasEstopped = false;
+
+// Head mass for the two snaps. V (eyes on the load) and Z (eyes front) used to
+// put the head at its target in one tick, which reads as a camera cut, not a
+// person turning to look. They now turn there over a short eased stroke and
+// hand over to the exact answer at the end of it. The stroke blends from where
+// the head was toward where the target is NOW, so a turn onto a swinging load
+// lands on it on time instead of chasing it (a spring was tried first and spent
+// over a second closing the last degree on a moving load). The mouse is
+// deliberately NOT smoothed: lag between hand and view is the thing people hate
+// most in a mouselook, and the hand already has mass.
+const TURN_MIN = 0.22;           // s for the smallest turn
+const TURN_PER_RAD = 0.16;       // s added per radian of turn
+const TURN_MAX = 0.6;            // s for the largest
+// { to: 'load' | 'home', fromYaw, fromPitch, t, T } while a turn is under way.
+let turning = null;
 
 function approach(current, target, maxDelta) {
   if (current < target) return Math.min(current + maxDelta, target);
@@ -127,7 +146,11 @@ function clampVel(pos, vel, min, max) {
   return vel;
 }
 
-export function init(ctx) {}
+export function init(ctx) {
+  // Module state belongs to one game; a fresh init (a new page, or the test
+  // harness building another sim) starts with the head at rest.
+  turning = null;
+}
 
 export function update(ctx, dt) {
   const { state, bus } = ctx;
@@ -241,14 +264,29 @@ export function update(ctx, dt) {
   // Any deliberate head movement drops the tracking, the way looking somewhere
   // else does. Otherwise the head fought the hand.
   const look = state.look;
+  // Where the head was at the start of this tick, so render.js can draw it
+  // between ticks. The head integrates at 120 Hz and the scene renders at the
+  // display's rate; on a 144 Hz panel some frames got no tick and the view
+  // stepped on a fast turn. Interpolating removes that at a cost of one tick.
+  look.prevYaw = look.yaw;
+  look.prevPitch = look.pitch;
+  look.prevLeanX = look.leanX;
+  look.prevLeanY = look.leanY;
+
   // input.js asks; crane.js owns state.look, so the flip happens here.
-  if (intent.lookAtLoad) look.tracking = !look.tracking;
+  if (intent.lookAtLoad) {
+    look.tracking = !look.tracking;
+    // Turning V off leaves the head where it is, mid-turn or not.
+    startTurn(state, look.tracking ? 'load' : null);
+  }
   if (intent.lookAhead) {
     look.tracking = false;
-    look.yaw = 0;
-    look.pitch = LOOK_HOME_PITCH;
+    startTurn(state, 'home');
   }
-  if (intent.look.dx || intent.look.dy) look.tracking = false;
+  if (intent.look.dx || intent.look.dy) {
+    look.tracking = false;
+    turning = null;               // the hand takes the head back mid-turn
+  }
 
   // How far out of the seat he is, from where he is looking. Computed before the
   // aim so both agree on where the eye is; it lags the pitch by one tick, which
@@ -257,13 +295,42 @@ export function update(ctx, dt) {
   look.leanX = LEAN_FORWARD * lean;
   look.leanY = -LEAN_DOWN * lean;
 
-  if (look.tracking) {
-    aimAtLoad(state);
+  if (turning) {
+    // The target is recomputed every tick, so a turn onto a swinging load
+    // arrives where the load is now rather than where it was when V went down.
+    const t = turning.to === 'load' ? aimAt(state) : HOME;
+    if (turning.T === 0) {
+      // Sized on the first tick, from the actual distance to cover.
+      const span = Math.hypot(t.yaw - turning.fromYaw, t.pitch - turning.fromPitch);
+      turning.T = Math.min(TURN_MAX, TURN_MIN + TURN_PER_RAD * span);
+    }
+    turning.t += dt;
+    const u = Math.min(1, turning.t / turning.T);
+    const k = u * u * u * (u * (u * 6 - 15) + 10);   // smootherstep: no jerk at either end
+    look.yaw = turning.fromYaw + (t.yaw - turning.fromYaw) * k;
+    look.pitch = turning.fromPitch + (t.pitch - turning.fromPitch) * k;
+    if (u >= 1) turning = null;
+  } else if (look.tracking) {
+    const t = aimAt(state);
+    look.yaw = t.yaw;
+    look.pitch = t.pitch;
   } else {
     look.yaw = Math.min(LOOK_YAW_MAX, Math.max(LOOK_YAW_MIN, look.yaw + intent.look.dx));
     look.pitch = Math.min(LOOK_PITCH_MAX, Math.max(LOOK_PITCH_MIN, look.pitch + intent.look.dy));
   }
 }
+
+const HOME = { yaw: 0, pitch: LOOK_HOME_PITCH };
+
+// Begin a turn from wherever the head is now, including part way through
+// another one, so V then Z in quick succession bends the turn rather than
+// jumping. null cancels.
+function startTurn(state, to) {
+  turning = to ? { to, fromYaw: state.look.yaw, fromPitch: state.look.pitch, t: 0, T: 0 } : null;
+}
+
+// Test seam: whether a V or Z turn is still under way.
+export function _headTurning() { return turning !== null; }
 
 // Put the head on the hook block. Everything here is in the slewed frame, which
 // is the frame state.look is already expressed in, so nothing needs to know the
@@ -273,7 +340,7 @@ export function update(ctx, dt) {
 // The block's position is the same three lines render.js draws it from, and the
 // drop is L cos(tilt) for the same reason it is there: hanging it a whole line
 // length down while also offsetting it sideways would put it below where it is.
-function aimAtLoad(state) {
+function aimAt(state) {
   const c = state.crane;
   const sx = Math.sin(state.load.swing.x);
   const sy = Math.sin(state.load.swing.y);
@@ -293,6 +360,8 @@ function aimAtLoad(state) {
   // camera's own forward vector actually points at the block.
   const yaw = -Math.atan2(lateral, Math.max(0.001, forward));
   const pitch = -Math.atan2(below, Math.max(0.001, flat));
-  state.look.yaw = Math.min(LOOK_YAW_MAX, Math.max(LOOK_YAW_MIN, yaw));
-  state.look.pitch = Math.min(LOOK_PITCH_MAX, Math.max(LOOK_PITCH_MIN, pitch));
+  return {
+    yaw: Math.min(LOOK_YAW_MAX, Math.max(LOOK_YAW_MIN, yaw)),
+    pitch: Math.min(LOOK_PITCH_MAX, Math.max(LOOK_PITCH_MIN, pitch))
+  };
 }
