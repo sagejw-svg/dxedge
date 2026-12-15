@@ -23,16 +23,16 @@ export default class ErrorBoundary extends Component {
           borderLeft: '3px solid #ff4d4d', borderRadius: 8,
           padding: '14px 16px',
         }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#ff4d4d', marginBottom: 6 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#ff4d4d', marginBottom: 6 }}>
             ⚠ {label} failed to render
           </div>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', fontStyle: 'italic', marginBottom: 10 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', fontStyle: 'italic', marginBottom: 10 }}>
             {this.state.error.message}
           </div>
           <button
             onClick={() => this.setState({ error: null })}
             style={{
-              fontFamily: 'var(--font-mono)', fontSize: 10,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               background: 'transparent', border: '1px solid var(--border)',
               color: 'var(--muted)', padding: '4px 10px', borderRadius: 4,
               cursor: 'pointer'

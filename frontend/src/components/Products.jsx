@@ -421,7 +421,7 @@ export default function Products() {
   return (
     <div>
       <div style={{ marginBottom: 20 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 6 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 }}>
           ham radio gear worth knowing about
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', fontStyle: 'italic', lineHeight: 1.6 }}>
@@ -445,7 +445,7 @@ export default function Products() {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {CATEGORIES.map(cat => (
             <button key={cat} onClick={() => setActiveCategory(cat)} style={{
-              fontFamily: 'var(--font-mono)', fontSize: 11,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               background: activeCategory === cat ? '#7affb220' : 'var(--bg1)',
               border: `1px solid ${activeCategory === cat ? 'var(--teal)' : 'var(--border)'}`,
               color: activeCategory === cat ? 'var(--teal)' : 'var(--muted)',
@@ -483,13 +483,13 @@ export default function Products() {
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
                       {product.name}
                     </div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase' }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase' }}>
                       {product.category}
                     </div>
                   </div>
                 </div>
                 <span style={{
-                  fontFamily: 'var(--font-mono)', fontSize: 9, fontWeight: 700,
+                  fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700,
                   color: product.badgeColor, background: `${product.badgeColor}18`,
                   padding: '2px 7px', borderRadius: 3, whiteSpace: 'nowrap',
                   border: `1px solid ${product.badgeColor}33`
@@ -499,7 +499,7 @@ export default function Products() {
               </div>
 
               {/* Tagline */}
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)', fontStyle: 'italic' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', fontStyle: 'italic' }}>
                 {product.tagline}
               </div>
 
@@ -512,7 +512,7 @@ export default function Products() {
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {product.specs.map(s => (
                   <span key={s} style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 9,
+                    fontFamily: 'var(--font-mono)', fontSize: 12,
                     background: 'var(--bg2)', border: '1px solid var(--border)',
                     color: 'var(--dim)', padding: '2px 6px', borderRadius: 3
                   }}>{s}</span>
@@ -524,7 +524,7 @@ export default function Products() {
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, color: 'var(--teal)' }}>
                   {product.price}
                 </span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
                   view ↗
                 </span>
               </div>
@@ -542,7 +542,7 @@ export default function Products() {
 
       {/* Sites Worth Bookmarking */}
       <div style={{ marginTop: 28 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
           sites worth bookmarking
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8 }}>
@@ -581,10 +581,10 @@ export default function Products() {
                 onMouseEnter={e => e.currentTarget.style.borderColor = '#444'}
                 onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border)'}
               >
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--text)', marginBottom: 3 }}>
                   {site.name} ↗
                 </div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', fontStyle: 'italic' }}>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>
                   {site.desc}
                 </div>
               </div>
@@ -593,7 +593,7 @@ export default function Products() {
         </div>
       </div>
 
-      <p style={{ marginTop: 20, fontSize: 11, color: 'var(--dim)', fontStyle: 'italic' }}>
+      <p style={{ marginTop: 20, fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>
         Prices approximate and subject to change. Links go to manufacturer or retailer sites. No affiliate relationships. 73 de K6WRJ
       </p>
     </div>

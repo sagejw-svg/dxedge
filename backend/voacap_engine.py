@@ -4,6 +4,7 @@ Models F2 circuit reliability using solar zenith angles
 at TX, path midpoint, and RX to create realistic 24h band predictions.
 """
 import math
+from datetime import datetime, timezone
 
 REGIONS = {
     'EU':   (50.0,  10.0, 'Europe'),
@@ -18,7 +19,7 @@ REGIONS = {
 }
 
 BANDS = [
-    ('80m',  3.5), ('60m',  5.3), ('40m', 7.0), ('30m',10.1),
+    ('160m', 1.8), ('80m',  3.5), ('60m',  5.3), ('40m', 7.0), ('30m',10.1),
     ('20m', 14.0), ('17m', 18.0), ('15m', 21.0), ('12m', 24.9),
     ('10m', 28.0), ('6m',  50.0),
 ]
@@ -60,9 +61,14 @@ def path_midpoint(lat1, lon1, lat2, lon2) -> tuple[float, float]:
     return lat_m, lon_m
 
 
-def solar_zenith(lat: float, lon: float, utc_hour: float) -> float:
-    """Solar zenith angle in degrees (0=overhead, >90=below horizon)."""
-    doy = 152  # ~June 1
+def solar_zenith(lat: float, lon: float, utc_hour: float, doy: int | None = None) -> float:
+    """Solar zenith angle in degrees (0=overhead, >90=below horizon).
+
+    doy is the UTC day of year. It used to be frozen on 1 June, so a
+    December morning was scored with the summer sun.
+    """
+    if doy is None:
+        doy = datetime.now(timezone.utc).timetuple().tm_yday
     decl = math.radians(23.45 * math.sin(math.radians(360/365 * (doy - 81))))
     hour_angle = math.radians(15 * (utc_hour + lon/15 - 12))
     lat_r = math.radians(lat)
@@ -94,7 +100,7 @@ def f2_layer_strength(zenith: float, sfi: float) -> float:
 
 
 def predict_path(tx_grid: str, region_code: str,
-                 sfi: float, kp: float, ssn: float) -> dict:
+                 sfi: float, kp: float, ssn: float, doy: int | None = None) -> dict:
     """Full 24-hour prediction for a TX grid to target region."""
     region = REGIONS.get(region_code.upper())
     if not region:
@@ -115,11 +121,14 @@ def predict_path(tx_grid: str, region_code: str,
     # Distance factor: long paths have more hops and absorption
     dist_factor = max(0.35, 1.0 - max(0, dist_sp - 2000) / 20000)
 
+    if doy is None:
+        doy = datetime.now(timezone.utc).timetuple().tm_yday
+
     hours = []
     for h in range(24):
-        z_tx  = solar_zenith(tx_lat, tx_lon, h)
-        z_mid = solar_zenith(mid_lat, mid_lon, h)
-        z_rx  = solar_zenith(rx_lat,  rx_lon,  h)
+        z_tx  = solar_zenith(tx_lat, tx_lon, h, doy)
+        z_mid = solar_zenith(mid_lat, mid_lon, h, doy)
+        z_rx  = solar_zenith(rx_lat,  rx_lon,  h, doy)
 
         # F2 strength at each key point
         f2_tx  = f2_layer_strength(z_tx,  sfi)

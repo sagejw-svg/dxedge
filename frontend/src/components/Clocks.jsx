@@ -141,26 +141,18 @@ function AnalogClock({ label, tz, isUtc, customTz, onCustomChange }) {
         <circle cx={CX} cy={CY} r={2.5} fill="#ff4d4d" />
         <circle cx={CX} cy={CY} r={1}   fill="#fff" />
 
-        {/* Digital time inside - bottom of face */}
-        <text x={CX} y={CY + R * 0.42}
-          textAnchor="middle" dominantBaseline="middle"
-          fill={isUtcClock ? 'var(--teal)' : '#666'}
-          fontSize="8.5" fontFamily="var(--font-mono)" fontWeight="700"
-          letterSpacing="0.5">
-          {timeStr}
-        </text>
       </svg>
 
       {/* Label and date */}
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, fontWeight: 700,
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700,
         color: isUtcClock ? 'var(--teal)' : '#888',
         marginTop: 4, letterSpacing: 1 }}>
-        {label !== 'Custom' ? label : (customTz
+        {timeStr.slice(0, 5)} {label !== 'Custom' ? label : (customTz
           ? ALL_ZONES.find(z => z.tz === customTz)?.label || 'Custom'
           : 'Custom')}
       </div>
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9,
-        color: '#444', marginTop: 1 }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12,
+        color: '#8a8a8a', marginTop: 1 }}>
         {t.abbr} · {t.dateStr}
       </div>
 
@@ -168,7 +160,7 @@ function AnalogClock({ label, tz, isUtc, customTz, onCustomChange }) {
       {!tz && (
         <select value={customTz || 'UTC'} onChange={e => onCustomChange(e.target.value)}
           style={{
-            marginTop: 5, fontFamily: 'var(--font-mono)', fontSize: 9,
+            marginTop: 5, fontFamily: 'var(--font-mono)', fontSize: 12,
             background: 'var(--bg2)', border: '1px solid var(--border)',
             color: '#888', padding: '2px 4px', borderRadius: 4,
             width: 96, outline: 'none', cursor: 'pointer'
@@ -205,8 +197,8 @@ const Clocks = memo(function Clocks() {
       borderRadius: 10, padding: '14px 16px', marginBottom: 16,
       overflowX: 'auto', WebkitOverflowScrolling: 'touch'
     }}>
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)',
-        letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)',
+        letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
         world clocks
       </div>
       <div style={{
@@ -227,5 +219,37 @@ const Clocks = memo(function Clocks() {
   )
 }
 )
+
+export const ClockLine = memo(function ClockLine() {
+  const [, setTick] = useState(0)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const utc = getTimeInZone('UTC')
+  const pac = getTimeInZone('America/Los_Angeles')
+  const pad = (n) => String(n).padStart(2, '0')
+
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 15, color: 'var(--text)' }}>
+          {pad(utc.hours)}:{pad(utc.minutes)}Z
+          <span style={{ color: 'var(--muted)' }}> · {pad(pac.hours)}:{pad(pac.minutes)} Pacific</span>
+        </div>
+        <button type="button" onClick={() => setOpen(v => !v)} style={{
+          fontFamily: 'var(--font-mono)', fontSize: 13, background: 'transparent',
+          border: 'none', color: 'var(--muted)', padding: 0,
+        }}>
+          {open ? 'Hide world clocks' : 'World clocks'}
+        </button>
+      </div>
+      {open && <div style={{ marginTop: 10 }}><Clocks /></div>}
+    </div>
+  )
+})
 
 export default Clocks

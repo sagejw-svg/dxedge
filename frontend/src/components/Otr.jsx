@@ -11,7 +11,7 @@
  * ------------------------------------------------------------------ */
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function Otr() {
   return (
@@ -41,7 +41,7 @@ export default function Otr() {
         />
       </div>
 
-      <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+      <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
         forked from{' '}
         <a href="https://oldtime.radio" target="_blank" rel="noopener noreferrer">oldtime.radio</a>
         {' '}by Rob Dawson / codebox (MIT, <a href="https://github.com/codebox/old-time-radio" target="_blank" rel="noopener noreferrer">source</a>)

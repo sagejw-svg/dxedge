@@ -6,7 +6,7 @@
  * ------------------------------------------------------------------ */
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function Pileup({ callsign }) {
   const q = []
@@ -53,7 +53,7 @@ export default function Pileup({ callsign }) {
         />
       </div>
 
-      <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+      <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
         click or tap the game once to give it the keyboard
       </div>
     </div>

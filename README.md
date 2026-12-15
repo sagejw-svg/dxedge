@@ -10,7 +10,7 @@ Live HF propagation, band conditions, DX cluster spots, and PSKReporter data for
 - Band conditions for 160m-6m
 - DX cluster spots via telnet (live feed)
 - PSKReporter reception reports by grid square
-- DX windows by region from CM95
+- DX windows by region from DM12
 - LoTW integration - loads confirmed QSOs and highlights needed DXCC entities
 - No user accounts, no stored personal data
 

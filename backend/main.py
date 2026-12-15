@@ -17,6 +17,7 @@ from pskreporter import PSKPoller
 from lotw import query_lotw
 from cache import cache
 from voacap_engine import predict_path, REGIONS
+from conditions import build_conditions
 from database import init_db, load_solar_history, load_recent_spots
 from pota import fetch_pota
 from contests import fetch_contests
@@ -239,7 +240,7 @@ async def get_spots(band: str = None, mode: str = None, limit: int = 100):
 
 # --- PSKReporter ---
 @app.get("/api/psk")
-async def get_psk(grid: str = Query(default="CM95", min_length=4, max_length=6)):
+async def get_psk(grid: str = Query(default="DM12", min_length=4, max_length=6)):
     grid4 = grid[:4].upper()
     data = cache.get(f"psk_{grid4}")
     if not data:
@@ -270,16 +271,46 @@ async def get_lotw(payload: dict, request: Request):
 
 
 
+async def cached_conditions(grid: str) -> dict:
+    """The one "right now" reading, shared by the dashboard, the card and the chart."""
+    from datetime import datetime, timezone
+
+    solar = cache.get("solar") or {}
+    spots = cache.get("spots") or []
+    sfi = solar.get("sfi", 140)
+    kp = solar.get("k_index", 2)
+    ssn = solar.get("ssn", 120)
+    hour = datetime.now(timezone.utc).hour
+    heard = tuple(sorted({s.get("band") for s in spots if s.get("band")}))
+    key = f"cond_{grid.upper()}_{round(sfi)}_{round(float(kp), 1)}_{hour}_{','.join(heard)}"
+    cached = cache.get(key)
+    if cached:
+        return cached
+    built = await asyncio.to_thread(
+        build_conditions, grid, sfi, kp, ssn, hour, set(heard)
+    )
+    cache.set(key, built, ttl=120)
+    return built
+
+
+# --- One band reading for the card, the list and the 24h chart ---
+@app.get("/api/conditions")
+async def get_conditions(
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
+):
+    return await cached_conditions(grid)
+
+
 # --- Dashboard (single endpoint for initial page load) ---
 @app.get("/api/dashboard")
 async def get_dashboard(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
-    """Single endpoint returning solar + spots + recommendation.
-    Replaces three separate calls on page load."""
+    """Single endpoint returning solar + spots + the shared band reading."""
     from datetime import datetime, timezone
 
-    cache_key = f"dashboard_{grid.upper()}"
+    hour = datetime.now(timezone.utc).hour
+    cache_key = f"dashboard_{grid.upper()}_{hour}"
     cached = cache.get(cache_key)
     if cached:
         return cached
@@ -295,16 +326,15 @@ async def get_dashboard(
             logger.warning(f"Dashboard inline solar fetch failed: {e}")
 
     spots = cache.get("spots") or []
-
-    # Recommendation (lightweight - uses cached VOACAP if available)
-    rec_key = f"rec_{grid.upper()}_{round(solar.get('sfi',140)) if solar else 140}_{round(solar.get('k_index',2),1) if solar else 2}"
-    rec = cache.get(rec_key)
+    # Conditions after the solar fill, so the first paint uses the same sun.
+    cond = await cached_conditions(grid)
 
     result = {
         "solar":          solar,
         "spots":          spots[:200],
         "spots_total":    len(spots),
-        "recommendation": rec,
+        "recommendation": cond["recommendation"],
+        "conditions":     cond,
         "grid":           grid.upper(),
         "timestamp":      datetime.now(timezone.utc).isoformat(),
     }
@@ -322,7 +352,7 @@ async def get_solar_history(hours: int = 48):
 # --- VOACAP propagation prediction ---
 @app.get("/api/voacap")
 async def get_voacap(request: Request,
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
     region: str = Query(default="EU"),
 ):
     ip = request.headers.get("X-Real-IP") or (request.client.host if request.client else "unknown")
@@ -350,71 +380,18 @@ async def get_voacap(request: Request,
 
 @app.get("/api/voacap/summary")
 async def get_voacap_summary(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
-    """24-hour overall propagation quality summary for a grid square.
-    Averages reliability across key DX regions and all bands."""
-    solar = cache.get("solar") or {}
-    sfi = solar.get("sfi", 140)
-    kp  = solar.get("k_index", 2)
-    ssn = solar.get("ssn", 120)
-
-    cache_key = f"voacap_summary_{grid.upper()}_{round(sfi)}_{round(kp,1)}"
-    cached = cache.get(cache_key)
-    if cached:
-        return cached
-
-    # Key regions to average across
-    target_regions = ["EU", "JA", "VK", "SA", "AF"]
-    all_predictions = []
-    loop = asyncio.get_event_loop()
-    for region in target_regions:
-        try:
-            pred = await loop.run_in_executor(None, predict_path, grid, region, sfi, kp, ssn)
-            all_predictions.append(pred)
-        except Exception:
-            pass
-
-    if not all_predictions:
-        raise HTTPException(503, "Prediction unavailable")
-
-    # For each hour: compute per-band average across regions + overall score
-    ALL_BANDS = ["10m","15m","17m","20m","30m","40m","80m"]
-    summary = []
-    for h in range(24):
-        region_scores = []
-        band_avgs = {b: [] for b in ALL_BANDS}
-
-        for pred in all_predictions:
-            hour_data = pred["hours"][h]
-            dx_bands = ["40m","30m","20m","17m","15m"]
-            dx_vals = [hour_data["bands"].get(b, 0) for b in dx_bands]
-            region_scores.append(sum(dx_vals) / len(dx_vals))
-            for b in ALL_BANDS:
-                band_avgs[b].append(hour_data["bands"].get(b, 0))
-
-        # 75th percentile overall score
-        if region_scores:
-            region_scores.sort(reverse=True)
-            idx = max(0, len(region_scores)//4)
-            score = round(region_scores[idx], 3)
-        else:
-            score = 0
-
-        # Average per band across regions
-        bands = {b: round(sum(v)/len(v), 2) if v else 0
-                 for b, v in band_avgs.items()}
-
-        summary.append({"utc": h, "score": score, "bands": bands})
-
-    result = {
-        "grid": grid.upper(),
-        "sfi": sfi,
-        "kp": kp,
-        "summary": summary,
+    """24-hour band grid. Same cells as /api/conditions, not a separate average."""
+    cond = await cached_conditions(grid)
+    return {
+        "grid": cond["grid"],
+        "sfi": cond["sfi"],
+        "kp": cond["kp"],
+        "hour": cond["hour"],
+        "band_order": cond["band_order"],
+        "summary": cond["summary"],
     }
-    cache.set(cache_key, result, ttl=3600)
-    return result
 
 
 @app.get("/api/voacap/regions")
@@ -428,81 +405,21 @@ async def get_regions():
 # --- Operating recommendation ---
 @app.get("/api/recommendation")
 async def get_recommendation(
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
 ):
-    """Best band/time for local and DX operating from a grid square."""
-    solar = cache.get("solar") or {}
-    sfi   = solar.get("sfi", 140)
-    kp    = solar.get("k_index", 2)
-    ssn   = solar.get("ssn", 120)
+    """Best band for this hour. Same object the dashboard and the chart use.
 
-    cache_key = f"rec_{grid.upper()}_{round(sfi)}_{round(kp,1)}"
-    cached = cache.get(cache_key)
-    if cached:
-        return cached
-
-    from datetime import datetime, timezone
-    now_utc = datetime.now(timezone.utc)
-    current_h = now_utc.hour
-
-    BANDS_ORDER = ["10m","12m","15m","17m","20m","30m","40m","80m"]
-
-    def _best_for_path(region):
-        try:
-            pred = predict_path(grid, region, sfi, kp, ssn)
-        except Exception:
-            return None, None, 0
-        best_score, best_band, best_hour = 0, "20m", current_h
-        for h_data in pred["hours"]:
-            for band in BANDS_ORDER:
-                score = h_data["bands"].get(band, 0)
-                if score > best_score:
-                    best_score = score
-                    best_band  = band
-                    best_hour  = h_data["utc"]
-        return best_band, best_hour, best_score
-
-    # Run all three path predictions concurrently in thread pool
-    loop = asyncio.get_event_loop()
-    local_band, local_hour, local_score = await loop.run_in_executor(None, _best_for_path, "NA")
-    eu_band,    eu_hour,    eu_score    = await loop.run_in_executor(None, _best_for_path, "EU")
-    ja_band,    ja_hour,    ja_score    = await loop.run_in_executor(None, _best_for_path, "JA")
-    if ja_score > eu_score:
-        dx_band, dx_hour, dx_score = ja_band, ja_hour, ja_score
-        dx_region = "JA"
-    else:
-        dx_band, dx_hour, dx_score = eu_band, eu_hour, eu_score
-        dx_region = "EU"
-
-    def hour_label(h):
-        diff = (h - current_h) % 24
-        if diff == 0:    return "now"
-        if diff == 1:    return "in 1h"
-        if diff <= 6:    return f"in {diff}h"
-        return f"{h:02d}:00Z"
-
-    def quality_word(score):
-        if score >= 0.75: return "excellent"
-        if score >= 0.55: return "good"
-        if score >= 0.35: return "fair"
-        return "marginal"
-
-    local_text = (f"Local: {local_band} {quality_word(local_score)} "
-                  f"({hour_label(local_hour)})"
-                  if local_band else "Local: 40m (check conditions)")
-    dx_text    = (f"DX to {dx_region}: {dx_band} {quality_word(dx_score)} "
-                  f"({hour_label(dx_hour)})"
-                  if dx_band else "DX: 20m (check conditions)")
-
-    result = {
-        "grid": grid.upper(),
-        "local": {"band": local_band, "hour": local_hour, "score": round(local_score, 2), "text": local_text},
-        "dx":    {"band": dx_band,    "hour": dx_hour,    "score": round(dx_score, 2),    "text": dx_text,  "region": dx_region},
-        "summary": f"{local_text}  ·  {dx_text}",
-        "sfi": sfi, "kp": kp,
-    }
-    cache.set(cache_key, result, ttl=1800)
-    return result
+    This used to search all 24 hours and return the peak, which is why the
+    card was stamped 00:00Z during the morning: that was the day's best hour,
+    and an equal score kept the earliest hour.
+    """
+    cond = await cached_conditions(grid)
+    rec = dict(cond["recommendation"])
+    rec["grid"] = cond["grid"]
+    rec["sfi"] = cond["sfi"]
+    rec["kp"] = cond["kp"]
+    rec["summary"] = rec["sentence"]
+    return rec
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health():
@@ -621,7 +538,7 @@ async def get_sat_positions():
 @app.get("/api/satellites/passes")
 async def get_sat_passes(
     request: Request,
-    grid: str = Query(default="CM95", min_length=4, max_length=6),
+    grid: str = Query(default="DM12", min_length=4, max_length=6),
     hours: int = Query(default=24, ge=1, le=48),
 ):
     ip = request.headers.get("X-Real-IP") or (request.client.host if request.client else "unknown")

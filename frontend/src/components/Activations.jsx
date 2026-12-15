@@ -23,7 +23,7 @@ function SpotCard({ spot }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{
-            fontFamily: 'var(--font-mono)', fontSize: 9, fontWeight: 700,
+            fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700,
             color: 'var(--teal)',
             background: '#7affb215',
             padding: '1px 6px', borderRadius: 3 }}>{spot.type}</span>
@@ -34,30 +34,30 @@ function SpotCard({ spot }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {spot.band !== '?' && (
             <span style={{
-              fontFamily: 'var(--font-mono)', fontSize: 11,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               color: BAND_COLOR[spot.band] || 'var(--muted)',
               background: `${BAND_COLOR[spot.band] || '#888'}15`,
               padding: '2px 7px', borderRadius: 3
             }}>{spot.band}</span>
           )}
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>{spot.mode}</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--dim)' }}>{spot.freq} kHz</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>{spot.mode}</span>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>{spot.freq} kHz</span>
         </div>
       </div>
 
       <a href={refUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--teal)', opacity: 0.9 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--teal)', opacity: 0.9 }}>
           {ref} {name && <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· {name}</span>}
         </div>
       </a>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         {spot.comments && (
-          <span style={{ fontSize: 11, color: '#666', fontStyle: 'italic', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: '70%' }}>
+          <span style={{ fontSize: 12, color: '#666', fontStyle: 'italic', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: '70%' }}>
             {spot.comments}
           </span>
         )}
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', marginLeft: 'auto' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginLeft: 'auto' }}>
           {spot.spotter && <span>via {spot.spotter} · </span>}
           {spot.time_utc}
         </span>
@@ -98,17 +98,17 @@ const Activations = memo(function Activations() {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>
             live activations
           </span>
           {data && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 12 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 12 }}>
               {data.pota?.length || 0} POTA
             </span>
           )}
         </div>
         <button onClick={fetch} disabled={loading} style={{
-          fontFamily: 'var(--font-mono)', fontSize: 11,
+          fontFamily: 'var(--font-mono)', fontSize: 12,
           background: 'var(--bg1)', border: `1px solid ${loading ? 'var(--border)' : '#7affb244'}`,
           color: loading ? 'var(--dim)' : 'var(--teal)',
           padding: '6px 12px', borderRadius: 5, cursor: loading ? 'default' : 'pointer'
@@ -117,7 +117,7 @@ const Activations = memo(function Activations() {
 
       {!data && !loading && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 20, marginBottom: 14 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: 'var(--teal)', marginBottom: 6 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--teal)', marginBottom: 6 }}>
             POTA — Parks on the Air
           </div>
           <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
@@ -143,7 +143,7 @@ const Activations = memo(function Activations() {
       </div>
 
       {lastFetch && (
-        <p style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)', marginTop: 12, textAlign: 'right' }}>
+        <p style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginTop: 12, textAlign: 'right' }}>
           refreshed {lastFetch.toISOString().slice(11,16)}Z · updates every 2 min
         </p>
       )}

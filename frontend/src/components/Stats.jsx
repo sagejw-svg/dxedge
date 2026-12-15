@@ -12,7 +12,7 @@
 import { useState, useEffect } from 'react'
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 const card  = { background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 8, padding: 14 }
 
 const WINDOWS = [
@@ -25,7 +25,7 @@ const WINDOWS = [
 
 function Num({ n, unit }) {
   const v = n == null ? '-' : (typeof n === 'number' ? Math.round(n).toLocaleString() : n)
-  return <span>{v}{unit && n != null ? <span style={{ fontSize: 11, color: 'var(--dim)' }}> {unit}</span> : null}</span>
+  return <span>{v}{unit && n != null ? <span style={{ fontSize: 12, color: 'var(--dim)' }}> {unit}</span> : null}</span>
 }
 
 function Stat({ title, value, unit, hint }) {
@@ -35,7 +35,7 @@ function Stat({ title, value, unit, hint }) {
       <div style={{ ...mono, fontSize: 26, fontWeight: 700, color: 'var(--green)' }}>
         <Num n={value} unit={unit} />
       </div>
-      {hint && <div style={{ fontSize: 10, color: 'var(--dim)', marginTop: 4 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>{hint}</div>}
     </div>
   )
 }
@@ -47,13 +47,13 @@ function Bars({ title, rows, nameKey, valueKey, empty, fmt }) {
   return (
     <div style={{ ...card, minWidth: 0 }}>
       <div style={{ ...label, marginBottom: 10 }}>{title}</div>
-      {!rows.length && <div style={{ fontSize: 11, color: 'var(--dim)' }}>{empty || 'nothing yet'}</div>}
+      {!rows.length && <div style={{ fontSize: 12, color: 'var(--dim)' }}>{empty || 'nothing yet'}</div>}
       {rows.map((r, i) => {
         const v = Number(r[valueKey]) || 0
         const pct = max > 0 ? Math.max(2, (v / max) * 100) : 0
         return (
           <div key={i} style={{ marginBottom: 7 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11, marginBottom: 3 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginBottom: 3 }}>
               <span style={{ color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r[nameKey] || '(none)'}
               </span>
@@ -85,7 +85,7 @@ function Trend({ daily }) {
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ width: '100%', height: 56, display: 'block' }}>
         <polyline points={pts} fill="none" stroke="var(--green)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--dim)', marginTop: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--dim)', marginTop: 4 }}>
         <span>{daily[0].day}</span>
         <span>peak {max}</span>
         <span>{daily[daily.length - 1].day}</span>
@@ -151,7 +151,7 @@ export default function Stats() {
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
         {WINDOWS.map(w => (
           <button key={w.d} onClick={() => setDays(w.d)} style={{
-            ...mono, fontSize: 11, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
+            ...mono, fontSize: 12, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
             background: days === w.d ? 'var(--bg2)' : 'var(--bg1)',
             border: '1px solid ' + (days === w.d ? 'var(--green)' : 'var(--border)'),
             color: days === w.d ? 'var(--green)' : 'var(--muted)',
@@ -200,7 +200,7 @@ export default function Stats() {
               <div style={{ ...label, marginBottom: 10 }}>best scores</div>
               <div style={{ display: 'grid', gap: 6 }}>
                 {games.filter(g => g.best != null).map(g => (
-                  <div key={g.game} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
+                  <div key={g.game} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                     <span style={{ color: 'var(--text)' }}>{g.game}</span>
                     <span style={{ ...mono, color: 'var(--muted)' }}>
                       best {Math.round(g.best)} · avg {g.avg_score != null ? Math.round(g.avg_score) : '-'}
@@ -213,11 +213,11 @@ export default function Stats() {
 
           <div style={{ ...card, marginTop: 12, display: 'flex', justifyContent: 'space-between',
                         alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               This browser is currently {optOut ? 'excluded from' : 'included in'} the numbers above.
             </div>
             <button onClick={toggleOptOut} style={{
-              ...mono, fontSize: 11, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
+              ...mono, fontSize: 12, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
               background: 'var(--bg2)', border: '1px solid var(--border)', color: 'var(--muted)',
             }}>{optOut ? 'Include this browser' : 'Exclude this browser'}</button>
           </div>

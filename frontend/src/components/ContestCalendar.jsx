@@ -40,19 +40,19 @@ function ContestCard({ contest }) {
             {contest.name}
           </span>
           {contest.sponsor && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', marginLeft: 8 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginLeft: 8 }}>
               {contest.sponsor}
             </span>
           )}
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
           {statusLabel && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, fontWeight: 700, color }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color }}>
               {statusLabel}
             </span>
           )}
           <span style={{
-            fontFamily: 'var(--font-mono)', fontSize: 9,
+            fontFamily: 'var(--font-mono)', fontSize: 12,
             color: TIER_COLOR[contest.tier],
             background: `${TIER_COLOR[contest.tier]}15`,
             border: `1px solid ${TIER_COLOR[contest.tier]}33`,
@@ -64,13 +64,13 @@ function ContestCard({ contest }) {
       </div>
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>
           📅 {contest.date_str}
         </span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>
           {MODE_ICONS[contest.mode] || contest.mode} {contest.mode}
         </span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--muted)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>
           📻 {contest.bands}
         </span>
       </div>
@@ -104,7 +104,7 @@ const ContestCalendar = memo(function ContestCalendar() {
   const upcoming = (data || []).filter(c => c.is_upcoming).length
 
   const btnStyle = (f) => ({
-    fontFamily: 'var(--font-mono)', fontSize: 10,
+    fontFamily: 'var(--font-mono)', fontSize: 12,
     background: filter === f ? '#7affb220' : 'var(--bg1)',
     border: `1px solid ${filter === f ? 'var(--teal)' : 'var(--border)'}`,
     color: filter === f ? 'var(--teal)' : 'var(--muted)',
@@ -116,11 +116,11 @@ const ContestCalendar = memo(function ContestCalendar() {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>
             contest calendar
           </span>
           {data && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 12 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 12 }}>
               {active > 0 && <span style={{ color: 'var(--green)' }}>{active} on air · </span>}
               {upcoming > 0 && <span style={{ color: 'var(--yellow)' }}>{upcoming} this week · </span>}
               {data.length} total
@@ -128,7 +128,7 @@ const ContestCalendar = memo(function ContestCalendar() {
           )}
         </div>
         <a href="https://www.contestcalendar.com" target="_blank" rel="noreferrer"
-          style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
+          style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', border: '1px solid var(--border)', padding: '3px 8px', borderRadius: 4, textDecoration: 'none' }}>
           contestcalendar.com ↗
         </a>
       </div>
@@ -146,7 +146,7 @@ const ContestCalendar = memo(function ContestCalendar() {
       </div>
 
       {/* Legend */}
-      <div style={{ display: 'flex', gap: 16, marginBottom: 16, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 16, marginBottom: 16, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', flexWrap: 'wrap' }}>
         {[
           { color: '#00ff9d', label: 'Major (CQ WW, ARRL, etc.)' },
           { color: '#ffd600', label: 'Regional' },
@@ -179,7 +179,7 @@ const ContestCalendar = memo(function ContestCalendar() {
       </div>
 
       {data && (
-        <p style={{ marginTop: 14, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', textAlign: 'right' }}>
+        <p style={{ marginTop: 14, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', textAlign: 'right' }}>
           source: contestcalendar.com · cached 6h · {data.length} contests this week
         </p>
       )}

@@ -10,7 +10,7 @@
  * ------------------------------------------------------------------ */
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function Emulators() {
   return (
@@ -38,7 +38,7 @@ export default function Emulators() {
         />
       </div>
 
-      <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+      <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
         each emulator opens on its own site in a new tab; stars are GitHub counts, ease of use is our rating
       </div>
     </div>

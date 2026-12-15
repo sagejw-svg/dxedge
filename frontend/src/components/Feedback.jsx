@@ -45,7 +45,7 @@ export default function Feedback() {
   return (
     <div>
       <div style={{ marginBottom: 20 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 8 }}>
           feedback & community
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.7, maxWidth: 640 }}>
@@ -110,7 +110,7 @@ export default function Feedback() {
               <p style={{ fontSize: 12, color: '#777', lineHeight: 1.6, margin: 0, flex: 1 }}>
                 {item.desc}
               </p>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: item.color }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: item.color }}>
                 {item.action} ↗
               </div>
             </div>
@@ -120,7 +120,7 @@ export default function Feedback() {
 
       {/* GitHub repo links */}
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: '16px 18px', marginBottom: 16 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 12 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 12 }}>
           github — sagejw-svg/dxedge
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -132,7 +132,7 @@ export default function Feedback() {
             { label: 'feature ideas', href: `https://github.com/${REPO}/issues?q=label%3Aenhancement` },
           ].map(l => (
             <a key={l.label} href={l.href} target="_blank" rel="noreferrer" style={{
-              fontFamily: 'var(--font-mono)', fontSize: 11,
+              fontFamily: 'var(--font-mono)', fontSize: 12,
               color: 'var(--blue)', border: '1px solid var(--border)',
               padding: '5px 12px', borderRadius: 5, textDecoration: 'none'
             }}>
@@ -144,7 +144,7 @@ export default function Feedback() {
 
       {/* How GitHub works for non-GitHub users */}
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: '16px 18px' }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 10 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10 }}>
           new to github?
         </div>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.7, margin: 0 }}>

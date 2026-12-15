@@ -7,7 +7,7 @@
  * ------------------------------------------------------------------ */
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 
 export default function SpotChaser() {
   const grid = (() => { try { return localStorage.getItem('dxedge_grid') } catch { return null } })()
@@ -41,7 +41,7 @@ export default function SpotChaser() {
         />
       </div>
 
-      <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+      <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
         arrows tune, shift for bigger steps, or click the waterfall to net. click the game once to give it the keyboard
       </div>
     </div>

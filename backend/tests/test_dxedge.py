@@ -231,3 +231,95 @@ class TestRateLimiter:
         ok_b, _ = rl.is_allowed("2.2.2.2")
         assert not ok_a
         assert ok_b
+
+
+# ─── Spot mode from the band plan ────────────────────────────────────────────
+
+class TestModeInference:
+    def test_cw_segment_is_not_ssb(self):
+        # 28033.7 kHz is in the 10 m CW segment. An empty comment used to
+        # become SSB because that was the default.
+        line = "DX de K6WRJ:    28033.7  JA1ABC                          1800Z"
+        spot = parse_spot(line)
+        assert spot["band"] == "10m"
+        assert spot["mode"] == "CW"
+
+    def test_phone_segment_stays_ssb(self):
+        line = "DX de K6WRJ:    14250.0  JA1ABC                          1800Z"
+        assert parse_spot(line)["mode"] == "SSB"
+
+    def test_comment_names_the_mode(self):
+        ft8 = "DX de W6ABC:     14074.0  JA1ZLO       FT8 -12 dB        1823Z"
+        assert parse_spot(ft8)["mode"] == "FT8"
+        spoken = "DX de K6WRJ:    28033.7  JA1ABC       SSB                 1800Z"
+        assert parse_spot(spoken)["mode"] == "SSB"
+
+    def test_ft8_dial_without_a_comment(self):
+        line = "DX de W6ABC:     14074.0  JA1ZLO                         1823Z"
+        assert parse_spot(line)["mode"] == "FT8"
+
+    def test_word_inside_another_word_is_not_a_mode(self):
+        line = "DX de K6WRJ:    14250.0  JA1ABC       NAME                1800Z"
+        assert parse_spot(line)["mode"] == "SSB"
+
+
+# ─── One "right now" reading ─────────────────────────────────────────────────
+
+from conditions import build_conditions, condition_for
+
+class TestConditionsAgree:
+    def _at(self, hour, spots=(), doy=152):
+        return build_conditions("CM95", 110, 2, 67, hour=hour, spot_bands=set(spots), doy=doy)
+
+    def test_list_chart_and_card_are_the_same_hour(self):
+        report = self._at(18)
+        column = report["summary"][18]
+        assert report["hour"] == 18
+        assert report["recommendation"]["hour"] == 18
+        for row in report["bands"]:
+            assert row["score"] == column["bands"][row["band"]]
+            assert row["condition"] == condition_for(row["score"])
+        assert report["recommendation"]["band"] == column["best_band"]
+        top = max(report["bands"], key=lambda row: row["score"])
+        assert report["recommendation"]["band"] == top["band"]
+        assert report["recommendation"]["condition"] == top["condition"]
+
+    def test_card_answers_this_hour_not_the_daily_peak(self):
+        # With the June sun locked in (doy 152), SFI 110 and K 2, the old
+        # card reported 17m and 15m at 00Z because that is the day's peak.
+        # At 18Z the best path is 15m, and the card has to say so.
+        report = self._at(18)
+        assert report["recommendation"]["band"] == "15m"
+        assert report["recommendation"]["condition"] == "good"
+        assert "15m" in report["recommendation"]["sentence"]
+        assert "00:00" not in report["recommendation"]["sentence"]
+        night = next(row for row in report["bands"] if row["band"] == "160m")
+        assert night["condition"] != "good"
+
+    def test_a_live_spot_lifts_a_closed_band_on_both_views(self):
+        quiet = self._at(18)
+        loud = self._at(18, spots={"10m"})
+        was = next(row for row in quiet["bands"] if row["band"] == "10m")
+        now = next(row for row in loud["bands"] if row["band"] == "10m")
+        assert was["condition"] == "closed"
+        assert now["condition"] == "fair"
+        assert now["evidence"] == "spots"
+        assert loud["summary"][18]["bands"]["10m"] == now["score"]
+        # The spot does not outvote a genuinely better band.
+        assert loud["recommendation"]["band"] == "15m"
+        six = next(row for row in loud["bands"] if row["band"] == "6m")
+        assert six["condition"] == "closed"
+
+    def test_160m_is_a_night_band_in_december(self):
+        noon = self._at(20, doy=347)
+        night = self._at(8, doy=347)
+        day_score = next(row for row in noon["bands"] if row["band"] == "160m")["score"]
+        night_score = next(row for row in night["bands"] if row["band"] == "160m")["score"]
+        assert night_score > day_score
+
+    def test_december_sun_is_lower_than_june(self):
+        from voacap_engine import solar_zenith
+        june = solar_zenith(35.5, -121.0, 20, doy=152)
+        december = solar_zenith(35.5, -121.0, 20, doy=347)
+        assert december > june
+        assert december < 90

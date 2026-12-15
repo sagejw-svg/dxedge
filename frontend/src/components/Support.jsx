@@ -35,12 +35,12 @@ function AddressCard({ icon, label, address, link, color, qrValue }) {
         <div style={{ flex: 1, minWidth: 200 }}>
           {address && (
             <>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 }}>address</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color, wordBreak: 'break-all', lineHeight: 1.6, marginBottom: 10, background: 'var(--bg2)', padding: '8px 10px', borderRadius: 5 }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 6 }}>address</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color, wordBreak: 'break-all', lineHeight: 1.6, marginBottom: 10, background: 'var(--bg2)', padding: '8px 10px', borderRadius: 5 }}>
                 {address}
               </div>
               <button onClick={copy} style={{
-                fontFamily: 'var(--font-mono)', fontSize: 11,
+                fontFamily: 'var(--font-mono)', fontSize: 12,
                 background: copied ? `${color}20` : 'var(--bg2)',
                 border: `1px solid ${copied ? color : 'var(--border)'}`,
                 color: copied ? color : 'var(--muted)',
@@ -72,7 +72,7 @@ export default function Support() {
   return (
     <div>
       <div style={{ marginBottom: 24 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 8 }}>
           support dxedge
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.7, maxWidth: 600 }}>
@@ -113,7 +113,7 @@ export default function Support() {
       </div>
 
       <div style={{ marginTop: 24, padding: '14px 16px', background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, maxWidth: 560 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 8 }}>what your support funds</div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 8 }}>what your support funds</div>
         <ul style={{ paddingLeft: 18, color: 'var(--muted)', fontSize: 12, lineHeight: 2 }}>
           <li>DigitalOcean server hosting (~$8/mo)</li>
           <li>Domain renewal (dxedge.net)</li>

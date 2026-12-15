@@ -258,7 +258,7 @@ export default function Credits() {
   return (
     <div>
       <div style={{ marginBottom: 20 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 8 }}>
           data sources & acknowledgements
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.7, maxWidth: 680 }}>
@@ -269,8 +269,8 @@ export default function Credits() {
       {SOURCES.map(section => (
         <div key={section.category} style={{ marginBottom: 24 }}>
           <div style={{
-            fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)',
-            letterSpacing: 3, textTransform: 'uppercase',
+            fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)',
+            letterSpacing: 0.5, textTransform: 'uppercase',
             borderBottom: '1px solid var(--border)', paddingBottom: 6, marginBottom: 10
           }}>
             {section.category}
@@ -299,7 +299,7 @@ export default function Credits() {
                       {item.what}
                     </div>
                     {item.note && (
-                      <div style={{ fontSize: 11, color: 'var(--dim)', fontStyle: 'italic', marginTop: 4, lineHeight: 1.5 }}>
+                      <div style={{ fontSize: 12, color: 'var(--dim)', fontStyle: 'italic', marginTop: 4, lineHeight: 1.5 }}>
                         {item.note}
                       </div>
                     )}
@@ -312,7 +312,7 @@ export default function Credits() {
       ))}
 
       <div style={{ marginTop: 28, padding: '16px 20px', background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 10 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10 }}>
           about dxedge
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.7 }}>

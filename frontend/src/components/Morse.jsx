@@ -24,12 +24,12 @@ const SOURCES = [
 ]
 
 const mono  = { fontFamily: 'var(--font-mono)' }
-const label = { ...mono, fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }
+const label = { ...mono, fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }
 const card  = { border: '1px solid var(--border)', background: 'var(--bg1)', borderRadius: 6, padding: 14 }
 
 function chip(active) {
   return {
-    ...mono, fontSize: 11, padding: '6px 13px', borderRadius: 5,
+    ...mono, fontSize: 12, padding: '6px 13px', borderRadius: 5,
     border: `1px solid ${active ? 'var(--green)' : 'var(--border)'}`,
     background: active ? 'rgba(0,255,157,.08)' : 'var(--bg1)',
     color: active ? 'var(--green)' : 'var(--muted)',
@@ -39,7 +39,7 @@ function chip(active) {
 function Slider({ id, text, value, min, max, onChange, onCommit, readout }) {
   return (
     <div style={{ marginBottom: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', ...mono, fontSize: 11, color: 'var(--muted)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', ...mono, fontSize: 12, color: 'var(--muted)' }}>
         <label htmlFor={id}>{text}</label>
         <span style={{ color: 'var(--green)' }}>{readout}</span>
       </div>
@@ -399,7 +399,7 @@ export default function Morse() {
       </div>
 
       {audioErr && (
-        <div style={{ ...card, ...mono, fontSize: 11, color: 'var(--red)', marginBottom: 14 }}>{audioErr}</div>
+        <div style={{ ...card, ...mono, fontSize: 12, color: 'var(--red)', marginBottom: 14 }}>{audioErr}</div>
       )}
 
       {showSet && (
@@ -438,7 +438,7 @@ export default function Morse() {
             readout={S.kochCount ? `${S.kochCount} of 39` : 'off'}
             onChange={v => setField({ kochCount: v })} onCommit={commit} />
           {S.kochCount > 0 && (
-            <div style={{ ...mono, fontSize: 11, color: 'var(--dim)', marginTop: -4, marginBottom: 8 }}>
+            <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', marginTop: -4, marginBottom: 8 }}>
               {KOCH_ORDER.slice(0, S.kochCount).join(' ')}
             </div>
           )}
@@ -452,7 +452,7 @@ export default function Morse() {
               playerRef.current.testTone()
               setTestState(`sent a ${S.toneHz} Hz tone at ${Math.round(S.volume * 100)}% volume`)
             }}>Play test tone</button>
-            <span style={{ ...mono, fontSize: 10, color: 'var(--dim)' }}>{testState}</span>
+            <span style={{ ...mono, fontSize: 12, color: 'var(--dim)' }}>{testState}</span>
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
@@ -478,7 +478,7 @@ export default function Morse() {
               background: running ? 'rgba(255,107,107,.08)' : 'rgba(0,255,157,.1)',
               color: running ? 'var(--red)' : 'var(--green)',
             }}>{running ? 'Stop session' : 'Start session'}</button>
-            <span style={{ ...mono, fontSize: 10, color: 'var(--dim)' }}>{pool.length} characters in rotation</span>
+            <span style={{ ...mono, fontSize: 12, color: 'var(--dim)' }}>{pool.length} characters in rotation</span>
           </div>
 
           <div onClick={() => { if (running && inputRef.current) inputRef.current.focus() }} style={{
@@ -513,7 +513,7 @@ export default function Morse() {
               style={{ position: 'absolute', opacity: 0, width: 1, height: 1, bottom: 0, left: 0, border: 'none' }} />
           </div>
 
-          <div style={{ ...mono, fontSize: 10, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
+          <div style={{ ...mono, fontSize: 12, color: 'var(--dim)', textAlign: 'center', margin: '9px 0 16px' }}>
             space replays &middot; esc stops &middot; tap the panel on a phone to raise the keyboard
           </div>
 
@@ -545,12 +545,12 @@ export default function Morse() {
                   return (
                     <div key={c} title={`${c}  ${MORSE[c]}  ${s.correct}/${s.seen}${s.rtMs ? `  ~${(s.rtMs / 1000).toFixed(1)}s` : ''}`}
                       style={{
-                        ...mono, fontSize: 11, padding: '5px 0', textAlign: 'center', borderRadius: 4,
+                        ...mono, fontSize: 12, padding: '5px 0', textAlign: 'center', borderRadius: 4,
                         background: 'var(--bg2)', color: 'var(--dim)',
                         border: `1px solid ${acc >= 0.9 ? 'rgba(0,255,157,.35)' : acc >= 0.7 ? 'rgba(255,214,0,.35)' : 'rgba(255,107,107,.4)'}`,
                       }}>
                       <div style={{ color: 'var(--text)', fontWeight: 700 }}>{c}</div>
-                      <div style={{ fontSize: 9 }}>{Math.round(acc * 100)}</div>
+                      <div style={{ fontSize: 12 }}>{Math.round(acc * 100)}</div>
                     </div>
                   )
                 })}
@@ -577,7 +577,7 @@ export default function Morse() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 11 }}>
               <button onClick={copyPlay} style={{ ...chip(true), fontSize: 12, padding: '8px 20px', fontWeight: 600 }}>Send</button>
               <button onClick={copyStop} style={sending ? { ...chip(false), borderColor: 'var(--red)', color: 'var(--red)' } : chip(false)}>Stop</button>
-              <span style={{ ...mono, fontSize: 10, color: sending ? 'var(--yellow)' : 'var(--dim)' }}>
+              <span style={{ ...mono, fontSize: 12, color: sending ? 'var(--yellow)' : 'var(--dim)' }}>
                 {copyState || preview}
               </span>
             </div>

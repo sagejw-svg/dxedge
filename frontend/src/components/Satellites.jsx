@@ -51,10 +51,10 @@ function PassCard({ pass, isNext }) {
       borderRadius: 8, padding: '10px 14px', marginBottom: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {inProgress && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--yellow)', background: '#ffd60020', padding: '1px 6px', borderRadius: 3 }}>IN PROGRESS</span>}
-          {isNext && !inProgress && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--teal)', background: '#7affb215', padding: '1px 6px', borderRadius: 3 }}>NEXT</span>}
+          {inProgress && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--yellow)', background: '#ffd60020', padding: '1px 6px', borderRadius: 3 }}>IN PROGRESS</span>}
+          {isNext && !inProgress && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--teal)', background: '#7affb215', padding: '1px 6px', borderRadius: 3 }}>NEXT</span>}
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{pass.name}</span>
-          {pass.mode && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', background: 'var(--bg2)', padding: '1px 6px', borderRadius: 3 }}>{pass.mode}</span>}
+          {pass.mode && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', background: 'var(--bg2)', padding: '1px 6px', borderRadius: 3 }}>{pass.mode}</span>}
         </div>
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: elColor(pass.max_el), fontWeight: 700 }}>
           {pass.max_el}° max
@@ -68,15 +68,15 @@ function PassCard({ pass, isNext }) {
           { label: 'set',  time: pass.set_time,  az: pass.set_az },
         ].map(item => (
           <div key={item.label}>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 }}>{item.label}</div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text)' }}>{formatTime(item.time)}</div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--dim)' }}>{azLabel(item.az)} ({item.az}°)</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 2 }}>{item.label}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text)' }}>{formatTime(item.time)}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>{azLabel(item.az)} ({item.az}°)</div>
           </div>
         ))}
       </div>
 
       {(pass.up || pass.dn) && (
-        <div style={{ display: 'flex', gap: 12, marginTop: 8, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)' }}>
+        <div style={{ display: 'flex', gap: 12, marginTop: 8, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)' }}>
           {pass.up && <span>↑ {pass.up} MHz</span>}
           {pass.dn && <span>↓ {pass.dn} MHz</span>}
           {pass.notes && <span style={{ color: 'var(--dim)', fontStyle: 'italic' }}>{pass.notes}</span>}
@@ -84,7 +84,7 @@ function PassCard({ pass, isNext }) {
       )}
 
       {!inProgress && minutesAway > 0 && minutesAway < 120 && (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>
           in {minutesAway} min
         </div>
       )}
@@ -112,7 +112,7 @@ const Satellites = memo(function Satellites({ grid }) {
     try {
       const [posData, passData] = await Promise.all([
         api.get('/satellites/positions'),
-        api.get(`/satellites/passes?grid=${grid || 'CM95'}&hours=24`),
+        api.get(`/satellites/passes?grid=${grid || 'DM12'}&hours=24`),
       ])
       setPositions(posData.positions || [])
       setPasses(passData.passes || [])
@@ -169,7 +169,7 @@ const Satellites = memo(function Satellites({ grid }) {
     }
 
     // Observer location
-    const { lat: olat, lon: olon } = gridToLatLon(grid || 'CM95')
+    const { lat: olat, lon: olon } = gridToLatLon(grid || 'DM12')
     const [ox, oy] = ll2xy(olon, olat)
     ctx.beginPath(); ctx.arc(ox, oy, 5, 0, 2*Math.PI)
     ctx.fillStyle = '#7affb2'; ctx.fill()
@@ -215,7 +215,7 @@ const Satellites = memo(function Satellites({ grid }) {
   })
 
   const btnStyle = (active) => ({
-    fontFamily: 'var(--font-mono)', fontSize: 11,
+    fontFamily: 'var(--font-mono)', fontSize: 12,
     background: active ? '#7affb220' : 'var(--bg1)',
     border: `1px solid ${active ? 'var(--teal)' : 'var(--border)'}`,
     color: active ? 'var(--teal)' : 'var(--muted)',
@@ -227,16 +227,16 @@ const Satellites = memo(function Satellites({ grid }) {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase' }}>
             ham satellite tracking
           </span>
           {!loading && passes.length > 0 && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--muted)', marginLeft: 12 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', marginLeft: 12 }}>
               {passes.length} passes · {positions.length} sats tracked
             </span>
           )}
           {inProgress.length > 0 && (
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--yellow)', background: '#ffd60015', padding: '1px 7px', borderRadius: 3, marginLeft: 8 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--yellow)', background: '#ffd60015', padding: '1px 7px', borderRadius: 3, marginLeft: 8 }}>
               🛰 {inProgress.map(p => p.name).join(', ')} overhead now
             </span>
           )}
@@ -245,7 +245,7 @@ const Satellites = memo(function Satellites({ grid }) {
           <button onClick={() => setTab('passes')} style={btnStyle(tab === 'passes')}>Passes</button>
           <button onClick={() => setTab('map')}    style={btnStyle(tab === 'map')}>Map</button>
           <button onClick={fetchAll} disabled={loading} style={{
-            fontFamily: 'var(--font-mono)', fontSize: 11, background: 'var(--bg1)',
+            fontFamily: 'var(--font-mono)', fontSize: 12, background: 'var(--bg1)',
             border: `1px solid ${loading ? 'var(--border)' : '#7affb244'}`,
             color: loading ? 'var(--dim)' : 'var(--teal)',
             padding: '6px 12px', borderRadius: 5, cursor: loading ? 'default' : 'pointer'
@@ -258,7 +258,7 @@ const Satellites = memo(function Satellites({ grid }) {
       {/* Map view */}
       {tab === 'map' && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
-          <div style={{ padding: '8px 14px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)' }}>
+          <div style={{ padding: '8px 14px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)' }}>
             <span style={{ color: '#ffd600' }}>● overhead now</span>
             <span style={{ marginLeft: 12, color: '#7a9fff' }}>● tracked sats</span>
             <span style={{ marginLeft: 12, color: '#7affb2' }}>● your location</span>
@@ -283,7 +283,7 @@ const Satellites = memo(function Satellites({ grid }) {
             const sat = positions.find(p => p.norad === selected)
             if (!sat) return null
             return (
-              <div style={{ padding: '10px 14px', borderTop: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              <div style={{ padding: '10px 14px', borderTop: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700 }}>{sat.name}</span>
                 <span style={{ color: 'var(--muted)' }}>lat {sat.lat}° lon {sat.lon}°</span>
                 <span style={{ color: 'var(--muted)' }}>alt {sat.alt_km} km</span>
@@ -302,7 +302,7 @@ const Satellites = memo(function Satellites({ grid }) {
         <>
           {loading && (
             <div style={{ padding: 40, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', animation: 'pulse 1.4s infinite' }}>
-              computing passes from {grid?.slice(0,4) || 'CM95'}...
+              computing passes from {grid?.slice(0,4) || 'DM12'}...
             </div>
           )}
           {!loading && passes.length === 0 && (
@@ -313,7 +313,7 @@ const Satellites = memo(function Satellites({ grid }) {
           {passes.slice(0, 20).map((pass, i) => (
             <PassCard key={`${pass.norad}-${pass.rise_time}`} pass={pass} isNext={i === 0} />
           ))}
-          <p style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', marginTop: 8, textAlign: 'right' }}>
+          <p style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', marginTop: 8, textAlign: 'right' }}>
             TLE data from SatNOGS / Space-Track.org · passes ≥5° elevation
           </p>
         </>

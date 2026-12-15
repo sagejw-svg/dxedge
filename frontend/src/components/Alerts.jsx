@@ -76,17 +76,17 @@ export default function Alerts({ callsign: defaultCall }) {
 
   return (
     <div>
-      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--dim)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 16 }}>
+      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--dim)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 16 }}>
         push alerts via ntfy.sh
       </div>
 
       {/* How it works */}
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 20 }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: 'var(--teal)', marginBottom: 10 }}>How it works</div>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: 'var(--teal)', marginBottom: 10 }}>How it works</div>
         <ol style={{ paddingLeft: 20, color: 'var(--muted)', fontSize: 13, lineHeight: 2 }}>
           <li>Install the free <a href="https://ntfy.sh" target="_blank" rel="noreferrer" style={{ color: 'var(--blue)' }}>ntfy app</a> on your phone (iOS or Android)</li>
           <li>Enter your callsign below and subscribe</li>
-          <li>In the ntfy app, subscribe to your topic (e.g. <code style={{ background: 'var(--bg2)', padding: '1px 5px', borderRadius: 3, fontFamily: 'var(--font-mono)', fontSize: 11 }}>dxedge-k6wrj</code>)</li>
+          <li>In the ntfy app, subscribe to your topic (e.g. <code style={{ background: 'var(--bg2)', padding: '1px 5px', borderRadius: 3, fontFamily: 'var(--font-mono)', fontSize: 12 }}>dxedge-k6wrj</code>)</li>
           <li>Receive push notifications when band conditions change</li>
         </ol>
         <p style={{ fontSize: 12, color: 'var(--dim)', fontStyle: 'italic', marginTop: 8 }}>
@@ -98,13 +98,13 @@ export default function Alerts({ callsign: defaultCall }) {
       <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>callsign</label>
+            <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>callsign</label>
             <input value={call} onChange={e => setCall(e.target.value.toUpperCase())}
               placeholder="K6WRJ" maxLength={10}
               style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, background: 'var(--bg2)', border: '1px solid var(--border)', color: 'var(--text)', padding: '7px 10px', borderRadius: 6, outline: 'none', width: 120 }} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-            <label style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase' }}>
+            <label style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase' }}>
               ntfy topic <span style={{ color: 'var(--dim)' }}>(auto-generated, editable)</span>
             </label>
             <input value={topic} onChange={e => setTopic(e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g,''))}
@@ -115,7 +115,7 @@ export default function Alerts({ callsign: defaultCall }) {
 
         {/* Alert type checkboxes */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 8 }}>alert types</div>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 8 }}>alert types</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {ALERT_TYPES.map(a => (
               <label key={a.id} onClick={() => toggle(a.id)}
@@ -126,14 +126,14 @@ export default function Alerts({ callsign: defaultCall }) {
                   background: alerts.includes(a.id) ? a.color : 'transparent',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
-                  {alerts.includes(a.id) && <span style={{ color: '#000', fontSize: 10, fontWeight: 700 }}>✓</span>}
+                  {alerts.includes(a.id) && <span style={{ color: '#000', fontSize: 12, fontWeight: 700 }}>✓</span>}
                 </div>
                 <span style={{ fontSize: 16 }}>{a.icon}</span>
                 <div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 700, color: alerts.includes(a.id) ? a.color : 'var(--muted)' }}>
                     {a.label}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--dim)', fontStyle: 'italic' }}>{a.desc}</div>
+                  <div style={{ fontSize: 12, color: 'var(--dim)', fontStyle: 'italic' }}>{a.desc}</div>
                 </div>
               </label>
             ))}
@@ -173,13 +173,13 @@ export default function Alerts({ callsign: defaultCall }) {
         </div>
 
         {testResult && (
-          <div style={{ marginTop: 10, fontFamily: 'var(--font-mono)', fontSize: 11,
+          <div style={{ marginTop: 10, fontFamily: 'var(--font-mono)', fontSize: 12,
             color: testResult === 'sent' ? 'var(--green)' : 'var(--red)' }}>
             {testResult === 'sent' ? '✓ test notification sent - check your ntfy app' : '✗ failed to send - check your topic name'}
           </div>
         )}
         {status === 'error' && (
-          <div style={{ marginTop: 10, fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--red)' }}>
+          <div style={{ marginTop: 10, fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--red)' }}>
             subscription failed - try again
           </div>
         )}
@@ -188,7 +188,7 @@ export default function Alerts({ callsign: defaultCall }) {
       {/* ntfy subscription links */}
       {topic && (
         <div style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 10, padding: 16 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--muted)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 12 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 12 }}>
             subscribe to topic in ntfy app
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -207,7 +207,7 @@ export default function Alerts({ callsign: defaultCall }) {
               ntfy.sh/{topic} ↗
             </a>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--dim)', fontStyle: 'italic', marginTop: 10 }}>
+          <p style={{ fontSize: 12, color: 'var(--dim)', fontStyle: 'italic', marginTop: 10 }}>
             In the ntfy app: tap + → enter topic name → subscribe. Free, no account needed.
           </p>
         </div>
