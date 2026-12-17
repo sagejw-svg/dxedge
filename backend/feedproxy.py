@@ -1,4 +1,4 @@
-"""Same-origin feed proxy for the standalone /cyber/ and /aethersdr/ pages.
+"""Same-origin feed proxy for the standalone /cyber/, /aethersdr/ and /audiobooks/ pages.
 
 Those pages fetched every live feed through https://api.allorigins.win, a free
 third party CORS proxy. On 2026-08-31 it started returning 408 and 503, which
@@ -59,6 +59,8 @@ ALLOWED_HOSTS = frozenset({
     "www.flexradio.com",
     "www.rtl-sdr.com",
     "hackaday.com",
+    # audiobooks page (unlisted): James's own Buzzsprout show feeds
+    "rss.buzzsprout.com",
 })
 
 MAX_BYTES = 4 * 1024 * 1024

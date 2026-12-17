@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#080808">
+<link rel="icon" href="/favicon.ico?v=112" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=112">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=112" sizes="180x180">
+<title>Audiobooks - DXEdge</title>
+<!-- Unlisted page for James: every Buzzsprout show he runs, where each one is
+     listed, and its episodes. Not in the app's tab lists. Show metadata and
+     directory links live in shows.json (hand-maintained from Buzzsprout's
+     directory listings). Episode lists are read live from each show's RSS
+     through the same-origin /api/feed proxy (rss.buzzsprout.com is on its
+     allowlist), so new episodes appear without a deploy. -->
+<style>
+  :root {
+    --bg: #080808; --bg1: #0e0e0e; --bg2: #141414; --border: #1e1e1e; --border2: #2a2a2a;
+    --text: #d8d8d8; --muted: #888; --dim: #555; --green: #00ff9d; --amber: #ffb347; --red: #ff5c5c;
+    --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body { font-family: var(--font-mono); font-size: 13px; line-height: 1.6; padding: 18px 16px 110px; }
+  a { color: var(--green); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  .label { font-size: 9px; color: var(--dim); letter-spacing: 3px; text-transform: uppercase; }
+  h1 { font-size: 22px; margin: 6px 0 4px; font-weight: 600; color: #fff; }
+  h1 span { color: var(--green); }
+  h2 { font-size: 11px; color: var(--green); letter-spacing: 3px; text-transform: uppercase; margin: 28px 0 10px; font-weight: 600; }
+  .intro { color: var(--muted); margin: 0 0 10px; }
+  .search { width: 100%; max-width: 420px; background: var(--bg1); color: var(--text); border: 1px solid var(--border2);
+            border-radius: 6px; padding: 7px 10px; font: inherit; margin: 6px 0 4px; }
+  .search:focus { outline: none; border-color: var(--green); }
+  .show { border: 1px solid var(--border); background: var(--bg1); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .head { display: flex; gap: 14px; align-items: flex-start; }
+  .head img { width: 96px; height: 96px; border-radius: 6px; object-fit: cover; flex: none; background: var(--bg2); }
+  .head h3 { margin: 0 0 2px; color: #fff; font-size: 15px; font-weight: 600; }
+  .head p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+  .main-links a { margin-right: 14px; font-size: 12px; }
+  .dirs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .dirs a { border: 1px solid var(--border2); border-radius: 999px; padding: 2px 10px; font-size: 11px; color: var(--text); }
+  .dirs a:hover { border-color: var(--green); color: var(--green); text-decoration: none; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  summary b { color: var(--green); font-weight: 600; }
+  .eps { list-style: none; margin: 8px 0 0; padding: 0; }
+  .eps li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: baseline;
+            padding: 5px 0; border-top: 1px solid var(--border); }
+  .eps li.hide { display: none; }
+  .play { background: none; border: 1px solid var(--border2); color: var(--green); border-radius: 4px; cursor: pointer;
+          font: inherit; font-size: 11px; width: 26px; height: 22px; padding: 0; }
+  .play:hover, .play.on { border-color: var(--green); }
+  .t { color: var(--text); }
+  .meta { color: var(--dim); font-size: 11px; white-space: nowrap; }
+  .meta a { margin-left: 10px; }
+  .err { color: var(--amber); font-size: 12px; margin-top: 8px; }
+  .player { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg2); border-top: 1px solid var(--border2);
+            padding: 8px 16px; display: none; gap: 12px; align-items: center; }
+  .player.on { display: flex; }
+  .player .now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .player audio { width: min(460px, 55vw); height: 32px; }
+  .foot { color: var(--dim); font-size: 11px; margin-top: 24px; }
+  @media (max-width: 560px) {
+    .head img { width: 64px; height: 64px; }
+    .eps li { grid-template-columns: 28px 1fr; }
+    .meta { grid-column: 2; white-space: normal; }
+    .meta a:first-of-type { margin-left: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="label">DXEdge / unlisted</div>
+  <h1>My <span>audiobooks</span> and shows</h1>
+  <p class="intro">Every show, where it is listed, and every episode. Episode lists load live from each show's RSS feed.</p>
+  <input class="search" id="q" type="search" placeholder="Filter episodes..." autocomplete="off">
+  <div id="app"><p class="intro">Loading...</p></div>
+  <div class="foot" id="foot"></div>
+</div>
+<div class="player" id="player">
+  <div class="now" id="now"></div>
+  <audio id="audio" controls preload="none"></audio>
+</div>
+<script>
+(function () {
+  'use strict';
+  const app = document.getElementById('app');
+  const audio = document.getElementById('audio');
+  const state = { shows: [], episodes: {}, errors: {} };
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null) continue;
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    }
+    for (const k of kids) if (k != null) n.append(k);
+    return n;
+  }
+  function ext(href, text) { return el('a', { href, target: '_blank', rel: 'noopener' }, text); }
+
+  function fmtDur(s) {
+    if (!s) return '';
+    if (/:/.test(s)) {
+      const p = s.split(':').map(Number);
+      s = p.reduce((a, b) => a * 60 + b, 0);
+    }
+    s = Number(s);
+    if (!isFinite(s) || s <= 0) return '';
+    const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    return h ? `${h}h ${m}m` : `${m}m`;
+  }
+  function fmtDate(d) {
+    const t = new Date(d);
+    return isNaN(t) ? '' : t.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  // Parse a podcast RSS document into plain episode objects, newest first.
+  function parseRss(xml, show) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('feed did not parse');
+    const items = Array.from(doc.getElementsByTagName('item'));
+    const itunes = (item, name) => {
+      const n = item.getElementsByTagNameNS('*', name)[0] || item.getElementsByTagName('itunes:' + name)[0];
+      return n ? n.textContent.trim() : '';
+    };
+    const text = (item, name) => {
+      const n = item.getElementsByTagName(name)[0];
+      return n ? n.textContent.trim() : '';
+    };
+    const eps = items.map(item => {
+      const guid = text(item, 'guid');
+      const enc = item.getElementsByTagName('enclosure')[0];
+      const mp3 = enc ? enc.getAttribute('url') : '';
+      let link = text(item, 'link');
+      const m = /(\d{6,})/.exec(guid) || /episodes\/(\d+)/.exec(mp3 || '');
+      if (!link && m) link = `https://www.buzzsprout.com/${show.id}/episodes/${m[1]}`;
+      return {
+        title: text(item, 'title') || '(untitled)',
+        date: text(item, 'pubDate'),
+        duration: itunes(item, 'duration'),
+        episode: itunes(item, 'episode'),
+        season: itunes(item, 'season'),
+        mp3, link,
+      };
+    });
+    eps.sort((a, b) => new Date(b.date) - new Date(a.date));
+    return eps;
+  }
+
+  async function loadEpisodes(show) {
+    try {
+      const r = await fetch('/api/feed?url=' + encodeURIComponent(show.rss));
+      if (!r.ok) throw new Error(`feed returned ${r.status}`);
+      const body = await r.text();
+      state.episodes[show.id] = parseRss(body, show);
+    } catch (e) {
+      state.errors[show.id] = e.message || String(e);
+    }
+    renderEpisodes(show);
+  }
+
+  function play(ep, show, btn) {
+    document.querySelectorAll('.play.on').forEach(b => { b.classList.remove('on'); b.textContent = '▶'; });
+    if (audio.dataset.src === ep.mp3 && !audio.paused) { audio.pause(); return; }
+    if (audio.dataset.src !== ep.mp3) { audio.src = ep.mp3; audio.dataset.src = ep.mp3; }
+    audio.play().catch(() => {});
+    btn.classList.add('on'); btn.textContent = '❚❚';
+    document.getElementById('now').textContent = `${show.short}: ${ep.title}`;
+    document.getElementById('player').classList.add('on');
+  }
+
+  function renderEpisodes(show) {
+    const box = document.getElementById('eps-' + show.id);
+    if (!box) return;
+    box.textContent = '';
+    if (state.errors[show.id]) {
+      box.append(el('div', { class: 'err' }, `Could not load episodes (${state.errors[show.id]}). `,
+        ext(show.site, 'Open the show page'), ' or ', ext(show.rss, 'the RSS feed'), '.'));
+      return;
+    }
+    const eps = state.episodes[show.id];
+    if (!eps) { box.append(el('div', { class: 'meta' }, 'Loading episodes...')); return; }
+    const list = el('ul', { class: 'eps' });
+    for (const ep of eps) {
+      const btn = el('button', { class: 'play', title: 'Play here', 'aria-label': 'Play ' + ep.title }, '▶');
+      btn.addEventListener('click', () => play(ep, show, btn));
+      const num = ep.episode ? (ep.season ? `S${ep.season} E${ep.episode} · ` : `E${ep.episode} · `) : '';
+      list.append(el('li', { 'data-q': (ep.title + ' ' + show.short).toLowerCase() },
+        ep.mp3 ? btn : el('span'),
+        el('span', { class: 't' }, ep.title),
+        el('span', { class: 'meta' }, num + [fmtDate(ep.date), fmtDur(ep.duration)].filter(Boolean).join(' · '),
+          ep.link ? ext(ep.link, 'page') : null, ep.mp3 ? ext(ep.mp3, 'mp3') : null)));
+    }
+    const det = el('details', { open: show.group === 'audiobook' ? '' : null },
+      el('summary', {}, el('b', {}, String(eps.length)), ` episode${eps.length === 1 ? '' : 's'}`), list);
+    box.append(det);
+    applyFilter();
+  }
+
+  function renderShow(show) {
+    const main = el('div', { class: 'main-links' },
+      ext(show.site, 'Show site'), ext(show.rss, 'RSS'),
+      ext(`https://www.buzzsprout.com/${show.id}/episodes`, 'Buzzsprout dashboard'));
+    const dirs = el('div', { class: 'dirs' }, ...show.dirs.map(d => ext(d.url, d.name)));
+    return el('section', { class: 'show', id: 'show-' + show.id },
+      el('div', { class: 'head' },
+        el('img', { src: show.art, alt: '', loading: 'lazy' }),
+        el('div', {}, el('h3', {}, show.title), el('p', {}, show.blurb), main)),
+      dirs, el('div', { id: 'eps-' + show.id }));
+  }
+
+  function applyFilter() {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    document.querySelectorAll('.eps li').forEach(li => {
+      li.classList.toggle('hide', !!q && !li.dataset.q.includes(q));
+    });
+    if (q) document.querySelectorAll('details').forEach(d => { d.open = true; });
+  }
+  document.getElementById('q').addEventListener('input', applyFilter);
+
+  async function main() {
+    let data;
+    try {
+      const r = await fetch('shows.json', { cache: 'no-cache' });
+      data = await r.json();
+    } catch (e) {
+      app.textContent = 'Could not load shows.json.';
+      return;
+    }
+    state.shows = data.shows;
+    app.textContent = '';
+    const groups = [['audiobook', 'Audiobooks and audio drama'], ['other', 'Other shows']];
+    for (const [g, label] of groups) {
+      const shows = data.shows.filter(s => s.group === g);
+      if (!shows.length) continue;
+      app.append(el('h2', {}, label));
+      for (const s of shows) { app.append(renderShow(s)); renderEpisodes(s); }
+    }
+    document.getElementById('foot').textContent =
+      `${data.shows.length} shows. Directory links last checked ${data.updated}.`;
+    await Promise.all(data.shows.map(loadEpisodes));
+  }
+
+  window.__audiobooks = { state, parseRss };
+  main();
+})();
+</script>
+<script src="/lib/stat.js"></script>
+</body>
+</html>

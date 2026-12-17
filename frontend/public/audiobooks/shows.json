@@ -1,0 +1,337 @@
+{
+ "updated": "2026-12-17",
+ "shows": [
+  {
+   "id": 2670769,
+   "group": "audiobook",
+   "title": "Ember and Static: AI Written Sci-Fi and Fantasy Audiobooks",
+   "short": "Ember and Static",
+   "blurb": "Original sci-fi and fantasy novels, released chapter by chapter. Now playing: Cinderside Sorcerer. All voices are synthetic.",
+   "site": "https://www.buzzsprout.com/2670769",
+   "rss": "https://rss.buzzsprout.com/2670769.rss",
+   "art": "https://www.buzzsprout.com/rails/active_storage/representations/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MTkyMjc2MjI0LCJwdXIiOiJibG9iX2lkIn19--fa887b37c841682d6d9984ef7b9f79f32f708dbc/eyJfcmFpbHMiOnsiZGF0YSI6eyJmb3JtYXQiOiJqcGciLCJyZXNpemVfdG9fZmlsbCI6WzE0MDAsMTQwMCx7ImNyb3AiOiJjZW50cmUifV0sImRlZmF1bHRfdXJsIjoiaHR0cHM6Ly93d3cuYnV6enNwcm91dC5jb20vaW1hZ2VzL2FydHdvcmtzX2xhcmdlLmpwZyIsInNhdmVyIjp7InF1YWxpdHkiOjYwfSwiY29sb3Vyc3BhY2UiOiJzcmdiIn0sInB1ciI6InZhcmlhdGlvbiJ9fQ==--2454c883dcd12a10059f243d8ea753f8b5c1613e/ember-and-static-cover-3000.jpg",
+   "dirs": [
+    {
+     "name": "Apple Podcasts",
+     "url": "https://podcasts.apple.com/podcast/id6845906010"
+    },
+    {
+     "name": "Spotify",
+     "url": "https://open.spotify.com/show/3z2yhVCbnZlRdIJeoLj9ja"
+    },
+    {
+     "name": "Amazon Music",
+     "url": "https://music.amazon.com/podcasts/cf0ec891-b33f-4bf8-b10f-5718234d701c"
+    },
+    {
+     "name": "iHeartRadio",
+     "url": "https://iheart.com/podcast/351942212"
+    },
+    {
+     "name": "Pocket Casts",
+     "url": "https://pca.st/fm0j899u"
+    },
+    {
+     "name": "Overcast",
+     "url": "https://overcast.fm/itunes6845906010"
+    },
+    {
+     "name": "Podcast Addict",
+     "url": "https://podcastaddict.com/podcast/ember-and-static-ai-written-sci-fi-and-fantasy-audiobooks/7434517"
+    },
+    {
+     "name": "Castro",
+     "url": "https://castro.fm/itunes/6845906010"
+    },
+    {
+     "name": "Castbox",
+     "url": "https://castbox.fm/vic/6845906010?ref=buzzsprout"
+    },
+    {
+     "name": "Goodpods",
+     "url": "https://www.goodpods.com/podcasts-aid/6845906010"
+    },
+    {
+     "name": "Player FM",
+     "url": "https://player.fm/series/series-3845885"
+    },
+    {
+     "name": "Deezer",
+     "url": "https://www.deezer.com/show/1003867272"
+    },
+    {
+     "name": "Podchaser",
+     "url": "https://www.podchaser.com/podcasts/ember-and-static-ai-written-sc-6703802"
+    },
+    {
+     "name": "Podcast Index",
+     "url": "https://podcastindex.org/podcast/8149804"
+    },
+    {
+     "name": "TrueFans",
+     "url": "https://truefans.fm/9c78faf4-85be-5895-9d04-074fa757694f"
+    }
+   ]
+  },
+  {
+   "id": 2623733,
+   "group": "audiobook",
+   "title": "Pathfinders of the Dark: A Science Fiction Audiobook Series",
+   "short": "Pathfinders of the Dark",
+   "blurb": "Serialized military sci-fi audiobook: humanity's first interstellar war, and Jax, a drive mechanic who can read the world a half-second early.",
+   "site": "https://www.buzzsprout.com/2623733",
+   "rss": "https://rss.buzzsprout.com/2623733.rss",
+   "art": "https://www.buzzsprout.com/rails/active_storage/representations/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MTc1OTg4NDE5LCJwdXIiOiJibG9iX2lkIn19--182a2618fb27d9c123e06d51bc7db62e5d8a0049/eyJfcmFpbHMiOnsiZGF0YSI6eyJmb3JtYXQiOiJqcGciLCJyZXNpemVfdG9fZmlsbCI6WzE0MDAsMTQwMCx7ImNyb3AiOiJjZW50cmUifV0sImRlZmF1bHRfdXJsIjoiaHR0cHM6Ly93d3cuYnV6enNwcm91dC5jb20vaW1hZ2VzL2FydHdvcmtzX2xhcmdlLmpwZyIsInNhdmVyIjp7InF1YWxpdHkiOjYwfSwiY29sb3Vyc3BhY2UiOiJzcmdiIn0sInB1ciI6InZhcmlhdGlvbiJ9fQ==--2454c883dcd12a10059f243d8ea753f8b5c1613e/image%20(1).jpg",
+   "dirs": [
+    {
+     "name": "Apple Podcasts",
+     "url": "https://podcasts.apple.com/podcast/id1896907117"
+    },
+    {
+     "name": "Spotify",
+     "url": "https://open.spotify.com/show/033w1WeAOAmPF5q7Y3DFS6"
+    },
+    {
+     "name": "Amazon Music",
+     "url": "https://music.amazon.com/podcasts/e01406a5-d613-48bb-b4f1-3e1c2dba9f66"
+    },
+    {
+     "name": "Pocket Casts",
+     "url": "https://pca.st/3rgja2ag"
+    },
+    {
+     "name": "Overcast",
+     "url": "https://overcast.fm/itunes1896907117"
+    },
+    {
+     "name": "Podcast Addict",
+     "url": "https://podcastaddict.com/podcast/pathfinders-of-the-dark-a-science-fiction-audiobook-series/7076979"
+    },
+    {
+     "name": "Castro",
+     "url": "https://castro.fm/itunes/1896907117"
+    },
+    {
+     "name": "Castbox",
+     "url": "https://castbox.fm/vic/1896907117?ref=buzzsprout"
+    },
+    {
+     "name": "Goodpods",
+     "url": "https://www.goodpods.com/podcasts-aid/1896907117"
+    },
+    {
+     "name": "Player FM",
+     "url": "https://player.fm/series/series-3736538"
+    },
+    {
+     "name": "Podchaser",
+     "url": "https://www.podchaser.com/podcasts/pathfinders-of-the-dark-a-scie-6510410"
+    },
+    {
+     "name": "Podcast Index",
+     "url": "https://podcastindex.org/podcast/7905664"
+    },
+    {
+     "name": "TrueFans",
+     "url": "https://truefans.fm/41e1b8b6-6a5c-59c5-804f-0b6b375ce13c"
+    }
+   ]
+  },
+  {
+   "id": 2606409,
+   "group": "audiobook",
+   "title": "The Midnight Frequency",
+   "short": "The Midnight Frequency",
+   "blurb": "Original radio drama in the golden-age tradition: noir detectives, sci-fi anthologies and mysteries with full casts and sound.",
+   "site": "https://midnightfrequency.buzzsprout.com",
+   "rss": "https://rss.buzzsprout.com/2606409.rss",
+   "art": "https://www.buzzsprout.com/rails/active_storage/representations/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MTcwMDYyMTIxLCJwdXIiOiJibG9iX2lkIn19--ab96c8fd7ddb913c158209139d2710bb3a7ed387/eyJfcmFpbHMiOnsiZGF0YSI6eyJmb3JtYXQiOiJqcGciLCJyZXNpemVfdG9fZmlsbCI6WzE0MDAsMTQwMCx7ImNyb3AiOiJjZW50cmUifV0sImRlZmF1bHRfdXJsIjoiaHR0cHM6Ly93d3cuYnV6enNwcm91dC5jb20vaW1hZ2VzL2FydHdvcmtzX2xhcmdlLmpwZyIsInNhdmVyIjp7InF1YWxpdHkiOjYwfSwiY29sb3Vyc3BhY2UiOiJzcmdiIn0sInB1ciI6InZhcmlhdGlvbiJ9fQ==--2454c883dcd12a10059f243d8ea753f8b5c1613e/coverart.jpg",
+   "dirs": [
+    {
+     "name": "Apple Podcasts",
+     "url": "https://podcasts.apple.com/podcast/id1888989878"
+    },
+    {
+     "name": "Spotify",
+     "url": "https://open.spotify.com/show/7wuvFI6RCgaUxdt0dunGZZ"
+    },
+    {
+     "name": "Amazon Music",
+     "url": "https://music.amazon.com/podcasts/332672bf-f006-4021-a8bb-d00c29ed6c02"
+    },
+    {
+     "name": "Pocket Casts",
+     "url": "https://pca.st/ptjz3wcn"
+    },
+    {
+     "name": "Overcast",
+     "url": "https://overcast.fm/itunes1888989878"
+    },
+    {
+     "name": "Podcast Addict",
+     "url": "https://podcastaddict.com/podcast/the-midnight-frequency/6898879"
+    },
+    {
+     "name": "Castro",
+     "url": "https://castro.fm/itunes/1888989878"
+    },
+    {
+     "name": "Castbox",
+     "url": "https://castbox.fm/vic/1888989878?ref=buzzsprout"
+    },
+    {
+     "name": "Goodpods",
+     "url": "https://www.goodpods.com/podcasts-aid/1888989878"
+    },
+    {
+     "name": "Player FM",
+     "url": "https://player.fm/series/series-3724794"
+    },
+    {
+     "name": "Podcast Index",
+     "url": "https://podcastindex.org/podcast/7789302"
+    },
+    {
+     "name": "TrueFans",
+     "url": "https://truefans.fm/7627455c-675f-5390-af2a-0a561c95e1a4"
+    }
+   ]
+  },
+  {
+   "id": 2643976,
+   "group": "other",
+   "title": "Paper Trail: Sounds Insane, Then It Has a File",
+   "short": "Paper Trail",
+   "blurb": "One new story and one old one each week: the ones that sound like a conspiracy, then turn out to have a file.",
+   "site": "https://www.buzzsprout.com/2643976",
+   "rss": "https://rss.buzzsprout.com/2643976.rss",
+   "art": "https://www.buzzsprout.com/rails/active_storage/representations/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MTgyMjc4MTIxLCJwdXIiOiJibG9iX2lkIn19--e34bd4c83186be39dfb3679c5a0979ebbc7bfe90/eyJfcmFpbHMiOnsiZGF0YSI6eyJmb3JtYXQiOiJqcGciLCJyZXNpemVfdG9fZmlsbCI6WzE0MDAsMTQwMCx7ImNyb3AiOiJjZW50cmUifV0sImRlZmF1bHRfdXJsIjoiaHR0cHM6Ly93d3cuYnV6enNwcm91dC5jb20vaW1hZ2VzL2FydHdvcmtzX2xhcmdlLmpwZyIsInNhdmVyIjp7InF1YWxpdHkiOjYwfSwiY29sb3Vyc3BhY2UiOiJzcmdiIn0sInB1ciI6InZhcmlhdGlvbiJ9fQ==--2454c883dcd12a10059f243d8ea753f8b5c1613e/paper%20trail.jpg",
+   "dirs": [
+    {
+     "name": "Apple Podcasts",
+     "url": "https://podcasts.apple.com/podcast/id6806698580"
+    },
+    {
+     "name": "Spotify",
+     "url": "https://open.spotify.com/show/2fBQRE1dM09hWimPYG3u3i"
+    },
+    {
+     "name": "Amazon Music",
+     "url": "https://music.amazon.com/podcasts/d21734f9-f0dc-44f3-b61f-593630ff048d"
+    },
+    {
+     "name": "iHeartRadio",
+     "url": "https://iheart.com/podcast/342665844"
+    },
+    {
+     "name": "Pocket Casts",
+     "url": "https://pocketcasts.com/podcast/paper-trail-sounds-insane-then-it-has-a-file/b56b7a20-863f-013f-e9f3-0e60c36bd25b"
+    },
+    {
+     "name": "Overcast",
+     "url": "https://overcast.fm/itunes6806698580"
+    },
+    {
+     "name": "Podcast Addict",
+     "url": "https://podcastaddict.com/podcast/paper-trail-sounds-insane-then-it-has-a-file/7245732"
+    },
+    {
+     "name": "Castro",
+     "url": "https://castro.fm/itunes/6806698580"
+    },
+    {
+     "name": "Castbox",
+     "url": "https://castbox.fm/vic/6806698580?ref=buzzsprout"
+    },
+    {
+     "name": "Goodpods",
+     "url": "https://www.goodpods.com/podcasts-aid/6806698580"
+    },
+    {
+     "name": "Player FM",
+     "url": "https://player.fm/series/series-3748228"
+    },
+    {
+     "name": "Deezer",
+     "url": "https://www.deezer.com/show/1003526971"
+    },
+    {
+     "name": "Podchaser",
+     "url": "https://www.podchaser.com/podcasts/paper-trail-sounds-insane-then-6596875"
+    },
+    {
+     "name": "Podcast Index",
+     "url": "https://podcastindex.org/podcast/8012245"
+    },
+    {
+     "name": "TrueFans",
+     "url": "https://truefans.fm/614d0df8-70b3-5a5c-98ff-20e88d0a89c7"
+    }
+   ]
+  },
+  {
+   "id": 2607120,
+   "group": "other",
+   "title": "Dark Perimeter: Real Breaches, Real Stakes",
+   "short": "Dark Perimeter",
+   "blurb": "True stories of the hacks, breaches and cyber operations that shaped history, told in narrative form.",
+   "site": "https://cybersecuritystories.buzzsprout.com",
+   "rss": "https://rss.buzzsprout.com/2607120.rss",
+   "art": "https://www.buzzsprout.com/rails/active_storage/representations/redirect/eyJfcmFpbHMiOnsiZGF0YSI6MTcwNDA2ODM3LCJwdXIiOiJibG9iX2lkIn19--5c4b13e6e356cce61a01c74f8c1f30490e22b1af/eyJfcmFpbHMiOnsiZGF0YSI6eyJmb3JtYXQiOiJqcGciLCJyZXNpemVfdG9fZmlsbCI6WzE0MDAsMTQwMCx7ImNyb3AiOiJjZW50cmUifV0sImRlZmF1bHRfdXJsIjoiaHR0cHM6Ly93d3cuYnV6enNwcm91dC5jb20vaW1hZ2VzL2FydHdvcmtzX2xhcmdlLmpwZyIsInNhdmVyIjp7InF1YWxpdHkiOjYwfSwiY29sb3Vyc3BhY2UiOiJzcmdiIn0sInB1ciI6InZhcmlhdGlvbiJ9fQ==--2454c883dcd12a10059f243d8ea753f8b5c1613e/dark_perimeter_cover_3000x3000.png",
+   "dirs": [
+    {
+     "name": "Apple Podcasts",
+     "url": "https://podcasts.apple.com/podcast/id1889799805"
+    },
+    {
+     "name": "Spotify",
+     "url": "https://open.spotify.com/show/3HFww295xiWlJwutGw0UE2"
+    },
+    {
+     "name": "Amazon Music",
+     "url": "https://music.amazon.com/podcasts/7a0ae1ec-0161-4692-8487-a34c903e3185"
+    },
+    {
+     "name": "Pocket Casts",
+     "url": "https://pca.st/fvo8vptp"
+    },
+    {
+     "name": "Overcast",
+     "url": "https://overcast.fm/itunes1889799805"
+    },
+    {
+     "name": "Podcast Addict",
+     "url": "https://podcastaddict.com/podcast/dark-perimeter-true-cybersecurity-stories/6903900"
+    },
+    {
+     "name": "Castro",
+     "url": "https://castro.fm/itunes/1889799805"
+    },
+    {
+     "name": "Castbox",
+     "url": "https://castbox.fm/vic/1889799805?ref=buzzsprout"
+    },
+    {
+     "name": "Goodpods",
+     "url": "https://www.goodpods.com/podcasts-aid/1889799805"
+    },
+    {
+     "name": "Player FM",
+     "url": "https://player.fm/series/series-3725375"
+    },
+    {
+     "name": "Podchaser",
+     "url": "https://www.podchaser.com/podcasts/dark-perimeter-true-cybersecur-6430659"
+    },
+    {
+     "name": "Podcast Index",
+     "url": "https://podcastindex.org/podcast/7793015"
+    },
+    {
+     "name": "TrueFans",
+     "url": "https://truefans.fm/63e5fadc-8a15-5256-a28b-d6b2f01d6363"
+    }
+   ]
+  }
+ ]
+}
