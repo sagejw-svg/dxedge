@@ -81,7 +81,15 @@ def main():
     ids = [s['id'] for s in data['shows']]
     check(len(ids) == len(set(ids)), 'show ids unique')
     for s in data['shows']:
-        for k in ('id', 'group', 'title', 'short', 'blurb', 'site', 'rss', 'art', 'dirs'):
+        for k in ('id', 'group', 'title', 'short', 'blurb', 'dirs'):
+            check(k in s, f'{s.get("short")} has {k}')
+        if 'episodes' in s:
+            # Hosted on DXEdge: every MP3 must be in the tree.
+            for ep in s['episodes']:
+                path = os.path.join(ROOT, ep['mp3'].lstrip('/'))
+                check(ep['mp3'].startswith('/audiobooks/media/') and os.path.isfile(path), f'{ep["title"]} mp3 present')
+            continue
+        for k in ('site', 'rss', 'art'):
             check(k in s, f'{s.get("short")} has {k}')
         check(s['rss'].startswith('https://rss.buzzsprout.com/'), f'{s["short"]} rss on buzzsprout')
         check(all(d['url'].startswith('https://') for d in s['dirs']), f'{s["short"]} directory links https')
@@ -110,6 +118,16 @@ def main():
         check(page.locator(f'#eps-{FAIL_ID} .err').count() == 1, 'failed feed shows fallback')
         meta = page.locator('#eps-2670769 .eps li .meta').nth(0).inner_text()
         check('22m' in meta and 'E2' in meta, 'duration and episode number shown')
+        hosted = [s for s in data['shows'] if 'episodes' in s]
+        for s in hosted:
+            rows = page.locator(f'[id="eps-{s["id"]}"] .eps li')
+            check(rows.count() == len(s['episodes']), f'{s["short"]} hosted episodes listed')
+            check(rows.nth(0).locator('button.play').count() == 1, f'{s["short"]} has a play button')
+        if hosted:
+            s = hosted[0]
+            page.locator(f'[id="eps-{s["id"]}"] .eps li button.play').first.click()
+            page.wait_for_function('!!document.getElementById("audio").src', timeout=5000)
+            check(page.evaluate('document.getElementById("audio").src').endswith(s['episodes'][0]['mp3']), 'hosted episode loads in player')
         page.fill('#q', 'duchess')
         visible = page.locator('#eps-2670769 .eps li:not(.hide)').count()
         check(visible == 1, 'filter narrows episodes')

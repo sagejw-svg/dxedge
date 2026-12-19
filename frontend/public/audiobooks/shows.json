@@ -2,6 +2,24 @@
  "updated": "2026-12-17",
  "shows": [
   {
+   "id": "eleven-seconds",
+   "group": "audiobook",
+   "title": "Eleven Seconds",
+   "short": "Eleven Seconds",
+   "blurb": "Book two, in progress. Cal Pike, an indentured asteroid miner, finds alien tech that lets him rewind eleven seconds. Private listening copy, hosted here, not on any podcast yet. Narrated by Jack. All voices are synthetic.",
+   "art": null,
+   "dirs": [],
+   "episodes": [
+    {
+     "title": "Eleven Seconds, Chapter 1: Thirty Credits",
+     "date": "2026-12-18T17:30:00-08:00",
+     "duration": "1246",
+     "episode": "1",
+     "mp3": "/audiobooks/media/eleven-seconds-01-thirty-credits.mp3"
+    }
+   ]
+  },
+  {
    "id": 2670769,
    "group": "audiobook",
    "title": "Ember and Static: AI Written Sci-Fi and Fantasy Audiobooks",

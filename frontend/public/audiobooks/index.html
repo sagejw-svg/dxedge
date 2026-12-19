@@ -37,6 +37,9 @@
   .search:focus { outline: none; border-color: var(--green); }
   .show { border: 1px solid var(--border); background: var(--bg1); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
   .head { display: flex; gap: 14px; align-items: flex-start; }
+  .noart { width: 96px; height: 96px; border-radius: 6px; flex: none; background: var(--bg2); border: 1px solid var(--border2);
+           color: var(--green); display: flex; align-items: center; justify-content: center; text-align: center;
+           font-size: 12px; font-weight: 600; padding: 6px; }
   .head img { width: 96px; height: 96px; border-radius: 6px; object-fit: cover; flex: none; background: var(--bg2); }
   .head h3 { margin: 0 0 2px; color: #fff; font-size: 15px; font-weight: 600; }
   .head p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
@@ -65,7 +68,7 @@
   .player audio { width: min(460px, 55vw); height: 32px; }
   .foot { color: var(--dim); font-size: 11px; margin-top: 24px; }
   @media (max-width: 560px) {
-    .head img { width: 64px; height: 64px; }
+    .head img, .noart { width: 64px; height: 64px; }
     .eps li { grid-template-columns: 28px 1fr; }
     .meta { grid-column: 2; white-space: normal; }
     .meta a:first-of-type { margin-left: 6px; }
@@ -76,7 +79,7 @@
 <div class="wrap">
   <div class="label">DXEdge / unlisted</div>
   <h1>My <span>audiobooks</span> and shows</h1>
-  <p class="intro">Every show, where it is listed, and every episode. Episode lists load live from each show's RSS feed.</p>
+  <p class="intro">Every show, where it is listed, and every episode. Podcast episode lists load live from each show's RSS feed.</p>
   <input class="search" id="q" type="search" placeholder="Filter episodes..." autocomplete="off">
   <div id="app"><p class="intro">Loading...</p></div>
   <div class="foot" id="foot"></div>
@@ -155,6 +158,12 @@
   }
 
   async function loadEpisodes(show) {
+    // Shows hosted here (no podcast yet) carry their episodes in shows.json.
+    if (Array.isArray(show.episodes)) {
+      state.episodes[show.id] = show.episodes.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+      renderEpisodes(show);
+      return;
+    }
     try {
       const r = await fetch('/api/feed?url=' + encodeURIComponent(show.rss));
       if (!r.ok) throw new Error(`feed returned ${r.status}`);
@@ -205,13 +214,15 @@
   }
 
   function renderShow(show) {
-    const main = el('div', { class: 'main-links' },
+    const main = show.rss ? el('div', { class: 'main-links' },
       ext(show.site, 'Show site'), ext(show.rss, 'RSS'),
-      ext(`https://www.buzzsprout.com/${show.id}/episodes`, 'Buzzsprout dashboard'));
-    const dirs = el('div', { class: 'dirs' }, ...show.dirs.map(d => ext(d.url, d.name)));
+      ext(`https://www.buzzsprout.com/${show.id}/episodes`, 'Buzzsprout dashboard'))
+      : el('div', { class: 'main-links' }, el('span', { class: 'meta' }, 'Hosted on DXEdge only'));
+    const dirs = show.dirs.length ? el('div', { class: 'dirs' }, ...show.dirs.map(d => ext(d.url, d.name))) : null;
     return el('section', { class: 'show', id: 'show-' + show.id },
       el('div', { class: 'head' },
-        el('img', { src: show.art, alt: '', loading: 'lazy' }),
+        show.art ? el('img', { src: show.art, alt: '', loading: 'lazy' })
+          : el('div', { class: 'noart' }, show.short),
         el('div', {}, el('h3', {}, show.title), el('p', {}, show.blurb), main)),
       dirs, el('div', { id: 'eps-' + show.id }));
   }

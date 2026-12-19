@@ -22,6 +22,7 @@ from database import init_db, load_solar_history, load_recent_spots
 from pota import fetch_pota
 from contests import fetch_contests
 from feedproxy import fetch_feed, FeedProxyError
+from rangefile import range_file_response
 from satellites import fetch_tles, current_positions, predict_passes, grid_to_latlon as sat_grid_to_latlon
 from alerts import run_alert_loop
 from database import save_subscription, delete_subscription
@@ -1001,6 +1002,10 @@ async def serve_frontend(request: Request, full_path: str):
         # Try direct file match first
         static_path = os.path.join(DIST, full_path)
         if os.path.isfile(static_path):
+            # Audiobook chapters run twenty minutes. Serve them with byte
+            # ranges so players can seek and iOS will play them. rangefile.py.
+            if full_path.startswith("audiobooks/media/") and full_path.endswith(".mp3"):
+                return range_file_response(static_path, request.headers.get("range"))
             headers = {}
             control = static_cache_control(full_path)
             if control and not news_page:
