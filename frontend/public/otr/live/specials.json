@@ -46,6 +46,46 @@
           "dur": 520.49
         }
       ]
+    },
+    {
+      "id": "fdr-arsenal-of-democracy-1940-afternoon",
+      "date": "2026-12-29",
+      "tz": "America/New_York",
+      "after": "12:30",
+      "title": "FDR Fireside Chat: Arsenal of Democracy, December 29, 1940",
+      "credit": "Courtesy of the National Archives (Identifier 2174675)",
+      "parts": [
+        {
+          "id": "intro",
+          "url": "specials/fdr-arsenal-of-democracy-1940-12-29-intro.mp3",
+          "dur": 30.876735
+        },
+        {
+          "id": "speech",
+          "url": "https://archive.org/download/FiresideChatOnNationalSecurity/Fireside%20Chat%20on%20National%20Security%2C%2012%3A29%3A1940.mp3",
+          "dur": 2393.18
+        }
+      ]
+    },
+    {
+      "id": "fdr-arsenal-of-democracy-1940-evening",
+      "date": "2026-12-29",
+      "tz": "America/New_York",
+      "after": "20:00",
+      "title": "FDR Fireside Chat: Arsenal of Democracy, December 29, 1940",
+      "credit": "Courtesy of the National Archives (Identifier 2174675)",
+      "parts": [
+        {
+          "id": "intro",
+          "url": "specials/fdr-arsenal-of-democracy-1940-12-29-intro.mp3",
+          "dur": 30.876735
+        },
+        {
+          "id": "speech",
+          "url": "https://archive.org/download/FiresideChatOnNationalSecurity/Fireside%20Chat%20on%20National%20Security%2C%2012%3A29%3A1940.mp3",
+          "dur": 2393.18
+        }
+      ]
     }
   ]
 }
