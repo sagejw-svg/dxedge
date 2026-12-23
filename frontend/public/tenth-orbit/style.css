@@ -117,6 +117,8 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .face { display: grid; grid-template-columns: 72px 1fr; gap: 16px; align-items: center } .face canvas { width: 72px; height: 72px; image-rendering: pixelated } .face p { margin: 0 }
 .facts { display: grid; grid-template-columns: 8em 1fr; gap: 6px 14px; margin: 18px 0 0 } .facts dt { color: var(--dim) } .facts dd { margin: 0 }
 
+.bends button { grid-template-columns: 1fr; gap: 4px } .bends button span { grid-column: 1 } .opts button span.f, .bent .f { color: var(--good) } .opts button span.h, .bent .h { color: var(--bad) }
+.bent { list-style: none; padding: 0 } .bent span { display: block }
 .inv { display: grid; gap: 2px }
 .inv button { display: grid; grid-template-columns: 1.4em 32px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 4px 12px; background: none; border-color: transparent; font: 16px/1.2 Plex, sans-serif }
 .inv button:hover, .inv button:focus-visible { background: #241d36 }

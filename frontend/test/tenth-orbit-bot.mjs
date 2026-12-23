@@ -17,7 +17,9 @@ export function playRun(game, opt = {}) {
   if (!opt.eras) for (let i = want.length - 1, h = globalThis.TO.hash('route' + (opt.route || 0)); i > 0; i--, h = Math.imul(h, 48271) >>> 0) { const j = h % (i + 1);[want[i], want[j]] = [want[j], want[i]] }
   const near = (k, r) => game.L.feats.find(f => f.k === k && (!r || cheb(f, game.p) <= r))
   const known = f => f && game.L.seen[f.y * game.L.w + f.x]
-  const go = f => (game.p.x === f.x && game.p.y === f.y) ? game.interact() : game.travelStep(f.x, f.y)
+  const go = f => (game.p.x === f.x && game.p.y === f.y) ? game.interact(f.k === 'node' ? choice() : undefined) : game.travelStep(f.x, f.y)
+  // Which way to bend a moment: always the first, always the second, or by a fixed coin per run.
+  const choice = () => opt.bend === 'a' ? 0 : opt.bend === 'b' ? 1 : globalThis.TO.hash('bend' + (opt.route || 0) + S().at) >> 4 & 1
   const val = k => { const g = GEAR[k]; return g.slot === 's' ? g.ac * 1.3 + g.ev + g.st : g.dmg + g.acc }
 
   while (guard++ < 14000) {
@@ -96,10 +98,13 @@ export function playRun(game, opt = {}) {
       continue
     }
     const era = game.era()
+    if (era && opt.bend !== 'none' && !game.L.taken && !hurry && !hot.length) {
+      const n = near('node')
+      if (known(n) && !n.done && !(nodeTry[at] > 160)) { nodeTry[at] = (nodeTry[at] || 0) + 1; if (go(n)) continue }
+    }
     if (era && at.endsWith(':2')) {
-      const part = near('part'), node = near('node')
+      const part = near('part')
       if (game.L.taken) { if (go(near('back'))) continue; if (stuck++ > 400) break; game.wait(); continue }
-      if (!hurry && !s.fxs[era] && known(node) && !(nodeTry[era] > 160)) { nodeTry[era] = (nodeTry[era] || 0) + 1; if (go(node)) continue }
       if (known(part) && !explore) { if (go(part)) continue }
       if (game.exploreStep()) continue
       if (known(part) && go(part)) continue

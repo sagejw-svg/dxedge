@@ -10,7 +10,7 @@ const TUNE = {
   orbitTurns: 400,
   rewindTurns: 8,      // how far one rewind reaches back
   rewinds: 2,          // charges at the start of a run
-  monHp: 1.95, monDmg: 2.06, // global creature scaling
+  monHp: 1.95, monDmg: 2.0, // global creature scaling
   regenTurns: 175,     // turns to heal from empty to full
   launchTurns: 14,     // how long the shuttle takes to unclamp
 }
@@ -157,23 +157,74 @@ const PERKS = {
 // A past you can visit. spawn lists are [creature, weight].
 const ERAS = {
   kestrel: { n: 'Kestrel, yesterday', when: '1 day ago', part: 'Nav core', pt: 'item/misc/runes/rune_vaults', style: 'station', d: 'The same decks you just walked, before the lights went out. The crew are still alive, and the guards are only doing their job.',
-    node: 'Rewrite the Warden’s update', fx: 'The Warden will wake with 40% less armor and health.', look: 'clean', hue: '#7fb8ff', elite: 'inspector',
+    look: 'clean', hue: '#7fb8ff', elite: 'inspector',
     spawn: { h: [['rat', 3], ['sentry', 3], ['ooze', 2], ['inspector', 1]], n: [['guard', 4], ['drone', 3]], f: [['crew', 3], ['medic', 2]] } },
   ochre: { n: 'Ochre Colony', when: '90 years ago', part: 'Drive coil', pt: 'item/misc/runes/rune_shoals', style: 'dunes', d: 'A dust moon with one struggling settlement, a raider problem, and something large under the sand.',
-    node: 'Send the colony a warning', fx: 'Their descendants post a medic beside the gate.', look: 'sand', hue: '#e0b15a', elite: 'worm',
+    look: 'sand', hue: '#e0b15a', elite: 'worm',
     spawn: { h: [['scorp', 4], ['raider', 3], ['blaster', 2]], n: [['roach', 3], ['crab', 3]], f: [['colonist', 3], ['scout', 2]] } },
   pale: { n: 'The Pale Moon', when: '400 years ago', part: 'Heat shield', pt: 'item/misc/runes/rune_cocytus', style: 'caves', d: 'Ice caves under a dead sky. Herds pass through. So do the wolves behind them.',
-    node: 'Bury a supply cache', fx: 'Four centuries later it is waiting for you beside the gate.', look: 'ice', hue: '#9fdcff', elite: 'drake',
+    look: 'ice', hue: '#9fdcff', elite: 'drake',
     spawn: { h: [['wolf', 3], ['icebeast', 3], ['frostw', 2]], n: [['yak', 3], ['bear', 2]], f: [['sheep', 3]] } },
   tomb: { n: 'Necropolis Moon', when: '3,000 years ago', part: 'Fuel cell', pt: 'item/misc/runes/rune_tomb', style: 'crypt', d: 'An empire buried its dead here and left instructions that they stay put. The instructions are fading.',
-    node: 'Speak the names of the dead', fx: 'Echoes of you will no longer hunt you.', look: 'tomb', hue: '#d8c06a', elite: 'king',
+    look: 'tomb', hue: '#d8c06a', elite: 'king',
     spawn: { h: [['mummy', 3], ['scarab', 2], ['skel', 3], ['wraith', 2]], n: [['ushabti', 4]], f: [['soul', 3]] } },
   verdant: { n: 'The Verdant Shelf', when: '66 million years ago', part: 'Air recycler', pt: 'item/misc/runes/rune_swamp', style: 'jungle', d: 'Warm, wet and extremely alive. Most of it does not care about you. Some of it does.',
-    node: 'Feed the hatchling', fx: 'Something very old will be waiting in the docking ring, on your side.', look: 'jungle', hue: '#7bd66a', elite: 'thorn',
+    look: 'jungle', hue: '#7bd66a', elite: 'thorn',
     spawn: { h: [['lizard', 3], ['stalker', 3], ['spider', 3]], n: [['sauropod', 2], ['turtle', 3], ['hornet', 2]], f: [['quokka', 3]] } },
   cinder: { n: 'Cinder', when: '2 billion years ago', part: 'Hull plate', pt: 'item/misc/runes/rune_gehenna', style: 'lava', d: 'The moon is still cooling. The first things to live here did not wait for it to finish.',
-    node: 'Cool the great vent', fx: 'The moon pulls less hard. Kestrel gains one more orbit.', look: 'lava', hue: '#ff7a3a', elite: 'tyrant',
+    look: 'lava', hue: '#ff7a3a', elite: 'tyrant',
     spawn: { h: [['fbat', 2], ['hound', 3], ['garg', 3], ['efreet', 2]], n: [['snail', 3], ['shell', 2]], f: [['salam', 3]] } },
+}
+
+// Moments you can change: one on the first level of each past, one on the second.
+// Each offers two ways to change it, and either way the station gains and pays.
+// e is what engine.js bend() applies to Kestrel and to you:
+//   hub, dock   who and what turns up there     warden, launch, limit   the escape
+//   rewinds, echo   what rewinding costs         danger   everything not yet built
+//   mhp, men, regen, stealth, armor, melee, gun   you
+const MOMENTS = {
+  kestrel: [
+    { t: 'The night roster', d: 'A duty screen, still logged in. By tomorrow, everyone on it is dead.', picks: [
+      { n: 'Warn the night shift', up: 'Two engineers live to meet you by the gate, with gear to share.', down: 'They breathed and burned for an extra day. Kestrel falls half an orbit sooner.', e: { hub: { mons: ['crew', 'crew'] }, limit: -200 } },
+      { n: 'Unlock the armory', up: 'A crate of charges and cells waits by the gate.', down: 'Security noticed. Two more orbs patrol the docking ring.', e: { hub: { items: [['nade', 2], ['stasis', 1], ['cells', 16]] }, dock: ['sentry', 'sentry'] } }] },
+    { t: 'The Warden’s update', d: 'Tomorrow’s orders for the Warden, waiting to be sent.', picks: [
+      { n: 'Cripple the Warden', up: 'It wakes with 40% less armor and health.', down: 'The fault spreads to the clamps. The launch takes 6 turns longer.', e: { warden: .6, launch: 6 } },
+      { n: 'Stand down the peacekeepers', up: 'None of them drop in during the launch.', down: 'The Warden takes on their work, and 25% more health.', e: { calm: 1, warden: 1.25 } }] }],
+  ochre: [
+    { t: 'A dry well', d: 'The settlement’s only well, down to mud.', picks: [
+      { n: 'Share your water', up: 'The colony’s medicine survives to reach you: 7 more health.', down: 'Your suit runs lean from here on: 2 less energy.', e: { mhp: 7, men: -2 } },
+      { n: 'Point them to the wyrm’s nest', up: 'They mine it for better clamps. The launch takes 5 turns less.', down: 'What they woke spread between the moons. Creatures you have yet to meet are tougher.', e: { launch: -5, danger: .35 } }] },
+    { t: 'The raid', d: 'Tonight the raiders come for the colony. Nobody there knows yet.', picks: [
+      { n: 'Warn the colony', up: 'Their descendants post a medic beside the gate.', down: 'The raiders moved on and had children too. Two of them hold the docking ring.', e: { hub: { mons: ['medic'] }, dock: ['raider', 'raider'] } },
+      { n: 'Warn the raiders', up: 'They pay their debts. A crate of weapons waits by the gate.', down: 'The colony fell, and its medicine with it: 6 less health.', e: { hub: { items: [['gear', 3], ['nade', 2], ['cells', 12]] }, mhp: -6 } }] }],
+  pale: [
+    { t: 'Thin ice', d: 'A herd is walking onto ice that will not hold it.', picks: [
+      { n: 'Lead the herd away', up: 'One of their line will stand with you in the docking ring.', down: 'Where the herd lives, so do the wolves. Two of them wait there as well.', e: { pal: ['yak'], dock: ['wolf', 'wolf'] } },
+      { n: 'Keep quiet and let it break', up: 'You learn how silence works here: 30% more stealth.', down: 'The cold of it stays with you. You heal 15% slower.', e: { stealth: 1.3, regen: .85 } }] },
+    { t: 'A deep crevasse', d: 'Nobody will look down here for four hundred years.', picks: [
+      { n: 'Bury a supply cache', up: 'Stims, charges and cells wait by the gate, four centuries old.', down: 'Something froze beside it, and thawed on Kestrel.', e: { hub: { items: [['stim', 2], ['stasis', 1], ['nade', 1], ['cells', 12]], mons: ['icebeast'] } } },
+      { n: 'Bury a running clock', up: 'It gathers four centuries of charge: one more rewind.', down: 'Something had to lose the time. Kestrel falls half an orbit sooner.', e: { rewinds: 1, limit: -200 } }] }],
+  tomb: [
+    { t: 'A cracked seal', d: 'Something behind the stone is breathing through the gap.', picks: [
+      { n: 'Seal it again', up: 'Less gets out. Two fewer enemies hold the docking ring.', down: 'It takes something from you to close it: 3 less health.', e: { fewer: 2, mhp: -3 } },
+      { n: 'Take what is inside', up: 'One piece of fine gear and a stim wait by the gate.', down: 'So does the legionary who came to collect.', e: { hub: { items: [['gear', 3], ['stim', 1]], mons: ['skel'] } } }] },
+    { t: 'The wall of names', d: 'Every name here is one the dead are still listening for.', picks: [
+      { n: 'Speak the names', up: 'The dead rest. Echoes of you will no longer hunt you.', down: 'Two of them followed your voice to the docking ring.', e: { echo: 0, dock: ['wraith', 'wraith'] } },
+      { n: 'Carve your own name', up: 'You are expected, so you may return: one more rewind.', down: 'Echoes of you now hunt in pairs.', e: { rewinds: 1, echo: 2 } }] }],
+  verdant: [
+    { t: 'A strange seed', d: 'Nothing like it survives to your day. It could.', picks: [
+      { n: 'Plant it by the water', up: 'Its line ends up in Kestrel’s air. You heal 25% faster.', down: 'Its roots end up in the engines. Kestrel falls half an orbit sooner.', e: { regen: 1.25, limit: -200 } },
+      { n: 'Burn it', up: 'Kestrel stays bare. Two fewer enemies find cover in the docking ring.', down: 'Its medicine is never found. You heal 15% slower.', e: { fewer: 2, regen: .85 } }] },
+    { t: 'The last hatchling', d: 'One of its nest is alive, and hungry.', picks: [
+      { n: 'Feed the hatchling', up: 'Something very old will wait in the docking ring, on your side.', down: 'Its forest came along. So did two leap spiders.', e: { pal: ['guardian'], dock: ['spider', 'spider'] } },
+      { n: 'Take its food', up: 'The strongest thing on this shelf is now you: 3 more melee damage.', down: 'You never quite shake the fever: 2 less energy.', e: { melee: 3, men: -2 } }] }],
+  cinder: [
+    { t: 'A flaw in the rock', d: 'The ore for Kestrel’s hull will come from this seam.', picks: [
+      { n: 'Fuse it shut', up: 'Every plate cast from it is stronger, your suit’s too: 2 more armor.', down: 'And heavier, and louder: 15% less stealth.', e: { armor: 2, stealth: .85 } },
+      { n: 'Split it wider', up: 'Richer ore makes better guns: 3 more gun damage.', down: 'It feeds the wildlife as well. Creatures you have yet to meet are tougher.', e: { gun: 3, danger: .35 } }] },
+    { t: 'The great vent', d: 'This one plume decides how hard the moon will pull.', picks: [
+      { n: 'Cool the vent', up: 'The moon pulls less. Kestrel gains one more orbit.', down: 'It never warms again, and neither do you. You heal 10% slower.', e: { limit: 400, regen: .9 } },
+      { n: 'Stoke the vent', up: 'A strong field throws you clear. The launch takes 6 turns less.', down: 'It pulls on Kestrel too, which falls half an orbit sooner.', e: { launch: -6, limit: -200 } }] }],
 }
 
 const STATION = {
@@ -349,5 +400,5 @@ const ART = {
 
 const NAMES = ['Lagrange', 'Halley', 'Tycho', 'Vostok', 'Perigee', 'Soyuz', 'Umbra', 'Kepler', 'Zenith', 'Cassini']
 
-globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
+globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
 })()

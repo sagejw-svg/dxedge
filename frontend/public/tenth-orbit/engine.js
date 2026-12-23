@@ -3,7 +3,7 @@
 // saving and rewinding cheap: a rewind is just an older copy of S put back.
 (() => {
 'use strict'
-const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
+const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
 
 // Terrain codes
 const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9 }
@@ -28,6 +28,7 @@ function hash(str) {
   return h >>> 0
 }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
+const freshMod = () => ({ hub: [], dock: [], warden: 1, launch: 0, calm: 0, echo: 1, danger: 0, regen: 1, stealth: 1, armor: 0, melee: 0, gun: 0 })
 const freshReport = () => ({ hurt: {}, place: {}, idle: 0, ok: { t: 0, n: 'Kestrel, Deck 1' }, since: {}, low: { f: 1 }, marks: [] })
 // 'a rime wolf' and 'an ember bat' are filed without the article.
 const bare = by => by.replace(/^an? /, '')
@@ -255,6 +256,7 @@ class Game {
     if (opts.save) {
       this.S = JSON.parse(opts.save)
       if (!this.S.rep) this.S.rep = { ...freshReport(), late: 1, ok: { t: this.S.time, n: this.L.n } }   // saved before reports existed
+      if (!this.S.mod) this.migrate()
       this.look(); return
     }
     const fixed = opts.mode === 'fixed', c = CLASSES[opts.cls]
@@ -263,7 +265,7 @@ class Game {
       v: 1, mode: opts.mode, cls: opts.cls, seed,
       rng: ((opts.dice === undefined ? seed : opts.dice) ^ 0x5bd1e995) | 0, uid: 1,
       time: 0, limit: TUNE.orbits * TUNE.orbitTurns, log: [], levels: {}, at: null,
-      parts: [], visited: [], fxs: {}, paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
+      parts: [], visited: [], changes: [], mod: freshMod(), paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
       stats: { kills: 0, bypassed: 0, spared: 0, talked: 0, rewinds: 0 }, launch: 0, rep: freshReport(), daily: opts.daily || null,
       p: { x: 0, y: 0, hp: c.hp, mhp: c.hp, en: c.en, men: c.en, xl: 1, xp: 0, w: c.gear[0], g: c.gear[1], s: c.gear[2],
         pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null },
@@ -273,6 +275,13 @@ class Game {
     this.say('The lights are out on Kestrel, and the orbit is going with them. Get off this station.', 'time')
   }
 
+  // Runs saved when a changed past was all gain keep that bargain.
+  migrate() {
+    const S = this.S, had = S.fxs || {}, hub = S.levels.hub, give = { kestrel: { warden: .6 }, tomb: { echo: 0 }, ...(hub && hub.nurse ? {} : { ochre: { hub: { mons: ['medic'] } } }), ...(hub && hub.cached ? {} : { pale: { hub: MOMENTS.pale[1].picks[0].e.hub } }), verdant: { pal: ['guardian'] } }
+    S.mod = freshMod(); S.changes = []
+    for (const e of Object.keys(ERAS)) if (had[e]) { S.changes.push(`${e}:2:0:old`); if (give[e] && !(S.levels.dock && (e === 'kestrel' || e === 'verdant'))) this.bend(e === 'pale' ? { hub: { items: give.pale.hub.items } } : give[e]) }
+    delete S.fxs
+  }
   // -- small helpers
   rnd() {
     let a = this.S.rng = (this.S.rng + 0x6D2B79F5) | 0
@@ -301,11 +310,11 @@ class Game {
   orbit() { return Math.min(TUNE.orbits, Math.floor(this.S.time / TUNE.orbitTurns) + 1) }
 
   // -- your numbers
-  ac() { return GEAR[this.p.s].ac + 3 * this.perk('plated') + Math.floor(this.p.xl / 4) }
+  ac() { return GEAR[this.p.s].ac + this.S.mod.armor + 3 * this.perk('plated') + Math.floor(this.p.xl / 4) }
   ev() { return 7 + GEAR[this.p.s].ev + 3 * this.perk('dodge') + Math.floor(this.p.xl / 3) }
-  stealth() { return this.cls.st * GEAR[this.p.s].st * (1 + .5 * this.perk('shadow')) }
-  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.p.xl * .55 + 3 * this.perk('brawl') }
-  gunDmg() { return GEAR[this.p.g].dmg + this.cls.gun + this.p.xl * .45 + 3 * this.perk('aim') }
+  stealth() { return this.cls.st * GEAR[this.p.s].st * this.S.mod.stealth * (1 + .5 * this.perk('shadow')) }
+  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.S.mod.melee + this.p.xl * .55 + 3 * this.perk('brawl') }
+  gunDmg() { return GEAR[this.p.g].dmg + this.cls.gun + this.S.mod.gun + this.p.xl * .45 + 3 * this.perk('aim') }
   hitMelee() { return 11 + GEAR[this.p.w].acc + this.p.xl * .8 + 2 * this.perk('brawl') }
   hitGun() { return 11 + GEAR[this.p.g].acc + this.p.xl * .8 + 2 * this.perk('aim') }
   odds(acc, ev) { return clamp(.72 + (acc - 10 - ev * .55 - 2) * .035, .15, .96) }
@@ -316,8 +325,8 @@ class Game {
     if (key === 'd1') return 1
     if (key === 'd2') return 2.1
     if (key === 'hub') return 2.4
-    if (key === 'dock') return 9
-    return 2.7 + this.S.parts.length * 1.8 + (key.endsWith(':2') ? .8 : 0)
+    if (key === 'dock') return 9 + this.S.mod.danger
+    return 2.7 + this.S.mod.danger + this.S.parts.length * 1.8 + (key.endsWith(':2') ? .8 : 0)
   }
 
   stats(k, danger) {
@@ -424,13 +433,16 @@ class Game {
       place(1, s => native(roll(info.spawn.f), s.x, s.y), 5)
       place(5 + int(3), s => loot(s.x, s.y), 3)
     }
-    // What you changed in the past shows up here.
-    if (key === 'hub') this.applyPast()
-    if (key === 'dock') {
-      const w = L.mons.find(m => m.k === 'warden')
-      if (S.fxs.kestrel) { w.hp = w.mhp = Math.round(w.mhp * .6); w.weak = 1 }
-      if (S.fxs.verdant) this.make('guardian', L.ally.x, L.ally.y, { follow: 1, disp: 'f' })
+    // The first level of a past has a moment too, somewhere out of the way. It rolls
+    // its own dice, so it moves nothing else on a map people already know.
+    if (era && depth === 1) {
+      const r = mulberry(hash(S.seed + '/moment/' + key)), d = new Builder(L.w, L.h, r)
+      d.g = L.g
+      const reach = d.flood(entry.y * L.w + entry.x), spots = []
+      for (let i = 0; i < L.g.length; i++) if (reach[i] >= 14 && free(i % L.w, (i / L.w) | 0)) spots.push(i)
+      if (spots.length) { const i = spots[Math.floor(r() * spots.length)]; L.feats.push({ x: i % L.w, y: (i / L.w) | 0, k: 'node' }) }
     }
+    if (key === 'dock' && S.mod.warden !== 1) { const w = L.mons.find(m => m.k === 'warden'); w.hp = w.mhp = Math.round(w.mhp * S.mod.warden); w.weak = S.mod.warden < 1 ? 1 : 0 }
     S.at = here
     return L
   }
@@ -440,20 +452,44 @@ class Game {
     return list[Math.floor(rnd() * list.length)]
   }
 
-  // Gate-deck changes can arrive after the deck was first seen.
-  applyPast() {
-    const S = this.S, L = S.levels.hub
-    if (!L) return
-    if (S.fxs.pale && !L.cached) {
-      L.cached = 1
-      const gifts = [{ k: 'stim', n: 2 }, { k: 'stasis', n: 1 }, { k: 'nade', n: 1 }, { k: 'cells', n: 12 }]
-      gifts.forEach((g, i) => L.items.push({ x: L.cache.x - 1 + i % 2 * 2, y: L.cache.y + (i > 1 ? 1 : 0), ...g }))
+  // -- changing the past. The bill arrives on Kestrel: some of it at once, some when you get there.
+  moment() { const m = /^(\w+):([12])$/.exec(this.S.at); return m ? MOMENTS[m[1]][m[2] - 1] : null }
+  bend(e) {
+    const S = this.S, p = this.p, M = S.mod, ring = S.levels.dock
+    for (const k of ['launch', 'danger', 'melee', 'gun', 'armor']) M[k] += e[k] || 0
+    for (const k of ['regen', 'stealth', 'warden']) M[k] *= e[k] || 1
+    if (e.calm) M.calm = 1
+    if (e.echo !== undefined) M.echo = e.echo
+    S.rewinds += e.rewinds || 0
+    S.limit += e.limit || 0
+    if (e.mhp) { p.mhp = Math.max(8, p.mhp + e.mhp); p.hp = clamp(p.hp + Math.max(0, e.mhp), 1, p.mhp) }
+    if (e.men) { p.men = Math.max(3, p.men + e.men); p.en = clamp(p.en + Math.max(0, e.men), 0, p.men) }
+    if (e.hub) M.hub.push(e.hub)
+    if (e.dock || e.pal || e.fewer) M.dock.push({ mons: e.dock, pal: e.pal, fewer: e.fewer })
+    if (ring && e.warden) { const w = ring.mons.find(m => m.k === 'warden'); if (w) { w.mhp = Math.round(w.mhp * e.warden); w.hp = Math.min(w.mhp, Math.round(w.hp * e.warden)); w.weak = M.warden < 1 ? 1 : 0 } }
+  }
+  // Whoever and whatever your changes sent ahead takes its place, once, when you arrive.
+  arrivals(key) {
+    const L = this.L, S = this.S, list = S.mod[key]
+    if (!list || !list.length) return
+    const rnd = mulberry(hash(S.seed + '/bent/' + key + S.changes.join())), entry = L.feats.find(f => f.k === 'back')
+    const empty = (x, y) => this.tile(x, y) === T.FLOOR && !this.mon(x, y) && !this.feat(x, y) && !L.items.some(t => t.x === x && t.y === y) && !(x === this.p.x && y === this.p.y)
+    const by = c => { for (let r = 1; r < 7; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && empty(c.x + dx, c.y + dy)) return { x: c.x + dx, y: c.y + dy }; return null }
+    const far = () => { for (let t = 0; t < 500; t++) { const s = { x: Math.floor(rnd() * L.w), y: Math.floor(rnd() * L.h) }; if (empty(s.x, s.y) && cheb(s, entry) >= 12) return s } return null }
+    const join = (k, s, more) => { if (!s) return; const m = this.make(k, s.x, s.y, { native: 1, hx: s.x, hy: s.y, ...more }); L.pool += this.stats(k, L.danger).xp; L.paid = false; return m }
+    for (const c of list) {
+      for (const [k, n] of (c.items || [])) { const s = by(L.cache); if (s) L.items.push(k === 'gear' ? { ...s, gear: this.rollGear(rnd, n) } : { ...s, k, n }) }
+      for (const k of (c.pal || [])) { const s = by(L.ally); if (s) this.make(k, s.x, s.y, { follow: 1, disp: 'f', used: 1 }) }
+      for (const k of (c.mons || [])) if (key === 'hub') join(k, by(MON[k].disp === 'h' ? L.cache : L.ally), { stay: 1, asleep: MON[k].disp === 'h' }); else join(k, far())
+      for (let n = c.fewer || 0; n > 0; n--) {
+        const q = L.mons.filter(m => m.native && m.disp === 'h' && !this.def(m).boss)
+        if (!q.length) break
+        const m = q[Math.floor(rnd() * q.length)]
+        L.mons.splice(L.mons.indexOf(m), 1); L.pool -= this.stats(m.k, L.danger).xp
+      }
     }
-    if (S.fxs.ochre && !L.nurse) {
-      L.nurse = 1
-      const d = MON.medic, hp = 40
-      L.mons.push({ id: S.uid++, k: 'medic', x: L.ally.x, y: L.ally.y, hp, mhp: hp, disp: d.disp, e: 0, aware: false, asleep: false, lx: -1, ly: -1, lost: 0, irk: 0, stay: 1 })
-    }
+    S.mod[key] = []
+    if (key === 'hub') this.say('Things have changed here. Someone, or something, has been waiting by the gate for you.', 'time')
   }
 
   enter(key, via) {
@@ -463,16 +499,17 @@ class Game {
     if (!S.levels[key]) this.build(key)
     S.at = key
     const L = this.L
-    if (key === 'hub') { this.applyPast(); for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.VOID) L.seen[i] = 1 }   // the deck plan is on the wall
+    if (key === 'hub') { for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.VOID) L.seen[i] = 1 }   // the deck plan is on the wall
     let f = via === '<' ? L.feats.find(q => q.k === 'back' || q.k === 'start') : L.feats.find(q => q.k === via)
     p.x = f.x; p.y = f.y
     const block = this.mon(p.x, p.y)
     if (block) this.shove(block)
     for (const m of pals) { m.x = -9; const s = this.near(p.x, p.y, 3); if (s) { m.x = s.x; m.y = s.y; L.mons.push(m) } }
     for (const m of L.mons) if (!m.follow) { m.aware = false; m.lost = 0 }
+    this.arrivals(key)
     this.past = []
     this.look()
-    if (S.paradox && !S.fxs.tomb && !L.echo && key !== 'hub') { L.echo = 1; L.echoAt = S.time + 45 }
+    if (S.paradox && S.mod.echo && !L.echo && key !== 'hub') { L.echo = 1; L.echoAt = S.time + 45 }
     this.fx.push({ k: 'level' })
   }
 
@@ -863,7 +900,7 @@ class Game {
       if (at === 'hub') { this.enter('d2', 'next'); return this.after(5) }
       if (at === 'dock') { this.enter('hub', 'hatch'); return this.after(5) }
       if (at.endsWith(':1')) { this.enter('hub', 'gate'); this.say('The gate lets you go. Kestrel again.', 'time'); return this.after(5) }
-      if (this.L.taken) { this.settle(this.L); this.enter('hub', 'gate'); this.say(`The rift drops you back on Kestrel with the ${ERAS[S.parts[S.parts.length - 1]].part}.`, 'time'); this.pastNews(); return this.after(5) }
+      if (this.L.taken) { this.settle(this.L); this.enter('hub', 'gate'); this.say(`The rift drops you back on Kestrel with the ${ERAS[S.parts[S.parts.length - 1]].part}.`, 'time'); return this.after(5) }
       this.enter(this.era() + ':1', 'next'); return this.after(5)
     }
     if (f.k === 'gate') {
@@ -890,12 +927,14 @@ class Game {
     }
     if (f.k === 'node') {
       const e = this.era()
-      if (S.fxs[e]) return false
+      const q = this.moment(), c = q && q.picks[arg]
+      if (f.done || !c) return false
       if (!this.begin()) return false
-      S.fxs[e] = 1; f.done = 1
-      this.mark(`Changed the past: ${ERAS[e].node}`)
-      if (e === 'cinder') S.limit += TUNE.orbitTurns
-      this.say(`${ERAS[e].node}. ${ERAS[e].fx}`, 'time')
+      f.done = 1
+      S.changes.push(`${S.at}:${arg}`)
+      this.mark(`${c.n} (${ERAS[e].n})`)
+      this.bend(c.e)
+      this.say(`${c.n}. ${c.up}`, 'time'); this.say(c.down, 'bad')
       this.fx.push({ k: 'flash', c: ERAS[e].hue })
       return this.end()
     }
@@ -909,18 +948,13 @@ class Game {
     if (f.k === 'shuttle') {
       if (S.launch) return false
       if (!this.begin()) return false
-      S.launch = TUNE.launchTurns
+      S.launch = Math.max(5, TUNE.launchTurns + S.mod.launch)
       this.say(`The parts lock in. Launch in ${S.launch}. Stay by the shuttle.`, 'time')
       for (const m of this.L.mons) if (m.disp === 'h') { m.asleep = false; m.aware = true; m.lx = this.p.x; m.ly = this.p.y; m.lost = -40 }
       this.noise(30)
       return this.end()
     }
     return false
-  }
-  pastNews() {
-    const S = this.S
-    if (S.fxs.pale && !S.fxs.toldP) { S.fxs.toldP = 1; this.say('By the gate sits a crate four hundred years old, with your handwriting on it.', 'time') }
-    if (S.fxs.ochre && !S.fxs.toldO) { S.fxs.toldO = 1; this.say('Someone in ochre colours is waiting by the gate with a med kit.', 'time') }
   }
   after(turns) { this.spend(turns); this.look(); this.clock(); return true }
 
@@ -939,7 +973,7 @@ class Game {
     this.past = []
     this.look()
     this.say('Time snaps back. Something noticed the seam.', 'time')
-    if (!old.fxs.tomb) { this.L.echo = 1; this.L.echoAt = old.time + 25 }
+    if (old.mod.echo) { this.L.echo = 1; this.L.echoAt = old.time + 25 }
     this.fx.push({ k: 'rewind' })
     return true
   }
@@ -987,7 +1021,7 @@ class Game {
       while (m.e >= 1 && m.hp > 0 && !S.over) { m.e -= 1; this.think(m) }
     }
     if (S.over) return true
-    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * (1 + .3 * this.perk('medic'))))
+    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * this.S.mod.regen * (1 + .3 * this.perk('medic'))))
     if (p.hp >= p.mhp * .8) { S.rep.ok = { t: Math.floor(S.time), n: this.L.n }; S.rep.since = {} }
     p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')))
     const L = this.L
@@ -995,7 +1029,7 @@ class Game {
       L.echo = 2
       const back = L.feats.find(f => f.k === 'back' || f.k === 'start')
       const spot = this.near(back.x, back.y, 4)
-      if (spot && !S.fxs.tomb) { const m = this.make('echo', spot.x, spot.y, { aware: true, lost: -200, lx: p.x, ly: p.y }); this.say(this.sees(m) ? 'You step out of nothing, wearing your own face.' : 'Somewhere on this level, you hear your own footsteps.', 'bad') }
+      for (let n = 0; spot && n < S.mod.echo; n++) { const c = n ? this.near(spot.x, spot.y, 4) : spot; if (!c) break; const m = this.make('echo', c.x, c.y, { aware: true, lost: -200, lx: p.x, ly: p.y }); this.say(this.sees(m) ? 'You step out of nothing, wearing your own face.' : 'Somewhere on this level, you hear your own footsteps.', 'bad') }
     }
     if (S.launch && S.at === 'dock') this.countdown()
     this.clock()
@@ -1010,7 +1044,7 @@ class Game {
     if (S.launch % 5 === 0) {
       this.say(`Launch in ${S.launch}.`, 'time')
       const f = this.pick(this.L.feats.filter(q => q.k === 'shuttle')), s = this.near(f.x + (this.rnd() < .5 ? -6 : 6), f.y - 1, 4)
-      if (s) { this.make('keeper', s.x, s.y, { aware: true, lost: -40, lx: this.p.x, ly: this.p.y }); this.say('A peacekeeper drops from the ceiling rail.', 'bad') }
+      if (s && !S.mod.calm) { this.make('keeper', s.x, s.y, { aware: true, lost: -40, lx: this.p.x, ly: this.p.y }); this.say('A peacekeeper drops from the ceiling rail.', 'bad') }
     }
   }
   clock() {
@@ -1221,7 +1255,7 @@ class Game {
   canMend() {
     const S = this.S, p = this.p
     if (p.hp >= p.mhp || S.launch || this.threats().some(m => m.aware)) return false
-    return S.limit - S.time - (p.mhp - p.hp) / p.mhp * TUNE.regenTurns > TUNE.orbitTurns
+    return S.limit - S.time - (p.mhp - p.hp) / p.mhp * TUNE.regenTurns / S.mod.regen > TUNE.orbitTurns
   }
   // What the explore key does: heal up first, then look around.
   autoStep() { return this.canMend() ? this.wait() : this.exploreStep() }
