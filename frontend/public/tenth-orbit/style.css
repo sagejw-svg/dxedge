@@ -26,13 +26,19 @@ h1 { font-size: clamp(44px, 7.4vw, 104px); line-height: .92; margin: 0 0 18px; f
 .setup { background: rgba(18, 14, 28, .88); border-radius: 10px; padding: 22px }
 .setup h2 { font-size: 18px; margin: 0 0 10px; font-weight: 500 }
 #classes, #modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px }
+#modes { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px }
+#seed-l { display: flex; align-items: center; gap: 10px; margin-bottom: 12px }
+input { font: 16px Plex, sans-serif; color: var(--ink); background: #0f0b19; border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; flex: 1 }
+input::placeholder { color: var(--dim) }
+input:focus-visible { outline: 2px solid var(--time); outline-offset: 1px }
 #classes button { display: grid; grid-template-columns: 64px 1fr; gap: 0 10px; text-align: left; padding: 8px 10px 8px 6px; align-items: center }
 #classes canvas { width: 64px; height: 64px; grid-row: span 2; image-rendering: pixelated }
 #classes b, #modes b { font-size: 17px; align-self: end }
 #classes span, #modes span { font: 14px/1.3 Plex, sans-serif; color: var(--dim); align-self: start }
-#modes button { text-align: left; display: grid; gap: 3px }
+#modes button { text-align: left; display: grid; gap: 3px; align-content: start; padding-inline: 12px }
 [role=radio][aria-checked=true] { border-color: var(--heat); background: #38213a }
 .starts { display: flex; gap: 8px }
+.more { margin-top: 8px } .more button { flex: 1 }
 .starts .go { flex: 1; font-size: 18px; padding: 14px }
 #resume { width: 100%; margin-bottom: 18px; padding: 14px; font-size: 18px }
 #record { margin: 14px 0 0; color: var(--dim); font-size: 15px }
@@ -40,7 +46,7 @@ h1 { font-size: clamp(44px, 7.4vw, 104px); line-height: .92; margin: 0 0 18px; f
 
 #game { height: 100%; display: grid; grid-template: "view side" minmax(0, 1fr) "log side" 132px "acts side" auto / minmax(0, 1fr) 316px }
 #view { grid-area: view; position: relative; overflow: hidden }
-#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 #place { position: absolute; left: 16px; top: 12px; pointer-events: none; text-shadow: 0 1px 4px #000, 0 0 14px #000 }
 #place b { display: block; font-size: 22px; line-height: 1.1 }
 #place span { color: #dcd3e6 }
@@ -94,8 +100,30 @@ dialog ul { margin: 0; padding-left: 20px } dialog li { margin-bottom: 5px }
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 20px; font-size: 15px }
 .keys div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 3px 0 } .keys kbd { font: 600 14px Plex, sans-serif; color: var(--time) }
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px }
-.sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 16px 0 }
+.sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px; margin: 16px 0 }
 .sum div { font-size: 14px; color: var(--dim) } .sum b { display: block; font-size: 28px; color: var(--ink) }
+
+.meters { display: grid; gap: 7px; max-width: 560px }
+.meters div { display: grid; grid-template-columns: minmax(0, 11em) 1fr 4.5em; gap: 10px; align-items: center; font-size: 15px }
+.meters i { height: 10px; border-radius: 2px; background: var(--c, var(--heat)); width: var(--w) }
+.meters em { font-style: normal; color: var(--dim); text-align: right }
+.lines { list-style: none; padding: 0 } .lines time { display: inline-block; min-width: 8.5em; color: var(--time) }
+dialog table { border-collapse: collapse; width: 100%; max-width: 560px; font-size: 15px }
+dialog th { text-align: left; font-weight: 400; color: var(--dim) } dialog th, dialog td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line) }
+dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px }
+.cards button { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: center; text-align: left; padding: 6px 8px; font: 15px/1.2 Plex, sans-serif }
+.cards canvas { width: 40px; height: 40px; image-rendering: pixelated }
+.face { display: grid; grid-template-columns: 72px 1fr; gap: 16px; align-items: center } .face canvas { width: 72px; height: 72px; image-rendering: pixelated } .face p { margin: 0 }
+.facts { display: grid; grid-template-columns: 8em 1fr; gap: 6px 14px; margin: 18px 0 0 } .facts dt { color: var(--dim) } .facts dd { margin: 0 }
+
+.inv { display: grid; gap: 2px }
+.inv button { display: grid; grid-template-columns: 1.4em 32px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 4px 12px; background: none; border-color: transparent; font: 16px/1.2 Plex, sans-serif }
+.inv button:hover, .inv button:focus-visible { background: #241d36 }
+.inv button[disabled] { opacity: 1 }
+.inv kbd { font: 700 16px Petch, sans-serif; color: var(--time) } .inv canvas { width: 32px; height: 32px; image-rendering: pixelated }
+.inv small { font-size: 14px; color: var(--dim) } .inv small.f, .cmp td.f { color: var(--good) } .inv small.h, .cmp td.h { color: var(--bad) } .inv small.worn { color: var(--ink); font-weight: 600 }
+.cmp { margin-top: 18px } .foot { margin-top: 14px }
 
 @media (max-width: 900px) {
   .front { grid-template-columns: minmax(0, 1fr); padding: 32px 16px 16px; gap: 28px }
@@ -113,5 +141,5 @@ dialog ul { margin: 0; padding-left: 20px } dialog li { margin-bottom: 5px }
   #dlg-b { padding: 18px 16px }
   .eras canvas { width: 80px; height: 72px; object-fit: cover } dialog h2 { font-size: 24px }
 }
-@media (max-width: 480px) { #classes button { grid-template-columns: 48px 1fr } #classes canvas { width: 48px; height: 48px } #classes span { display: none } #classes canvas { grid-row: auto } #classes b { align-self: center; font-size: 15px } #classes button { padding-right: 4px; gap: 0 6px } }
+@media (max-width: 480px) { #modes { grid-template-columns: minmax(0, 1fr); gap: 6px } #modes button { padding-block: 8px } .meters div { grid-template-columns: minmax(0, 8.5em) 1fr 3.8em } .facts { grid-template-columns: 1fr; gap: 0 } .facts dd { margin-bottom: 8px } .lines time { display: block } #classes button { grid-template-columns: 48px 1fr } #classes canvas { width: 48px; height: 48px } #classes span { display: none } #classes canvas { grid-row: auto } #classes b { align-self: center; font-size: 14px } #classes button { padding-right: 4px; gap: 0 6px } }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none } }
