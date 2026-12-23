@@ -70,7 +70,7 @@ export function playRun(game, opt = {}) {
     if (!foes.length) {
       const up = p.pack.find(k => val(k) > val(p[GEAR[k].slot]) + 1)
       if (up) { game.equip(up); continue }
-      if (s.limit - turn > 900 && hp < .75 && !s.launch) { game.wait(); continue }
+      if (s.limit - turn > 900 && hp < 1 && !s.launch) { game.wait(); continue }
       if (hp < .4 && p.items.stim > 1) { game.use('stim'); continue }
     }
     // Friends worth talking to.

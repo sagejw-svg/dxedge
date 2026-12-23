@@ -117,6 +117,26 @@ test('a saved run loads and plays on the same', () => {
   assert.equal(a.save(), b.save())
 })
 
+test('the explore key heals first, but not when hunted, launching or nearly out of time', () => {
+  const g = start()
+  g.L.mons.length = 0
+  g.p.hp = g.p.mhp / 2
+  const x = g.p.x, y = g.p.y
+  for (let i = 0; i < 400 && g.p.hp < g.p.mhp; i++) { assert.ok(g.autoStep()); assert.deepEqual([g.p.x, g.p.y], [x, y]) }
+  assert.equal(g.p.hp, g.p.mhp)
+  g.autoStep()
+  assert.notDeepEqual([g.p.x, g.p.y], [x, y])
+
+  g.p.hp = g.p.mhp / 2
+  assert.ok(g.canMend())
+  g.S.launch = 5; assert.ok(!g.canMend()); g.S.launch = 0
+  const time = g.S.time
+  g.S.time = g.S.limit - TUNE.orbitTurns; assert.ok(!g.canMend()); g.S.time = time
+  const near = g.near(g.p.x, g.p.y, 2), m = g.make('keeper', near.x, near.y, { aware: true })
+  assert.ok(g.sees(m)); assert.ok(!g.canMend())
+  m.aware = false; assert.ok(g.canMend())
+})
+
 test('whole runs finish without getting stuck', async () => {
   const { playRun } = await import('./tenth-orbit-bot.mjs')
   for (const cls of Object.keys(CLASSES)) for (let i = 0; i < 3; i++) {
