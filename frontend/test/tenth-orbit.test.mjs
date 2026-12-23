@@ -1,0 +1,126 @@
+// Rules checks for The Tenth Orbit. Run: node --test frontend/test/tenth-orbit.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import '../public/tenth-orbit/data.js'
+import '../public/tenth-orbit/engine.js'
+
+const { Game, parseMap, generate, mulberry, PASS, cheb } = globalThis.TO
+const { MAPS, ERAS, MON, CLASSES, TUNE } = globalThis.TO_DATA
+const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
+const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
+
+test('every hand-built deck is fully reachable', () => {
+  for (const [k, src] of Object.entries(MAPS)) {
+    const b = parseMap(src), s = b.marks.find(m => m.ch === '<'), d = b.flood(s.y * b.w + s.x)
+    b.g.forEach((t, i) => assert.ok(!PASS[t] || d[i] >= 0, k + ' has a sealed cell'))
+  }
+})
+
+test('generated levels always connect arrival, exit, part and node', () => {
+  for (const [k, e] of Object.entries(ERAS)) if (e.style !== 'station') for (const depth of [1, 2]) for (let s = 0; s < 25; s++) {
+    const b = generate(e, depth, mulberry(s * 31 + depth)), a = b.marks.find(m => m.ch === '<'), d = b.flood(a.y * b.w + a.x)
+    for (const m of b.marks) assert.ok(d[m.y * b.w + m.x] >= 0, `${k}:${depth} seed ${s} cannot reach ${m.ch}`)
+    for (const need of depth === 1 ? ['>'] : ['P', 'N']) assert.ok(b.marks.some(m => m.ch === need), `${k}:${depth} has no ${need}`)
+  }
+})
+
+test('the fixed timeline is identical every run, the shifting one is not', () => {
+  const a = start({ mode: 'fixed', dice: 1 }), b = start({ mode: 'fixed', seed: 99, dice: 2, cls: 'xeno' })
+  for (const key of ['d1', 'pale:1', 'pale:2', 'dock']) { a.enter(key, '<'); b.enter(key, '<'); assert.equal(shape(a), shape(b), key) }
+  const c = start({ seed: 1 }), d = start({ seed: 2 })
+  c.enter('pale:1', '<'); d.enter('pale:1', '<')
+  assert.notEqual(shape(c), shape(d))
+  c.enter('hub', '<'); d.enter('hub', '<')
+  assert.deepEqual(c.L.g, d.L.g, 'the station keeps its layout')
+})
+
+test('killing, sneaking past and mixing the two all pay the same XP', () => {
+  const run = kill => {
+    const g = start()
+    const foes = g.L.mons.filter(m => m.disp !== 'f')
+    foes.slice(0, kill).forEach(m => { m.hp = 1; g.hurt(m, 99, 'You hit') })
+    g.settle(g.L); g.settle(g.L)
+    return g.p.xp
+  }
+  const n = start().L.mons.filter(m => m.disp !== 'f').length
+  assert.ok(run(0) > 0)
+  assert.equal(run(0), run(n))
+  assert.equal(run(0), run(2))
+})
+
+test('killing a friend forfeits its share', () => {
+  const g = start(), pool = g.L.pool, f = g.make('crew', g.p.x, g.p.y - 1, { native: 1 })
+  g.L.pool += g.stats('crew', g.L.danger).xp
+  g.provoke(f); f.hp = 1; g.hurt(f, 99, 'You hit')
+  g.settle(g.L)
+  assert.equal(g.p.xp, pool)
+})
+
+test('creatures are hostile, neutral or friendly, and neutrals turn only when provoked', () => {
+  assert.deepEqual([...new Set(Object.values(MON).map(m => m.disp))].sort(), ['f', 'h', 'n'])
+  for (const e of Object.values(ERAS)) for (const d of ['h', 'n', 'f']) for (const [k] of e.spawn[d]) assert.equal(MON[k].disp, d, k)
+  const g = start({ seed: 3 })
+  g.L.mons.length = 0
+  g.p.mhp = g.p.hp = 500
+  const yak = g.make('yak', g.p.x + 1, g.p.y), friend = g.make('yak', g.p.x + 2, g.p.y)
+  for (let i = 0; i < 60; i++) g.wait()
+  assert.equal(yak.disp, 'n')
+  yak.x = g.p.x + 1; yak.y = g.p.y; friend.x = g.p.x + 2; friend.y = g.p.y
+  g.attack(yak.id)
+  assert.equal(yak.disp, 'h'); assert.equal(friend.disp, 'h', 'the herd minds')
+})
+
+test('a rewind undoes death once per charge and leaves an echo', () => {
+  const g = start()
+  g.L.mons.length = 0
+  for (let i = 0; i < 12; i++) g.wait()
+  const hp = g.p.hp, t = g.S.time
+  g.begin(); g.wound(9999, 'a test'); assert.equal(g.S.over.k, 'dead')
+  assert.ok(g.rewind())
+  assert.equal(g.S.over, null); assert.equal(g.p.hp, hp); assert.ok(g.S.time < t)
+  assert.equal(g.S.rewinds, TUNE.rewinds - 1)
+  g.p.mhp = g.p.hp = 9999
+  for (let i = 0; i < 40; i++) g.wait()
+  assert.ok(g.L.mons.some(m => m.k === 'echo'))
+  while (g.S.rewinds) { g.wait(); g.rewind() }
+  g.wait(); assert.equal(g.rewind(), false)
+})
+
+test('changing the past changes the present', () => {
+  const plain = start(), bent = start()
+  bent.S.fxs = { kestrel: 1, verdant: 1, pale: 1, ochre: 1 }
+  const boss = g => { g.enter('dock', '<'); return g.L.mons.find(m => m.k === 'warden').mhp }
+  assert.ok(boss(bent) < boss(plain) * .65)
+  assert.ok(bent.L.mons.some(m => m.k === 'guardian' && m.follow))
+  bent.enter('hub', '<')
+  assert.ok(bent.L.items.length >= 4 && bent.L.mons.some(m => m.k === 'medic'))
+})
+
+test('three parts, a hatch and a launch win the run; the clock loses it', () => {
+  const g = start()
+  g.S.parts = ['pale', 'tomb', 'ochre']; g.enter('hub', 'hatch')
+  assert.ok(g.interact()); assert.equal(g.S.at, 'dock')
+  g.L.mons.length = 0; g.p.mhp = g.p.hp = 99999
+  const s = g.L.feats.find(f => f.k === 'shuttle')
+  g.p.x = s.x; g.p.y = s.y; g.interact()
+  for (let i = 0; i < 40 && !g.S.over; i++) g.wait()
+  assert.equal(g.S.over.k, 'won')
+  const late = start(); late.S.time = late.S.limit - 1; late.L.mons.length = 0; late.wait(); late.wait()
+  assert.equal(late.S.over.k, 'burn')
+})
+
+test('a saved run loads and plays on the same', () => {
+  const a = start({ cls: 'ghost' })
+  for (let i = 0; i < 30; i++) a.exploreStep()
+  const b = new Game({ save: a.save() })
+  for (let i = 0; i < 30; i++) { a.wait(); b.wait() }
+  assert.equal(a.save(), b.save())
+})
+
+test('whole runs finish without getting stuck', async () => {
+  const { playRun } = await import('./tenth-orbit-bot.mjs')
+  for (const cls of Object.keys(CLASSES)) for (let i = 0; i < 3; i++) {
+    const r = playRun(new Game({ mode: i ? 'shifting' : 'fixed', cls, seed: 40 + i, dice: i }), { route: i })
+    assert.ok(['won', 'dead', 'burn'].includes(r.k), JSON.stringify(r))
+  }
+})

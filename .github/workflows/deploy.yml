@@ -286,7 +286,7 @@ jobs:
           # GET, not HEAD: these paths proxy to the backend, which answers 405
           # to HEAD, and a 405 carries no cache-control at all - the check would
           # pass by finding nothing.
-          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/planet/ https://dxedge.net/salvage/ https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
+          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/planet/ https://dxedge.net/salvage/ https://dxedge.net/tenth-orbit/ https://dxedge.net/tenth-orbit/engine.js https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
             CC=$(curl -s -D- -o /dev/null "$U" | tr -d '\r' | grep -i '^cache-control:' | tr '\n' ' ')
             if [ -z "$CC" ]; then
               echo "ERROR: $U returned no cache-control header at all."
@@ -408,6 +408,17 @@ jobs:
             echo "ERROR: /salvage/ assets are not 200"
             exit 1
           fi
+
+      - name: Verify The Tenth Orbit is live
+        run: |
+          html=$(curl -sf https://dxedge.net/tenth-orbit/)
+          echo "$html" | grep -q '<title>The Tenth Orbit</title>' || { echo "ERROR: /tenth-orbit/ is not the game"; exit 1; }
+          for F in data.js atlas.js engine.js ui.js style.css atlas.png NOTICE.txt; do
+            code=$(curl -s -o /tmp/orbit -w '%{http_code}' "https://dxedge.net/tenth-orbit/$F")
+            echo "/tenth-orbit/$F $code"
+            [ "$code" = "200" ] || { echo "ERROR: /tenth-orbit/$F is not 200"; exit 1; }
+            ! grep -q 'id="root"' /tmp/orbit || { echo "ERROR: /tenth-orbit/$F fell through to the dashboard"; exit 1; }
+          done
 
       - name: Verify Forever Zoom is live
         run: |

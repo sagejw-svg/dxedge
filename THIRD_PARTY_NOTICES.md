@@ -154,6 +154,14 @@ The pictures (wall, floor, and ceiling textures, monster frames, portraits, part
 
 The game is a grid dungeon in the manner of late-1980s first-person crawlers. It does not use their names, levels, monsters, or art.
 
+## The Tenth Orbit (`frontend/public/tenth-orbit/`)
+
+The game code is original, GPL-2.0-or-later, and contains no Dungeon Crawl Stone Soup source.
+
+`atlas.png` is packed from the Dungeon Crawl Stone Soup tiles (https://github.com/crawl/crawl, https://github.com/crawl/tiles), CC0 1.0, based on RLTiles. `scripts/build_tenth_orbit_tiles.py` makes it and refuses any tile that project lists as having an unclear license.
+
+Chakra Petch (Copyright 2018 The Chakra Petch Project Authors) and IBM Plex Sans Condensed (Copyright 2019 IBM Corp.) are under the SIL Open Font License 1.1, https://openfontlicense.org. The notice shipped with the game is `NOTICE.txt`.
+
 ## MediaPipe Tasks Vision 0.10.21 (Sculpt, `frontend/public/synth/hand-sculpt/vendor/`)
 
 MediaPipe Tasks Vision and the Hand Landmarker float16 model.

@@ -1,0 +1,1194 @@
+// The Tenth Orbit: rules engine. No DOM, so node can play whole runs of it.
+// The run lives in one plain object, S, that survives JSON. That is what makes
+// saving and rewinding cheap: a rewind is just an older copy of S put back.
+(() => {
+'use strict'
+const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
+
+// Terrain codes
+const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9 }
+const PASS = [0, 1, 1, 1, 0, 0, 0, 0, 0, 0]    // walkable by the player
+const OPAQUE = [1, 0, 1, 0, 0, 0, 1, 0, 0, 0]  // blocks sight
+const SIGHT = 8
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]
+const FIXED_SEED = TUNE.fixedSeed
+
+// ---- random numbers -------------------------------------------------------
+function mulberry(a) {
+  return () => {
+    a = (a + 0x6D2B79F5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+function hash(str) {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+
+// ---- level building -------------------------------------------------------
+class Builder {
+  constructor(w, h, rnd) {
+    this.w = w; this.h = h; this.rnd = rnd
+    this.g = new Array(w * h).fill(T.WALL)
+    this.keep = new Uint8Array(w * h)
+    this.feats = []; this.marks = []
+  }
+  at(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? T.WALL : this.g[y * this.w + x] }
+  int(n) { return Math.floor(this.rnd() * n) }
+  pick(a) { return a[this.int(a.length)] }
+  inside(x, y) { return x > 0 && y > 0 && x < this.w - 1 && y < this.h - 1 }
+
+  // Distance from one cell to every walkable cell.
+  flood(start, pass = PASS) {
+    const d = new Int32Array(this.w * this.h).fill(-1), q = [start]
+    d[start] = 0
+    for (let i = 0; i < q.length; i++) {
+      const c = q[i], x = c % this.w, y = (c / this.w) | 0
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h) continue
+        const n = ny * this.w + nx
+        if (d[n] < 0 && pass[this.g[n]]) { d[n] = d[c] + 1; q.push(n) }
+      }
+    }
+    return d
+  }
+
+  cells(fill, steps) {
+    for (let y = 1; y < this.h - 1; y++) for (let x = 1; x < this.w - 1; x++)
+      this.g[y * this.w + x] = this.rnd() < fill ? T.WALL : T.FLOOR
+    for (let s = 0; s < steps; s++) {
+      const n = this.g.slice()
+      for (let y = 1; y < this.h - 1; y++) for (let x = 1; x < this.w - 1; x++) {
+        let c = 0
+        for (const [dx, dy] of DIRS) if (this.at(x + dx, y + dy) === T.WALL) c++
+        n[y * this.w + x] = c > 4 || (c === 4 && this.g[y * this.w + x] === T.WALL) ? T.WALL : T.FLOOR
+      }
+      this.g = n
+    }
+  }
+
+  lakes(kind, count, size) {
+    for (let i = 0; i < count; i++) {
+      let x = 4 + this.int(this.w - 8), y = 4 + this.int(this.h - 8)
+      for (let k = 0; k < size; k++) {
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]])
+          if (this.inside(x + dx, y + dy) && !this.keep[(y + dy) * this.w + x + dx]) this.g[(y + dy) * this.w + x + dx] = kind
+        const d = this.pick(DIRS)
+        x = clamp(x + d[0], 2, this.w - 3); y = clamp(y + d[1], 2, this.h - 3)
+      }
+    }
+  }
+
+  rooms(tries, doors) {
+    const rs = []
+    for (let i = 0; i < tries; i++) {
+      const w = 4 + this.int(7), h = 3 + this.int(4)
+      const x = 2 + this.int(this.w - w - 4), y = 2 + this.int(this.h - h - 4)
+      if (rs.some(r => x < r.x + r.w + 2 && x + w + 2 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y)) continue
+      for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) this.g[b * this.w + a] = T.FLOOR
+      rs.push({ x, y, w, h })
+    }
+    const mid = r => [r.x + (r.w >> 1), r.y + (r.h >> 1)]
+    for (let i = 1; i < rs.length; i++) this.tunnel(mid(rs[i - 1]), mid(rs[i]))
+    for (let i = 0; i < rs.length / 3; i++) this.tunnel(mid(this.pick(rs)), mid(this.pick(rs)))
+    if (doors) for (let y = 2; y < this.h - 2; y++) for (let x = 2; x < this.w - 2; x++) {
+      if (this.at(x, y) !== T.FLOOR || this.rnd() > .55) continue
+      const v = this.at(x, y - 1) === T.WALL && this.at(x, y + 1) === T.WALL && this.at(x - 1, y) === T.FLOOR && this.at(x + 1, y) === T.FLOOR
+      const h = this.at(x - 1, y) === T.WALL && this.at(x + 1, y) === T.WALL && this.at(x, y - 1) === T.FLOOR && this.at(x, y + 1) === T.FLOOR
+      const mouth = DIRS.slice(4).some(([a, b]) => this.at(x + a, y + b) === T.FLOOR)
+      if ((v || h) && mouth) this.g[y * this.w + x] = T.DOOR
+    }
+  }
+
+  tunnel([x, y], [tx, ty]) {
+    const across = this.rnd() < .5
+    const dig = () => { const c = y * this.w + x; if (this.g[c] === T.WALL) this.g[c] = T.FLOOR }
+    const goX = () => { while (x !== tx) { dig(); x += Math.sign(tx - x) } }
+    const goY = () => { while (y !== ty) { dig(); y += Math.sign(ty - y) } }
+    if (across) { goX(); goY() } else { goY(); goX() }
+    dig()
+  }
+
+  // Put a hand-built room down. Its walls are protected from later digging.
+  stamp(src, near) {
+    const rows = src.split('\n').filter(r => r.length)
+    const h = rows.length, w = Math.max(...rows.map(r => r.length))
+    let best = null
+    for (let i = 0; i < 60; i++) {
+      const x = 2 + this.int(this.w - w - 4), y = 2 + this.int(this.h - h - 4)
+      let hit = false
+      for (let b = -1; b <= h && !hit; b++) for (let a = -1; a <= w; a++) if (this.keep[(y + b) * this.w + x + a]) { hit = true; break }
+      if (hit) continue
+      const score = near ? Math.hypot(x - near[0], y - near[1]) : 0
+      if (!best || score < best.score) best = { x, y, score }
+      if (!near) break
+    }
+    if (!best) return null
+    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
+      const ch = rows[b][a]
+      if (ch === undefined || ch === ' ') continue
+      this.put(best.x + a, best.y + b, ch)
+      this.keep[(best.y + b) * this.w + best.x + a] = 1
+    }
+    return best
+  }
+
+  put(x, y, ch) {
+    const c = y * this.w + x
+    const code = { '#': T.WALL, '=': T.GLASS, '+': T.DOOR, 'C': T.BLOCK, '~': T.WATER, 'T': T.TREE, ' ': T.VOID }[ch]
+    this.g[c] = code === undefined ? T.FLOOR : code
+    if (code === undefined && ch !== '.') this.marks.push({ x, y, ch })
+  }
+
+  // Join every pocket of floor to the main one, digging around kept rooms.
+  connect() {
+    for (let guard = 0; guard < 80; guard++) {
+      const main = this.largest()
+      let from = -1
+      for (let i = 0; i < this.g.length; i++) if (PASS[this.g[i]] && main[i] < 0) { from = i; break }
+      if (from < 0) return true
+      const pocket = this.flood(from), prev = new Int32Array(this.g.length).fill(-2), q = []
+      let size = 0, kept = false
+      for (let i = 0; i < pocket.length; i++) if (pocket[i] >= 0) { size++; if (this.keep[i]) kept = true; prev[i] = -1; q.push(i) }
+      if (size < 7 && !kept) { for (let i = 0; i < pocket.length; i++) if (pocket[i] >= 0) this.g[i] = T.WALL; continue }
+      let end = -1
+      for (let k = 0; k < q.length && end < 0; k++) {
+        const c = q[k], x = c % this.w, y = (c / this.w) | 0
+        for (let d = 0; d < 4; d++) {
+          const nx = x + DIRS[d][0], ny = y + DIRS[d][1], n = ny * this.w + nx
+          if (!this.inside(nx, ny) || prev[n] !== -2) continue
+          if (main[n] >= 0) { prev[n] = c; end = n; break }
+          if (this.keep[n]) continue
+          prev[n] = c; q.push(n)
+        }
+      }
+      if (end < 0) return false
+      for (let c = prev[end]; c >= 0 && pocket[c] < 0; c = prev[c]) this.g[c] = T.FLOOR
+    }
+    return false
+  }
+
+  largest() {
+    const seen = new Uint8Array(this.g.length)
+    let best = null, size = -1
+    for (let i = 0; i < this.g.length; i++) {
+      if (seen[i] || !PASS[this.g[i]]) continue
+      const d = this.flood(i)
+      let n = 0
+      for (let k = 0; k < d.length; k++) if (d[k] >= 0) { seen[k] = 1; n++ }
+      if (n > size) { size = n; best = d }
+    }
+    return best
+  }
+}
+
+const DIMS = { w: 56, h: 32 }
+
+function parseMap(src) {
+  const rows = src.split('\n').filter(r => r.trim().length)
+  const w = Math.max(...rows.map(r => r.length)) + 2, h = rows.length + 2
+  const b = new Builder(w, h, () => .5)
+  b.g.fill(T.VOID)
+  rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) b.put(x + 1, y + 1, r[x]) })
+  // Seal any floor the drawing left open to space.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+    if (b.at(x, y) === T.VOID && DIRS.some(([dx, dy]) => PASS[b.at(x + dx, y + dy)])) b.g[y * w + x] = T.WALL
+  return b
+}
+
+function generate(era, depth, rnd) {
+  for (let tries = 0; tries < 40; tries++) {
+    const b = new Builder(DIMS.w, DIMS.h, rnd), style = era.style
+    if (style === 'caves') { b.cells(.44, 4); b.lakes(T.WATER, 2, 26) }
+    if (style === 'dunes') {
+      if (depth === 1) b.cells(.38, 3)
+      else { b.rooms(40, false); for (let i = 0; i < 9; i++) b.tunnel([3 + b.int(b.w - 6), 3 + b.int(b.h - 6)], [3 + b.int(b.w - 6), 3 + b.int(b.h - 6)]) }
+    }
+    if (style === 'crypt') b.rooms(70, true)
+    if (style === 'jungle') {
+      b.cells(.40, 3); b.lakes(T.WATER, 3, 34)
+      for (let i = 0; i < b.g.length; i++) if (b.g[i] === T.FLOOR && b.rnd() < .09) b.g[i] = T.TREE
+    }
+    if (style === 'lava') { b.cells(.42, 4); b.lakes(T.LAVA, 5, 30) }
+
+    const far = [b.rnd() < .5 ? 4 : b.w - 12, b.rnd() < .5 ? 3 : b.h - 10]
+    if (depth === 2) { if (!b.stamp(b.pick(VAULTS.part), far)) continue; if (!b.stamp(b.pick(VAULTS.node))) continue }
+    b.stamp(b.pick(VAULTS.camp))
+    if (b.rnd() < .7) b.stamp(b.pick(VAULTS.den))
+    if (!b.connect()) continue
+
+    const floor = []
+    for (let i = 0; i < b.g.length; i++) if (b.g[i] === T.FLOOR && !b.keep[i]) floor.push(i)
+    if (floor.length < 330) continue
+    const goal = depth === 2 ? b.marks.find(m => m.ch === 'P') : null
+    const from = goal ? goal.y * b.w + goal.x : b.pick(floor)
+    const d = b.flood(from), order = floor.filter(i => d[i] > 0).sort((p, q) => d[q] - d[p])
+    if (!order.length || d[order[0]] < 26) continue
+    const start = order[b.int(6)]
+    b.marks.push({ x: start % b.w, y: (start / b.w) | 0, ch: '<' })
+    if (depth === 1) b.marks.push({ x: from % b.w, y: (from / b.w) | 0, ch: '>' })
+    return b
+  }
+  throw new Error('no level after 40 tries')
+}
+
+// ---- the game -------------------------------------------------------------
+class Game {
+  constructor(opts) {
+    this.fx = []       // things the screen may animate, cleared by the reader
+    this.past = []     // older copies of S, newest last
+    this.keepPast = true
+    if (opts.save) { this.S = JSON.parse(opts.save); this.look(); return }
+    const fixed = opts.mode === 'fixed', c = CLASSES[opts.cls]
+    const seed = fixed ? TUNE.fixedSeed : (opts.seed >>> 0) || 1
+    this.S = {
+      v: 1, mode: opts.mode, cls: opts.cls, seed,
+      rng: ((opts.dice === undefined ? seed : opts.dice) ^ 0x5bd1e995) | 0, uid: 1,
+      time: 0, limit: TUNE.orbits * TUNE.orbitTurns, log: [], levels: {}, at: null,
+      parts: [], visited: [], fxs: {}, paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
+      stats: { kills: 0, bypassed: 0, spared: 0, talked: 0, rewinds: 0 }, launch: 0,
+      p: { x: 0, y: 0, hp: c.hp, mhp: c.hp, en: c.en, men: c.en, xl: 1, xp: 0, w: c.gear[0], g: c.gear[1], s: c.gear[2],
+        pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null },
+    }
+    this.enter('d1', '<')
+    this.say('The lights are out on Kestrel, and the orbit is going with them. Get off this station.', 'time')
+  }
+
+  // -- small helpers
+  rnd() {
+    let a = this.S.rng = (this.S.rng + 0x6D2B79F5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  int(n) { return Math.floor(this.rnd() * n) }
+  pick(a) { return a[this.int(a.length)] }
+  say(m, k) { const l = this.S.log; l.push({ m, k: k || '', t: Math.floor(this.S.time) }); if (l.length > 120) l.splice(0, l.length - 120) }
+  get L() { return this.S.levels[this.S.at] }
+  get p() { return this.S.p }
+  get cls() { return CLASSES[this.S.cls] }
+  def(m) { return MON[m.k] }
+  tile(x, y) { const L = this.L; return x < 0 || y < 0 || x >= L.w || y >= L.h ? T.VOID : L.g[y * L.w + x] }
+  mon(x, y) { return this.L.mons.find(m => m.x === x && m.y === y) }
+  byId(id) { return this.L.mons.find(m => m.id === id) }
+  feat(x, y) { return this.L.feats.find(f => f.x === x && f.y === y) }
+  perk(k) { return this.p.perks[k] || 0 }
+  sees(o) { return !!this.vis[o.y * this.L.w + o.x] }
+  era() { const m = /^(\w+):/.exec(this.S.at); return m ? m[1] : null }
+  orbit() { return Math.min(TUNE.orbits, Math.floor(this.S.time / TUNE.orbitTurns) + 1) }
+
+  // -- your numbers
+  ac() { return GEAR[this.p.s].ac + 3 * this.perk('plated') + Math.floor(this.p.xl / 4) }
+  ev() { return 7 + GEAR[this.p.s].ev + 3 * this.perk('dodge') + Math.floor(this.p.xl / 3) }
+  stealth() { return this.cls.st * GEAR[this.p.s].st * (1 + .5 * this.perk('shadow')) }
+  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.p.xl * .55 + 3 * this.perk('brawl') }
+  gunDmg() { return GEAR[this.p.g].dmg + this.cls.gun + this.p.xl * .45 + 3 * this.perk('aim') }
+  hitMelee() { return 11 + GEAR[this.p.w].acc + this.p.xl * .8 + 2 * this.perk('brawl') }
+  hitGun() { return 11 + GEAR[this.p.g].acc + this.p.xl * .8 + 2 * this.perk('aim') }
+  odds(acc, ev) { return clamp(.72 + (acc - 10 - ev * .55 - 2) * .035, .15, .96) }
+  need(xl) { return Math.round(16 * xl * (xl + 1.4) / 2) }
+
+  // ---- levels
+  danger(key) {
+    if (key === 'd1') return 1
+    if (key === 'd2') return 2.1
+    if (key === 'hub') return 2.4
+    if (key === 'dock') return 9
+    return 2.7 + this.S.parts.length * 1.8 + (key.endsWith(':2') ? .8 : 0)
+  }
+
+  stats(k, danger) {
+    const d = MON[k], lv = danger
+    return {
+      hp: Math.max(3, Math.round(d.hp * (7 + 5.4 * lv) * TUNE.monHp)), dmg: d.dm * (4.2 + 1.75 * lv) * TUNE.monDmg,
+      ac: Math.round((d.ac || 0) + lv * .35), ev: d.ev + lv * .35, acc: 11 + lv * .95, xp: Math.max(d.xp ? 1 : 0, Math.round(d.xp * (3 + 2.3 * lv))),
+    }
+  }
+
+  make(k, x, y, extra) {
+    const d = MON[k], s = this.stats(k, this.L.danger)
+    const m = { id: this.S.uid++, k, x, y, hp: s.hp, mhp: s.hp, disp: d.disp, e: 0, aware: false, asleep: false, lx: -1, ly: -1, lost: 0, irk: 0, ...extra }
+    this.L.mons.push(m)
+    return m
+  }
+
+  build(key) {
+    const S = this.S, [name, depthText] = key.split(':'), depth = +depthText || 0
+    const era = depth ? ERAS[name] : null
+    const rnd = mulberry(hash(S.seed + '/' + key))
+    const handmade = !era || era.style === 'station'
+    const b = handmade ? parseMap(MAPS[era ? 'd' + depth : name]) : generate(era, depth, rnd)
+    const info = era || STATION[name]
+    const L = {
+      key, n: era ? era.n : info.n, sub: era ? (depth === 1 ? 'Arrival, ' : 'The ' + era.part + ', ') + era.when : info.sub,
+      w: b.w, h: b.h, g: b.g, seen: new Array(b.w * b.h).fill(0), feats: [], items: [], mons: [],
+      look: era && !(depth === 2 && era.style === 'dunes') ? era.look : era ? 'mine' : info.look,
+      danger: this.danger(key), paid: false, pool: 0, got: 0, born: S.time,
+    }
+    S.levels[key] = L
+    const here = S.at
+    S.at = key
+    const int = n => Math.floor(rnd() * n)
+    const roll = list => { let r = rnd() * list.reduce((a, c) => a + c[1], 0); for (const c of list) if ((r -= c[1]) < 0) return c[0]; return list[0][0] }
+    const taken = new Set()
+    const free = (x, y) => !taken.has(y * L.w + x) && L.g[y * L.w + x] === T.FLOOR
+    const claim = (x, y) => taken.add(y * L.w + x)
+    const entry = b.marks.find(m => m.ch === '<')
+    claim(entry.x, entry.y)
+
+    const native = (k, x, y) => {
+      const d = MON[k], n = d.pack ? 1 + int(d.pack) : 1
+      let placed = 0
+      for (let r = 0; r < 3 && placed < n; r++) for (const [dx, dy] of [[0, 0], ...DIRS]) {
+        const a = x + dx * r, c = y + dy * r
+        if (placed >= n || a < 0 || c < 0 || a >= L.w || c >= L.h || !free(a, c)) continue
+        claim(a, c); placed++
+        const m = this.make(k, a, c, { native: 1, asleep: d.disp === 'h' && rnd() < .5 })
+        L.pool += this.stats(k, L.danger).xp
+        m.hx = a; m.hy = c
+      }
+    }
+    const loot = (x, y) => {
+      const r = rnd(), deep = L.danger / 9
+      let it
+      if (r < .24) {
+        const top = clamp(Math.floor(deep * 3.4 + rnd() * 1.3), 1, 3)
+        it = { gear: this.rollGear(rnd, top) }
+      } else {
+        const k = roll(Object.entries(ITEM).map(([id, v]) => [id, v.w]))
+        it = { k, n: k === 'cells' ? 5 + int(5) : 1 }
+      }
+      claim(x, y); L.items.push({ x, y, ...it })
+    }
+
+    for (const m of b.marks) {
+      const { x, y, ch } = m
+      if (ch === '<') L.feats.push({ x, y, k: key === 'd1' ? 'start' : 'back' })
+      if (ch === '>') { L.feats.push(era && depth === 2 ? { x, y, k: 'part' } : { x, y, k: 'next' }); claim(x, y) }
+      if (ch === 'P') { L.feats.push({ x, y, k: 'part' }); claim(x, y) }
+      if (ch === 'G') { L.feats.push({ x, y, k: 'gate' }); claim(x, y) }
+      if (ch === 'H') { L.feats.push({ x, y, k: 'hatch' }); claim(x, y) }
+      if (ch === 'S') { L.feats.push({ x, y, k: 'shuttle' }); claim(x, y) }
+      if (ch === 'N' && era && depth === 2) { L.feats.push({ x, y, k: 'node' }); claim(x, y) }
+      if (ch === 'c') { L.cache = { x, y } }
+      if (ch === 'a') { L.ally = { x, y } }
+    }
+    for (const m of b.marks) {
+      const { x, y, ch } = m
+      if (!free(x, y)) continue
+      if (ch === 'm') native(roll(info.spawn.h), x, y)
+      if (ch === 'n') native(roll(info.spawn.n), x, y)
+      if (ch === 'f') native(roll(info.spawn.f), x, y)
+      if (ch === 'i') loot(x, y)
+      if (ch === 'W') native('warden', x, y)
+    }
+    if (era) {
+      const goal = L.feats.find(f => f.k === 'part')
+      if (goal) for (const [dx, dy] of DIRS) if (free(goal.x + dx, goal.y + dy)) { native(era.elite, goal.x + dx, goal.y + dy); break }
+    }
+    if (!handmade) {
+      const spots = []
+      for (let i = 0; i < L.g.length; i++) if (L.g[i] === T.FLOOR) spots.push({ x: i % L.w, y: (i / L.w) | 0 })
+      const place = (n, fn, gap) => {
+        for (let i = 0, t = 0; i < n && t < 400; t++) {
+          const s = spots[int(spots.length)]
+          if (!free(s.x, s.y) || cheb(s, entry) < gap) continue
+          fn(s); i++
+        }
+      }
+      place(6 + int(2), s => native(roll(info.spawn.h), s.x, s.y), 9)
+      place(3 + int(2), s => native(roll(info.spawn.n), s.x, s.y), 5)
+      place(1, s => native(roll(info.spawn.f), s.x, s.y), 5)
+      place(5 + int(3), s => loot(s.x, s.y), 3)
+    }
+    // What you changed in the past shows up here.
+    if (key === 'hub') this.applyPast()
+    if (key === 'dock') {
+      const w = L.mons.find(m => m.k === 'warden')
+      if (S.fxs.kestrel) { w.hp = w.mhp = Math.round(w.mhp * .6); w.weak = 1 }
+      if (S.fxs.verdant) this.make('guardian', L.ally.x, L.ally.y, { follow: 1, disp: 'f' })
+    }
+    S.at = here
+    return L
+  }
+
+  rollGear(rnd, top) {
+    const list = Object.keys(GEAR).filter(k => GEAR[k].tier <= top && GEAR[k].tier >= top - 1 && GEAR[k].tier > 0)
+    return list[Math.floor(rnd() * list.length)]
+  }
+
+  // Gate-deck changes can arrive after the deck was first seen.
+  applyPast() {
+    const S = this.S, L = S.levels.hub
+    if (!L) return
+    if (S.fxs.pale && !L.cached) {
+      L.cached = 1
+      const gifts = [{ k: 'stim', n: 2 }, { k: 'stasis', n: 1 }, { k: 'nade', n: 1 }, { k: 'cells', n: 12 }]
+      gifts.forEach((g, i) => L.items.push({ x: L.cache.x - 1 + i % 2 * 2, y: L.cache.y + (i > 1 ? 1 : 0), ...g }))
+    }
+    if (S.fxs.ochre && !L.nurse) {
+      L.nurse = 1
+      const d = MON.medic, hp = 40
+      L.mons.push({ id: S.uid++, k: 'medic', x: L.ally.x, y: L.ally.y, hp, mhp: hp, disp: d.disp, e: 0, aware: false, asleep: false, lx: -1, ly: -1, lost: 0, irk: 0, stay: 1 })
+    }
+  }
+
+  enter(key, via) {
+    const S = this.S, p = this.p
+    const pals = S.at ? this.L.mons.filter(m => m.follow && cheb(m, p) <= 3 && !m.fixedPal) : []
+    if (S.at) this.L.mons = this.L.mons.filter(m => !pals.includes(m) && m.k !== 'turret')
+    if (!S.levels[key]) this.build(key)
+    S.at = key
+    const L = this.L
+    if (key === 'hub') { this.applyPast(); for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.VOID) L.seen[i] = 1 }   // the deck plan is on the wall
+    let f = via === '<' ? L.feats.find(q => q.k === 'back' || q.k === 'start') : L.feats.find(q => q.k === via)
+    p.x = f.x; p.y = f.y
+    const block = this.mon(p.x, p.y)
+    if (block) this.shove(block)
+    for (const m of pals) { m.x = -9; const s = this.near(p.x, p.y, 3); if (s) { m.x = s.x; m.y = s.y; L.mons.push(m) } }
+    for (const m of L.mons) if (!m.follow) { m.aware = false; m.lost = 0 }
+    this.past = []
+    this.look()
+    if (S.paradox && !S.fxs.tomb && !L.echo && key !== 'hub') { L.echo = 1; L.echoAt = S.time + 45 }
+    this.fx.push({ k: 'level' })
+  }
+
+  near(x, y, r) {
+    for (let d = 1; d <= r; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue
+      const a = x + dx, b = y + dy
+      if (PASS[this.tile(a, b)] && !this.mon(a, b) && !(this.p.x === a && this.p.y === b)) return { x: a, y: b }
+    }
+    return null
+  }
+  shove(m) { const s = this.near(m.x, m.y, 5); if (s) { m.x = s.x; m.y = s.y } }
+
+  // ---- sight: symmetric enough shadowcasting, radius 8
+  look() {
+    const L = this.L, { x: px, y: py } = this.p
+    const vis = this.vis = new Uint8Array(L.w * L.h)
+    const light = (x, y) => { const i = y * L.w + x; vis[i] = 1; L.seen[i] = 1 }
+    light(px, py)
+    const cast = (row, s0, s1, xx, xy, yx, yy) => {
+      if (s0 < s1) return
+      let next = s0
+      for (let i = row; i <= SIGHT; i++) {
+        let blocked = false
+        for (let dx = -i, dy = -i; dx <= 0; dx++) {
+          const l = (dx - .5) / (dy + .5), r = (dx + .5) / (dy - .5)
+          if (s0 < r) continue
+          if (s1 > l) break
+          const x = px + dx * xx + dy * xy, y = py + dx * yx + dy * yy
+          if (x < 0 || y < 0 || x >= L.w || y >= L.h) continue
+          if (dx * dx + dy * dy <= SIGHT * SIGHT + 4) light(x, y)
+          const op = OPAQUE[L.g[y * L.w + x]]
+          if (blocked) { if (op) next = r; else { blocked = false; s0 = next } }
+          else if (op && i < SIGHT) { blocked = true; cast(i + 1, s0, l, xx, xy, yx, yy); next = r }
+        }
+        if (blocked) break
+      }
+    }
+    for (const [a, b, c, d] of [[1, 0, 0, 1], [0, 1, 1, 0], [0, -1, 1, 0], [-1, 0, 0, 1], [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1]]) cast(1, 1, 0, a, b, c, d)
+    this.dist = null
+  }
+
+  // Clear shot between two cells.
+  clear(a, b) {
+    const n = cheb(a, b)
+    for (let i = 1; i < n; i++) {
+      const t = this.tile(Math.round(a.x + (b.x - a.x) * i / n), Math.round(a.y + (b.y - a.y) * i / n))
+      if (t === T.WALL || t === T.DOOR || t === T.TREE || t === T.GLASS || t === T.BLOCK || t === T.VOID) return false
+    }
+    return true
+  }
+
+  // Steps to a goal for walkers. kind: 0 no doors, 1 opens doors, 2 flies as well.
+  field(goal, kind, limit = 60) {
+    const L = this.L, d = new Int16Array(L.w * L.h).fill(-1), q = [goal.y * L.w + goal.x]
+    d[q[0]] = 0
+    for (let i = 0; i < q.length; i++) {
+      const c = q[i]
+      if (d[c] >= limit) break
+      const x = c % L.w, y = (c / L.w) | 0
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h) continue
+        const n = ny * L.w + nx
+        if (d[n] < 0 && this.walk(L.g[n], kind)) { d[n] = d[c] + 1; q.push(n) }
+      }
+    }
+    return d
+  }
+  walk(t, kind) { return t === T.FLOOR || t === T.OPEN || (t === T.DOOR && kind >= 1) || ((t === T.WATER || t === T.LAVA) && kind >= 2) }
+  kind(m) { const d = this.def(m); return d.fly ? (d.door ? 2 : 3) : d.door ? 1 : 0 }
+  toPlayer(kind) {
+    this.dist = this.dist || {}
+    return this.dist[kind] || (this.dist[kind] = kind === 3 ? this.fieldFly(this.p) : this.field(this.p, kind))
+  }
+  fieldFly(goal) {   // flies, cannot open doors
+    const keep = this.walk
+    this.walk = t => t === T.FLOOR || t === T.OPEN || t === T.WATER || t === T.LAVA
+    const f = this.field(goal, 3)
+    this.walk = keep
+    return f
+  }
+
+  // ---- doing things. Every action returns true when it used your turn.
+  begin() {
+    if (this.S.over || this.S.prompt) return false
+    if (this.keepPast) {
+      this.past.push(JSON.stringify({ ...this.S, levels: { [this.S.at]: this.L } }))
+      if (this.past.length > TUNE.rewindTurns + 1) this.past.shift()
+    }
+    return true
+  }
+  cancel() { if (this.keepPast) this.past.pop(); return false }
+
+  move(dx, dy) {
+    if (!this.begin()) return false
+    const p = this.p, x = p.x + dx, y = p.y + dy, m = this.mon(x, y), t = this.tile(x, y)
+    if (m) {
+      const d = this.def(m)
+      if (m.disp === 'h') { this.strike(m); return this.end() }
+      if (m.disp === 'f' && d.role && !m.used && !m.follow) { this.talk(m); return this.end() }
+      if (d.huge || d.fixed || m.stun) { this.say(`The ${d.n} is not going to move for you.`); return this.cancel() }
+      m.x = p.x; m.y = p.y   // squeeze past
+      if (d.terr) m.irk += 1
+    } else if (!PASS[t]) return this.cancel()
+    p.x = x; p.y = y
+    if (t === T.DOOR) { this.L.g[y * this.L.w + x] = T.OPEN; this.noise(3) }
+    this.pickup()
+    return this.end()
+  }
+  wait() { if (!this.begin()) return false; return this.end() }
+
+  attack(id) {   // on purpose, whoever it is
+    const m = this.byId(id)
+    if (!m || cheb(m, this.p) > 1 || !this.begin()) return false
+    this.strike(m)
+    return this.end()
+  }
+
+  fire(id) {
+    const m = this.byId(id), p = this.p
+    if (!m || !this.sees(m) || !this.clear(p, m)) { this.say('No clear shot.'); return false }
+    if (!(p.items.cells > 0)) { this.say('No power cells left.', 'bad'); return false }
+    if (!this.begin()) return false
+    p.items.cells--
+    this.shoot(m, 1)
+    this.noise(9)
+    return this.end()
+  }
+  shoot(m, mult) {
+    const p = this.p, g = GEAR[p.g]
+    this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#9ff3ff' })
+    this.provoke(m)
+    if (this.rnd() > this.odds(this.hitGun() - (cheb(m, p) > 6 ? 2 : 0), this.stats(m.k, this.L.danger).ev) && !m.asleep) { this.say(`Your shot misses the ${this.def(m).n}.`); return }
+    this.hurt(m, this.roll(this.gunDmg() * mult * (m.asleep ? 1.5 : 1)), 'You shoot')
+    if (g.stun && this.rnd() < g.stun && m.hp > 0 && !this.def(m).boss) m.stun = 2
+  }
+  roll(max) { return 1 + Math.floor(max * (.35 + .65 * (this.rnd() + this.rnd()) / 2 * 1.25)) }
+
+  strike(m) {
+    const p = this.p, w = GEAR[p.w], quiet = m.disp !== 'f' && (!m.aware || m.stun)
+    this.provoke(m)
+    this.noise(4)
+    this.fx.push({ k: 'hit', x: m.x, y: m.y, c: '#fff' })
+    if (!quiet && this.rnd() > this.odds(this.hitMelee(), this.stats(m.k, this.L.danger).ev)) { this.say(`You miss the ${this.def(m).n}.`); return }
+    let mult = 1
+    if (quiet) mult = (m.asleep ? 2 : 1.5) * (w.stab || 1)
+    this.hurt(m, this.roll(this.meleeDmg() * mult), quiet ? 'You catch out' : 'You hit')
+    if (w.stun && this.rnd() < w.stun && m.hp > 0 && !this.def(m).boss) { m.stun = 2; this.say(`The ${this.def(m).n} is stunned.`, 'good') }
+  }
+
+  provoke(m) {
+    this.p.cloak = 0
+    m.asleep = false; m.aware = true; m.lx = this.p.x; m.ly = this.p.y; m.lost = 0
+    if (m.disp === 'h') return
+    m.follow = 0
+    for (const o of this.L.mons) if (o === m || (o.k === m.k && o.disp !== 'h' && cheb(o, m) <= 8)) { o.disp = 'h'; o.aware = true; o.asleep = false; o.follow = 0; o.lx = this.p.x; o.ly = this.p.y }
+    this.say(`The ${this.def(m).n} was not your enemy. It is now.`, 'bad')
+  }
+
+  hurt(m, dmg, verb, byPal) {
+    const d = this.def(m), s = this.stats(m.k, this.L.danger)
+    const ac = m.weak ? s.ac * .6 : s.ac
+    dmg = Math.max(1, dmg - Math.floor(this.rnd() * (ac + 1)))
+    m.hp -= dmg
+    this.fx.push({ k: 'num', x: m.x, y: m.y, n: dmg, c: '#ffe9a8' })
+    if (m.hp > 0) { if (verb) this.say(`${verb} the ${d.n} for ${dmg}.`); return }
+    this.L.mons.splice(this.L.mons.indexOf(m), 1)
+    this.fx.push({ k: 'die', x: m.x, y: m.y, tile: d.t })
+    this.S.stats.kills++
+    if (m.follow || m.k === 'turret') { this.say(`${d.n === 'your turret' ? 'Your turret' : 'The ' + d.n} is destroyed.`, 'bad'); return }
+    this.say(`${byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
+    if (d.boss) this.say('The docking ring goes quiet. The shuttle is yours.', 'time')
+    if (m.native) {
+      if (MON[m.k].disp === 'f') { this.L.pool -= s.xp; this.say('There is no credit for killing a friend.', 'bad') }
+      else { this.L.got += s.xp; this.gain(s.xp) }
+    }
+  }
+
+  noise(r) {
+    for (const m of this.L.mons) {
+      if (m.disp !== 'h' || m.aware) continue
+      const d = cheb(m, this.p)
+      if (d <= r && this.rnd() < .55 / Math.max(1, this.stealth() * .8) && this.toPlayer(2)[m.y * this.L.w + m.x] <= r * 1.6) { m.asleep = false; this.notice(m) }
+    }
+  }
+  notice(m) {
+    if (m.aware) return
+    m.aware = true; m.asleep = false; m.lx = this.p.x; m.ly = this.p.y; m.lost = 0
+    if (this.sees(m)) this.fx.push({ k: 'alert', x: m.x, y: m.y })
+    if (this.def(m).mind >= 2) for (const o of this.L.mons) if (o.k === m.k && o.disp === 'h' && !o.aware && cheb(o, m) <= 6) this.notice(o)
+  }
+
+  // ---- experience. Every creature is worth the same whether you beat it or slip by.
+  gain(n) {
+    const p = this.p
+    p.xp += n
+    while (p.xl < 20 && p.xp >= this.need(p.xl)) {
+      p.xl++
+      const up = 5 + (this.S.cls === 'marine' ? 1 : 0)
+      p.mhp += up; p.hp += up
+      if (p.xl % 3 === 0) { p.men++; p.en++ }
+      if (p.xl % 2 === 0) p.owed++
+      this.say(`You are now level ${p.xl}.`, 'good')
+      this.fx.push({ k: 'level-up' })
+    }
+  }
+  settle(L) {
+    if (L.paid) return
+    L.paid = true
+    const rest = Math.max(0, L.pool - L.got), left = L.mons.filter(m => m.native).length
+    const calm = L.mons.filter(m => m.native && m.disp !== 'h').length
+    if (!rest) return
+    this.S.stats.bypassed += left - calm; this.S.stats.spared += calm
+    L.got = L.pool
+    this.say(`Level cleared. ${left} creature${left === 1 ? '' : 's'} left behind you, full credit: +${rest} XP.`, 'good')
+    this.gain(rest)
+  }
+
+  // ---- things on the floor
+  pickup() {
+    const L = this.L, p = this.p, i = L.items.findIndex(t => t.x === p.x && t.y === p.y)
+    if (i < 0) return
+    const it = L.items.splice(i, 1)[0]
+    this.take(it)
+    this.fx.push({ k: 'pick' })
+  }
+  take(it) {
+    const p = this.p
+    if (it.gear) {
+      const g = GEAR[it.gear]
+      if (p.pack.includes(it.gear) || [p.w, p.g, p.s].includes(it.gear)) { p.items.cells = (p.items.cells || 0) + 4; this.say(`Spare ${g.n}, stripped for 4 power cells.`); return }
+      p.pack.push(it.gear)
+      this.say(`You pick up the ${g.n}. Open your pack to equip it.`, 'item')
+    } else if (it.k === 'chrono') { this.S.rewinds++; this.say('A chrono cell. One more rewind.', 'time') }
+    else { p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`You pick up ${it.n > 1 ? it.n + ' ' : 'a '}${ITEM[it.k].n}.`, 'item') }
+  }
+  equip(k) {
+    const p = this.p, i = p.pack.indexOf(k), slot = GEAR[k] && GEAR[k].slot
+    if (i < 0 || !this.begin()) return false
+    p.pack[i] = p[slot]; p[slot] = k
+    this.say(`You ready the ${GEAR[k].n}.`)
+    if (slot === 's') { this.end(); if (!this.S.over) this.end(); return true }
+    return this.end()
+  }
+
+  use(k, id) {
+    const p = this.p, S = this.S
+    if (!(p.items[k] > 0) || k === 'cells') return false
+    let m = id ? this.byId(id) : null
+    if (ITEM[k].target && (!m || !this.sees(m))) { this.say('Pick a target in sight first.'); return false }
+    if (k === 'ration' && (this.def(m).life !== 'beast' || this.def(m).elite || m.follow || cheb(m, p) > 5)) { this.say(m.follow ? 'It is already with you.' : 'It is not interested, or too far away.'); return false }
+    if (k === 'nade' && !this.clear(p, m)) { this.say('No clear throw.'); return false }
+    if (!this.begin()) return false
+    p.items[k]--
+    if (k === 'stim') { this.heal(p.mhp * (.5 + .15 * this.perk('medic')) + 6); p.poison = p.burn = 0; this.say('The stim floods in. You feel much better.', 'good') }
+    if (k === 'blink') this.blink(99)
+    if (k === 'stasis') {
+      for (const o of this.L.mons) if (this.sees(o) && !o.follow) o.stun = this.def(o).boss ? 2 : 5
+      this.say('The air sets like glass. Everything but you stops.', 'time'); this.fx.push({ k: 'flash', c: '#7fd8ff' })
+    }
+    if (k === 'nade') {
+      this.fx.push({ k: 'boom', x: m.x, y: m.y }); this.noise(14)
+      for (const o of this.L.mons.filter(o => cheb(o, m) <= 1)) { if (o.follow) continue; this.provoke(o); this.hurt(o, 9 + this.roll(8 + this.L.danger * 3.2), 'The blast hits') }
+      if (cheb(p, m) <= 1) this.wound(4 + this.int(6), 'your own frag charge')
+    }
+    if (k === 'cloak') { p.cloak = 16; for (const o of this.L.mons) if (o.disp === 'h') { o.aware = false; o.lost = 0 }; this.say('You fade out.', 'good') }
+    if (k === 'scan') {
+      const L = this.L
+      for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.WALL && L.g[i] !== T.VOID) { L.seen[i] = 1; for (const [dx, dy] of DIRS) { const n = i + dx + dy * L.w; if (n >= 0 && n < L.g.length) L.seen[n] = 1 } }
+      L.scan = S.time + 60
+      this.say('The level draws itself on your visor.', 'good')
+    }
+    if (k === 'ration') {
+      if (m.disp === 'h') { m.disp = 'n'; m.aware = false; m.irk = -30; this.say(`The ${this.def(m).n} eats and loses interest in you.`, 'good') }
+      else { m.disp = 'f'; m.follow = 1; m.used = 1; this.say(`The ${this.def(m).n} decides to come with you.`, 'good') }
+    }
+    return this.end()
+  }
+  heal(n) { const p = this.p; n = Math.round(Math.min(n, p.mhp - p.hp)); p.hp += n; if (n > 0) this.fx.push({ k: 'num', x: p.x, y: p.y, n: '+' + n, c: '#9dffb0' }) }
+
+  // Move to the visible floor cell furthest from anything hostile.
+  blink(range) {
+    const L = this.L, p = this.p, foes = L.mons.filter(m => m.disp === 'h' && this.sees(m))
+    let best = null, score = -1
+    for (let y = Math.max(0, p.y - SIGHT); y <= Math.min(L.h - 1, p.y + SIGHT); y++) for (let x = Math.max(0, p.x - SIGHT); x <= Math.min(L.w - 1, p.x + SIGHT); x++) {
+      const c = { x, y }
+      if (!this.sees(c) || !PASS[this.tile(x, y)] || this.mon(x, y) || cheb(c, p) > range || cheb(c, p) < 2) continue
+      const s = Math.min(99, ...foes.map(f => cheb(f, c) + (this.clear(f, c) ? 0 : 2))) + this.rnd()
+      if (s > score) { score = s; best = c }
+    }
+    if (!best) { this.say('Nowhere to go.'); return }
+    this.fx.push({ k: 'blink', x: p.x, y: p.y, tx: best.x, ty: best.y })
+    p.x = best.x; p.y = best.y
+    this.say('Space folds. You are somewhere else.', 'time')
+    this.pickup()
+  }
+
+  ability(id) {
+    const p = this.p, ab = this.cls.ab, m = id ? this.byId(id) : null
+    if (p.en < ab.c) { this.say(`${ab.n} needs ${ab.c} energy.`); return false }
+    if (ab.target && (!m || !this.sees(m) || !this.clear(p, m))) { this.say('Pick a target in clear sight first.'); return false }
+    if (this.S.cls === 'xeno' && (m.disp !== 'h' || this.def(m).elite || !['beast', 'person'].includes(this.def(m).life))) { this.say('Pacify will not work on that.'); return false }
+    const spot = this.S.cls === 'engineer' ? this.near(p.x, p.y, 2) : 1
+    if (!spot || !this.begin()) return false
+    p.en -= ab.c
+    if (this.S.cls === 'marine') { for (let i = 0; i < 3 && m.hp > 0; i++) this.shoot(m, .8); this.noise(10) }
+    if (this.S.cls === 'engineer') { this.make('turret', spot.x, spot.y, { disp: 'f', used: 1, until: this.S.time + 25, aware: true }); this.say('The turret unfolds and starts tracking.', 'good') }
+    if (this.S.cls === 'xeno') {
+      const chance = clamp(.5 + (1 - m.hp / m.mhp) * .5 + p.xl * .015 - this.L.danger * .02, .2, .95)
+      this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#a8ffb8' })
+      if (this.rnd() < chance) { m.disp = 'n'; m.aware = false; m.asleep = false; m.irk = -40; this.say(`The ${this.def(m).n} settles. It no longer wants you dead.`, 'good') }
+      else { this.notice(m); this.say(`The ${this.def(m).n} shakes it off.`, 'bad') }
+    }
+    if (this.S.cls === 'ghost') { this.blink(6); p.cloak = Math.max(p.cloak, 4); for (const o of this.L.mons) if (o.disp === 'h' && cheb(o, p) > 1) o.aware = false }
+    return this.end()
+  }
+
+  // ---- talking
+  talk(m) {
+    const d = this.def(m), S = this.S
+    S.stats.talked++
+    m.gave = (m.gave || 0) + 1
+    m.used = m.gave > this.perk('envoy') ? 1 : 0
+    if (d.role === 'heal') { this.heal(this.p.mhp); this.p.poison = this.p.burn = 0; this.p.en = this.p.men; this.say(`The ${d.n} sees to your wounds. You feel whole again.`, 'good') }
+    if (d.role === 'guide') {
+      const L = this.L
+      for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.VOID) L.seen[i] = 1
+      L.scan = S.time + 40
+      this.say(`The ${d.n} marks everything it knows on your map.`, 'good')
+    }
+    if (d.role === 'join') { m.follow = 1; m.used = 1; this.say(`The ${d.n} falls in beside you.`, 'good') }
+    if (d.role === 'gift') {
+      const opts = [], pool = ['stim', 'stasis', 'nade', 'blink', 'cloak', 'cells', 'ration', 'scan']
+      while (opts.length < 2) { const k = this.pick(pool); if (!opts.some(o => o.k === k)) opts.push({ k, n: k === 'cells' ? 12 : k === 'stim' ? 2 : 1 }) }
+      opts.push({ gear: this.rollGear(() => this.rnd(), clamp(Math.floor(this.L.danger / 2.6), 1, 3)) })
+      S.prompt = { k: 'gift', who: d.n, opts }
+    }
+  }
+  choose(i) {
+    const S = this.S, q = S.prompt
+    if (!q || !q.opts[i]) return false
+    S.prompt = null
+    this.take(q.opts[i])
+    return true
+  }
+  perkChoices() {
+    const all = Object.keys(PERKS), r = mulberry(hash(this.S.seed + 'perk' + (this.p.xl * 7 + this.p.owed + Object.values(this.p.perks).reduce((a, b) => a + b, 0) * 31)))
+    const out = []
+    while (out.length < 3) { const k = all[Math.floor(r() * all.length)]; if (!out.includes(k) && !(k === 'envoy' && this.perk(k)) && !(this.perk(k) >= 3)) out.push(k) }
+    return out
+  }
+  takePerk(k) {
+    const p = this.p
+    if (!p.owed || !this.perkChoices().includes(k)) return false
+    p.owed--
+    p.perks[k] = (p.perks[k] || 0) + 1
+    if (k === 'tough') { p.mhp += 12; p.hp += 12 }
+    if (k === 'cap') { p.men += 4; p.en += 4 }
+    if (k === 'chrono') this.S.rewinds++
+    this.say(`${PERKS[k].n}. ${PERKS[k].d}`, 'good')
+    return true
+  }
+
+  // ---- gates, lifts and the way out
+  interact(arg) {
+    const f = this.feat(this.p.x, this.p.y), S = this.S
+    if (!f || S.over || S.prompt) return false
+    if (f.k === 'next') {
+      this.settle(this.L)
+      const at = S.at
+      this.enter(at === 'd1' ? 'd2' : at === 'd2' ? 'hub' : this.era() + ':2', '<')
+      return this.after(5)
+    }
+    if (f.k === 'back') {
+      const at = S.at
+      if (at === 'd2') { this.enter('d1', 'next'); return this.after(5) }
+      if (at === 'hub') { this.enter('d2', 'next'); return this.after(5) }
+      if (at === 'dock') { this.enter('hub', 'hatch'); return this.after(5) }
+      if (at.endsWith(':1')) { this.enter('hub', 'gate'); this.say('The gate lets you go. Kestrel again.', 'time'); return this.after(5) }
+      if (this.L.taken) { this.settle(this.L); this.enter('hub', 'gate'); this.say(`The rift drops you back on Kestrel with the ${ERAS[S.parts[S.parts.length - 1]].part}.`, 'time'); this.pastNews(); return this.after(5) }
+      this.enter(this.era() + ':1', 'next'); return this.after(5)
+    }
+    if (f.k === 'gate') {
+      if (!arg || !ERAS[arg] || S.parts.includes(arg)) return false
+      this.settle(this.L)
+      if (!S.visited.includes(arg)) S.visited.push(arg)
+      this.enter(arg + ':1', '<')
+      this.say(`${ERAS[arg].when}. ${ERAS[arg].d}`, 'time')
+      return this.after(5)
+    }
+    if (f.k === 'part') {
+      if (this.L.taken) return false
+      if (!this.begin()) return false
+      const e = this.era()
+      this.L.taken = 1; S.parts.push(e)
+      this.say(`You have the ${ERAS[e].part}. The way you came in tears open: get back to the rift.`, 'time')
+      for (const m of this.L.mons) {
+        if (m.disp === 'h' && cheb(m, this.p) <= 12) { m.asleep = false; this.notice(m) }
+        if (m.k === 'ushabti' || (m.k === 'guard')) { if (cheb(m, this.p) <= 8) { m.disp = 'h'; m.aware = true } }
+      }
+      this.fx.push({ k: 'flash', c: ERAS[e].hue })
+      return this.end()
+    }
+    if (f.k === 'node') {
+      const e = this.era()
+      if (S.fxs[e]) return false
+      if (!this.begin()) return false
+      S.fxs[e] = 1; f.done = 1
+      if (e === 'cinder') S.limit += TUNE.orbitTurns
+      this.say(`${ERAS[e].node}. ${ERAS[e].fx}`, 'time')
+      this.fx.push({ k: 'flash', c: ERAS[e].hue })
+      return this.end()
+    }
+    if (f.k === 'hatch') {
+      if (S.parts.length < 3) { this.say(`The docking hatch needs three parts. You have ${S.parts.length}.`, 'time'); return false }
+      this.settle(this.L)
+      this.enter('dock', '<')
+      this.say('Three parts from three pasts. The shuttle is across the ring, and the Warden is awake enough to mind.', 'time')
+      return this.after(5)
+    }
+    if (f.k === 'shuttle') {
+      if (S.launch) return false
+      if (!this.begin()) return false
+      S.launch = TUNE.launchTurns
+      this.say(`The parts lock in. Launch in ${S.launch}. Stay by the shuttle.`, 'time')
+      for (const m of this.L.mons) if (m.disp === 'h') { m.asleep = false; m.aware = true; m.lx = this.p.x; m.ly = this.p.y; m.lost = -40 }
+      this.noise(30)
+      return this.end()
+    }
+    return false
+  }
+  pastNews() {
+    const S = this.S
+    if (S.fxs.pale && !S.fxs.toldP) { S.fxs.toldP = 1; this.say('By the gate sits a crate four hundred years old, with your handwriting on it.', 'time') }
+    if (S.fxs.ochre && !S.fxs.toldO) { S.fxs.toldO = 1; this.say('Someone in ochre colours is waiting by the gate with a med kit.', 'time') }
+  }
+  after(turns) { this.S.time += turns; this.look(); this.clock(); return true }
+
+  // ---- rewind
+  canRewind() { return this.S.rewinds > 0 && this.past.length > 0 && !(this.S.over && this.S.over.k !== 'dead') }
+  rewind() {
+    if (!this.canRewind()) return false
+    const old = JSON.parse(this.past[0]), now = this.S
+    old.levels = { ...now.levels, ...old.levels }
+    old.rng = (now.rng ^ 0x9e3779b9) | 0     // the past is open again, so the dice are new
+    old.rewinds = now.rewinds - 1
+    old.paradox = now.paradox + 1
+    old.stats = { ...old.stats, rewinds: now.stats.rewinds + 1 }
+    this.S = old
+    this.past = []
+    this.look()
+    this.say('Time snaps back. Something noticed the seam.', 'time')
+    if (!old.fxs.tomb) { this.L.echo = 1; this.L.echoAt = old.time + 25 }
+    this.fx.push({ k: 'rewind' })
+    return true
+  }
+
+  // ---- damage to you
+  wound(n, by) {
+    const p = this.p
+    if (this.S.over) return
+    p.hp -= n
+    this.fx.push({ k: 'num', x: p.x, y: p.y, n, c: '#ff8a7a' }, { k: 'ouch', n })
+    if (p.hp <= 0) { p.hp = 0; this.finish('dead', by) }
+  }
+  finish(k, by) {
+    const S = this.S
+    if (S.over) return
+    S.over = { k, by, turn: Math.floor(S.time), at: S.at }
+    if (k === 'dead') this.say(`You die, killed by ${by}.`, 'bad')
+    if (k === 'burn') this.say('Kestrel meets the atmosphere. So do you.', 'bad')
+    if (k === 'won') this.say('The clamps let go. Kestrel falls away behind you, and you are out.', 'time')
+  }
+
+  // ---- end of your turn: time passes and everyone else moves
+  end() {
+    const S = this.S, p = this.p
+    let cost = 1 - .08 * this.perk('quick')
+    if (p.slow > 0) cost *= 1.4
+    S.time += cost
+    if (p.cloak > 0) p.cloak = Math.max(0, p.cloak - cost)
+    if (p.slow > 0) p.slow = Math.max(0, p.slow - cost)
+    if (p.poison > 0) { p.poison = Math.max(0, p.poison - cost); if (p.hp > 1) this.wound(1 + Math.floor(this.L.danger / 4), 'venom') }
+    if (p.burn > 0) { p.burn = Math.max(0, p.burn - cost); this.wound(1 + Math.floor(this.L.danger / 3.5), 'burns') }
+    if (S.over) return true
+    this.dist = null
+    this.look()
+    for (const m of this.L.mons.slice()) {
+      if (S.over) break
+      if (m.hp <= 0) continue
+      if (m.until && S.time > m.until) { this.L.mons.splice(this.L.mons.indexOf(m), 1); this.say('Your turret runs dry and folds up.'); continue }
+      m.e += cost * this.def(m).sp / 10
+      while (m.e >= 1 && m.hp > 0 && !S.over) { m.e -= 1; this.think(m) }
+    }
+    if (S.over) return true
+    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * (1 + .3 * this.perk('medic'))))
+    p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')))
+    const L = this.L
+    if (L.echo === 1 && S.time > L.echoAt) {
+      L.echo = 2
+      const back = L.feats.find(f => f.k === 'back' || f.k === 'start')
+      const spot = this.near(back.x, back.y, 4)
+      if (spot && !S.fxs.tomb) { const m = this.make('echo', spot.x, spot.y, { aware: true, lost: -200, lx: p.x, ly: p.y }); this.say(this.sees(m) ? 'You step out of nothing, wearing your own face.' : 'Somewhere on this level, you hear your own footsteps.', 'bad') }
+    }
+    if (S.launch && S.at === 'dock') this.countdown()
+    this.clock()
+    return true
+  }
+  countdown() {
+    const S = this.S, near = this.L.feats.some(f => f.k === 'shuttle' && cheb(f, this.p) <= 2)
+    if (!near) { if (!S.held) this.say('The launch sequence holds. Get back to the shuttle.', 'bad'); S.held = 1; return }
+    S.held = 0
+    S.launch--
+    if (S.launch <= 0) { this.finish('won'); return }
+    if (S.launch % 5 === 0) {
+      this.say(`Launch in ${S.launch}.`, 'time')
+      const f = this.pick(this.L.feats.filter(q => q.k === 'shuttle')), s = this.near(f.x + (this.rnd() < .5 ? -6 : 6), f.y - 1, 4)
+      if (s) { this.make('keeper', s.x, s.y, { aware: true, lost: -40, lx: this.p.x, ly: this.p.y }); this.say('A peacekeeper drops from the ceiling rail.', 'bad') }
+    }
+  }
+  clock() {
+    const S = this.S, o = Math.floor(S.time / TUNE.orbitTurns)
+    if (S.time >= S.limit) { this.finish('burn', 'the atmosphere'); return }
+    if (o > (S.toll || 0)) {
+      S.toll = o
+      const left = Math.ceil((S.limit - S.time) / TUNE.orbitTurns)
+      this.say(left === 1 ? 'Last orbit. The hull is singing.' : `Another orbit gone. ${left} left.`, left < 3 ? 'bad' : 'time')
+    }
+  }
+
+  // ---- creature minds
+  think(m) {
+    const d = this.def(m), p = this.p
+    if (m.stun > 0) { m.stun--; return }
+    if (d.fixed || (m.follow && m.disp === 'f')) return this.ally(m)
+    if (m.disp === 'n') return this.graze(m)
+    if (m.disp === 'f') { if (!m.stay && this.rnd() < .25) this.wander(m, 3); return }
+
+    const gap = cheb(m, p), sight = this.sees(m) && !(p.cloak > 0 && gap > 1)
+    if (!m.aware) {
+      if (sight && gap <= SIGHT) {
+        const base = (m.asleep ? .05 : .26) * (1.35 - gap / 10) / this.stealth()
+        if (this.rnd() < base) { this.notice(m); return }
+      }
+      if (!m.asleep && this.rnd() < .5) this.wander(m, 7)
+      return
+    }
+    // Allies in reach are fair game.
+    const pal = this.L.mons.find(o => o.disp === 'f' && (o.follow || o.k === 'turret') && cheb(o, m) <= 1)
+    if (pal && (gap > 1 || this.rnd() < .4)) return this.bitePal(m, pal)
+
+    if (sight) { m.lx = p.x; m.ly = p.y; m.lost = Math.min(m.lost, 0) } else m.lost++
+    const memory = [2, 6, 22, 26, 60][d.mind]
+    if (m.lost > memory) { m.aware = false; m.lost = 0; return }
+
+    const hurt = m.hp / m.mhp
+    if (d.mind === 0) { if (hurt < .3 && gap < 5) return this.away(m); if (gap <= 1 && sight) return this.bite(m); return this.rnd() < .65 && sight ? this.chase(m) : this.wander(m, 9) }
+    if (d.mind === 3 && hurt < .28 && !m.rallied && gap > 1) { if (this.rnd() < .02) m.rallied = 1; if (this.away(m)) { m.hp = Math.min(m.mhp, m.hp + m.mhp * .015); return } }
+    if (d.mind === 4) {
+      m.cd = (m.cd || 6) - 1
+      if (d.calls && m.cd <= 0 && sight && this.L.mons.filter(o => o.k === d.calls && cheb(o, m) < 12).length < 3) {
+        m.cd = d.boss ? 12 : 16
+        const s = this.near(m.x, m.y, 3)
+        if (s) { this.make(d.calls, s.x, s.y, { aware: true, lx: p.x, ly: p.y }); this.say(`${d.n[0].toUpperCase() + d.n.slice(1)} calls, and a ${MON[d.calls].n} answers.`, 'bad'); return }
+      }
+      if (d.boss && gap > 3 && sight && m.cd % 6 === 3) {   // close the gap
+        const s = this.near(p.x, p.y, 1)
+        if (s) { this.fx.push({ k: 'blink', x: m.x, y: m.y, tx: s.x, ty: s.y }); m.x = s.x; m.y = s.y; this.say('The Warden crosses the room without using it.', 'bad'); return }
+      }
+    }
+    if (gap <= 1 && sight) { if (d.rng && d.mind === 3 && this.rnd() < .3 && this.away(m)) return; return this.bite(m) }
+    if (d.rng && sight && gap <= d.rng && this.clear(m, p) && this.rnd() < (d.mind === 4 ? .45 : .6)) return this.spit(m)
+    if (d.rng && d.mind === 3 && sight && gap < 3 && this.rnd() < .4 && this.away(m)) return
+    this.chase(m)
+  }
+
+  graze(m) {
+    const d = this.def(m), gap = cheb(m, this.p)
+    if (d.terr && !this.perk('envoy') && this.sees(m) && !this.p.cloak) {
+      if (gap <= 2) m.irk += gap <= 1 ? 1.5 : 1; else m.irk = Math.max(Math.min(m.irk, 0), m.irk - .5)
+      if (m.irk >= 3 && !m.warned) { m.warned = 1; this.say(`The ${d.n} is watching you. Back away.`, 'bad'); this.fx.push({ k: 'alert', x: m.x, y: m.y, c: '#ffd24a' }) }
+      if (m.irk >= 9) { m.disp = 'h'; m.aware = true; m.lx = this.p.x; m.ly = this.p.y; this.say(`The ${d.n} has had enough of you.`, 'bad'); return }
+      if (gap <= 3) return
+    }
+    if (this.rnd() < .22) this.wander(m, 5)
+  }
+
+  ally(m) {
+    const d = this.def(m), foes = this.L.mons.filter(o => o.disp === 'h' && this.sees(o) && (o.aware || cheb(o, this.p) <= 3))
+    foes.sort((a, b) => cheb(a, m) - cheb(b, m))
+    const f = foes[0]
+    if (f) {
+      const g = cheb(f, m), s = this.stats(m.k, this.L.danger)
+      if (g <= 1 || (d.rng && g <= d.rng && this.clear(m, f))) {
+        if (g > 1) this.fx.push({ k: 'shot', x: m.x, y: m.y, tx: f.x, ty: f.y, c: d.col })
+        if (this.rnd() < this.odds(s.acc, this.stats(f.k, this.L.danger).ev)) { f.asleep = false; f.aware = true; this.hurt(f, this.roll(s.dmg), 0, 1) }
+        return
+      }
+      if (!d.fixed && g <= 7) return this.toward(m, f)
+    }
+    if (d.fixed) return
+    const gap = cheb(m, this.p)
+    if (gap > 2) this.chase(m); else if (m.hp < m.mhp && this.rnd() < .3) m.hp++
+  }
+
+  bitePal(m, pal) {
+    const s = this.stats(m.k, this.L.danger)
+    if (this.rnd() > this.odds(s.acc, this.stats(pal.k, this.L.danger).ev)) return
+    this.hurt(pal, this.roll(s.dmg), 0)
+  }
+
+  bite(m) {
+    const d = this.def(m), s = this.stats(m.k, this.L.danger)
+    this.fx.push({ k: 'lunge', id: m.id, x: this.p.x, y: this.p.y })
+    this.land(m, d, s, s.dmg, 'hits')
+  }
+  spit(m) {
+    const d = this.def(m), s = this.stats(m.k, this.L.danger)
+    this.fx.push({ k: 'shot', x: m.x, y: m.y, tx: this.p.x, ty: this.p.y, c: d.col })
+    this.land(m, d, s, s.dmg * .8, 'shoots')
+  }
+  land(m, d, s, max, verb) {
+    const name = /^(the|your) /.test(d.n) ? d.n[0].toUpperCase() + d.n.slice(1) : 'The ' + d.n
+    if (this.rnd() > this.odds(s.acc, this.ev())) { this.say(`${name} misses you.`); return }
+    const n = Math.max(0, this.roll(max) - Math.floor(this.rnd() * (this.ac() + 1)))
+    if (!n) { this.say(`${name} ${verb} you. Your suit takes it.`); return }
+    this.say(`${name} ${verb} you for ${n}.`, 'hurt')
+    const p = this.p
+    if (d.hit && this.rnd() < .35) {
+      if (d.hit === 'slow') p.slow = Math.max(p.slow, 4)
+      if (d.hit === 'poison') p.poison = Math.min(10, p.poison + 4)
+      if (d.hit === 'burn') p.burn = Math.max(p.burn, 3)
+      if (d.hit === 'drain') p.en = Math.max(0, p.en - 2)
+    }
+    this.wound(n, /^(the|your) /.test(d.n) ? d.n : (/^[aeiou]/.test(d.n) ? 'an ' : 'a ') + d.n)
+  }
+
+  // -- moving creatures
+  open(m, x, y) {
+    const t = this.tile(x, y), k = this.kind(m)
+    if (t === T.DOOR ? !(k === 1 || k === 2) : (t === T.WATER || t === T.LAVA) ? k < 2 : !(t === T.FLOOR || t === T.OPEN)) return false
+    return !this.mon(x, y) && !(this.p.x === x && this.p.y === y)
+  }
+  step(m, x, y) {
+    if (this.tile(x, y) === T.DOOR) this.L.g[y * this.L.w + x] = T.OPEN
+    m.x = x; m.y = y
+    return true
+  }
+  wander(m, leash) {
+    const d = this.pick(DIRS), x = m.x + d[0], y = m.y + d[1]
+    if (this.tile(x, y) === T.DOOR) return
+    if (m.hx !== undefined && Math.max(Math.abs(x - m.hx), Math.abs(y - m.hy)) > leash) return
+    if (this.open(m, x, y)) this.step(m, x, y)
+  }
+  chase(m) {
+    const mind = this.def(m).mind, L = this.L
+    if (mind === 1 && !this.sees(m) && m.lx >= 0) return this.toward(m, { x: m.lx, y: m.ly })
+    if (mind === 0) return this.toward(m, this.p)
+    const f = this.toPlayer(this.kind(m))
+    return this.follow(m, f)
+  }
+  follow(m, f) {
+    const L = this.L
+    let best = f[m.y * L.w + m.x], to = null
+    if (best < 0) return this.toward(m, this.p)
+    for (const [dx, dy] of DIRS) {
+      const v = f[(m.y + dy) * L.w + m.x + dx]
+      if (v === undefined || v < 0 || v > best || !this.open(m, m.x + dx, m.y + dy)) continue
+      if (v < best || (!to && this.rnd() < .5)) { best = v; to = [m.x + dx, m.y + dy] }   // equal steps let a pack fan out
+    }
+    return to ? this.step(m, to[0], to[1]) : false
+  }
+  toward(m, o) {
+    let best = Math.hypot(m.x - o.x, m.y - o.y), to = null
+    for (const [dx, dy] of DIRS) {
+      const v = Math.hypot(m.x + dx - o.x, m.y + dy - o.y)
+      if (v < best && this.open(m, m.x + dx, m.y + dy)) { best = v; to = [m.x + dx, m.y + dy] }
+    }
+    return to ? this.step(m, to[0], to[1]) : false
+  }
+  away(m) {
+    const p = this.p
+    let best = Math.hypot(m.x - p.x, m.y - p.y), to = null
+    for (const [dx, dy] of DIRS) {
+      const v = Math.hypot(m.x + dx - p.x, m.y + dy - p.y)
+      if (v > best && this.open(m, m.x + dx, m.y + dy)) { best = v; to = [m.x + dx, m.y + dy] }
+    }
+    return to ? this.step(m, to[0], to[1]) : false
+  }
+
+  // ---- walking helpers for the screen and the test player
+  threats() { return this.L.mons.filter(m => m.disp === 'h' && this.sees(m)) }
+  nearest() { return this.threats().sort((a, b) => cheb(a, this.p) - cheb(b, this.p))[0] || null }
+
+  // First step of the shortest known path to the nearest cell that passes `want`.
+  route(want, unknown) {
+    const L = this.L, p = this.p, from = p.y * L.w + p.x, prev = new Int32Array(L.w * L.h).fill(-2), q = [from]
+    prev[from] = -1
+    const blocked = new Set(L.mons.filter(m => (this.sees(m) || L.scan > this.S.time) && (this.def(m).huge || this.def(m).fixed || (this.def(m).terr && m.disp === 'n') || (this.def(m).role && !m.used && m.disp === 'f'))).map(m => m.y * L.w + m.x))
+    for (let i = 0; i < q.length; i++) {
+      const c = q[i]
+      if (c !== from && want(c)) { let s = c; while (prev[s] !== from) s = prev[s]; return { x: s % L.w, y: (s / L.w) | 0, goal: c, len: i } }
+      const x = c % L.w, y = (c / L.w) | 0
+      for (const [dx, dy] of DIRS) {
+        const n = (y + dy) * L.w + x + dx
+        if (x + dx < 0 || y + dy < 0 || x + dx >= L.w || y + dy >= L.h || prev[n] !== -2) continue
+        if (!PASS[L.g[n]] || (!L.seen[n] && !unknown)) continue
+        if (blocked.has(n) && !want(n)) continue
+        prev[n] = c; q.push(n)
+      }
+    }
+    return null
+  }
+  frontier(c) {
+    const L = this.L, x = c % L.w, y = (c / L.w) | 0
+    for (const [dx, dy] of DIRS) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < L.w && b < L.h && !L.seen[b * L.w + a] && L.g[b * L.w + a] !== T.VOID) return true }
+    return false
+  }
+  exploreStep() {
+    const L = this.L, loot = new Set(L.items.filter(i => L.seen[i.y * L.w + i.x]).map(i => i.y * L.w + i.x))
+    const r = this.route(c => loot.has(c) || this.frontier(c))
+    if (!r) return false
+    return this.move(r.x - this.p.x, r.y - this.p.y)
+  }
+  travelStep(x, y) {
+    const goal = y * this.L.w + x
+    const r = this.route(c => c === goal)
+    if (!r) return false
+    return this.move(r.x - this.p.x, r.y - this.p.y)
+  }
+  save() { return JSON.stringify(this.S) }
+}
+
+globalThis.TO = { Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, FIXED_SEED, NAMES }
+})()
