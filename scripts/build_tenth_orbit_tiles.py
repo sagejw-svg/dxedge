@@ -7,7 +7,8 @@ Needs node, Pillow and two checkouts:
 Run:  python3 scripts/build_tenth_orbit_tiles.py <crawl checkout> <tiles checkout>
 
 The tiles are CC0 apart from the ones named in TILES_UNDER_UNKNOWN_LICENSE.md.
-This stops with an error if the game asks for one of those.
+This stops with an error if the game asks for one of those. Names under own/
+are original sprites from tenth_orbit_art.py.
 """
 import json
 import os
@@ -17,12 +18,14 @@ import sys
 
 from PIL import Image
 
+from tenth_orbit_art import sprites
+
 GAME = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'frontend', 'public', 'tenth-orbit')
 SRC = os.path.join(sys.argv[1], 'crawl-ref', 'source', 'rltiles')
 LIST = """
 import(process.argv[1]).then(() => {
   const D = globalThis.TO_DATA, out = new Set()
-  const add = v => { if (typeof v === 'string' && /^(mon|item|dngn|player|effect)\\//.test(v)) out.add(v) }
+  const add = v => { if (typeof v === 'string' && /^(mon|item|dngn|player|effect|own)\\//.test(v)) out.add(v) }
   const run = v => { if (/\\//.test(v[0])) for (let i = 0; i < v[1]; i++) out.add(v[0] + (i + (v[2] || 0))) }
   const walk = v => {
     if (Array.isArray(v)) { if (typeof v[1] === 'number') return run(v); return v.forEach(walk) }
@@ -45,9 +48,12 @@ def main():
         sys.exit('unclear license: ' + ', '.join(bad))
     cols = 24
     sheet = Image.new('RGBA', (cols * 32, -(-len(names) // cols) * 32))
-    index = {}
+    index, own = {}, sprites()
+    missing = [n for n in names if n.startswith('own/') and n not in own]
+    if missing:
+        sys.exit('not drawn yet: ' + ', '.join(missing))
     for i, n in enumerate(names):
-        im = Image.open(os.path.join(SRC, n + '.png')).convert('RGBA')
+        im = own[n] if n in own else Image.open(os.path.join(SRC, n + '.png')).convert('RGBA')
         cell = Image.new('RGBA', (32, 32))
         cell.paste(im, ((32 - im.width) // 2, 32 - im.height))
         sheet.paste(cell, (i % cols * 32, i // cols * 32))

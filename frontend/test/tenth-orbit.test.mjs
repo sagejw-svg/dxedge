@@ -222,6 +222,26 @@ test('an item keeps its letter through swaps and picking up more', () => {
   assert.equal(new Set(Object.values(g.p.let)).size, Object.keys(g.p.let).length)
 })
 
+test('only the marine starts armed, and everyone can find a gun on Deck 2', () => {
+  for (const cls of Object.keys(CLASSES)) {
+    const g = start({ cls })
+    assert.equal(g.p.g, cls === 'marine' ? 'pistol' : 'none')
+    g.enter('d2', '<')
+    const it = g.L.items.find(i => i.gear === 'pistol'); assert.ok(it)
+    if (cls === 'marine') continue
+    const m = g.make('rat', g.p.x + 1, g.p.y); g.look()
+    assert.equal(g.fire(m.id), false)
+    g.L.mons.length = 0; g.take(it); g.p.items.cells = 3
+    assert.ok(g.equip('pistol')); assert.ok(!g.p.pack.includes('none'))
+  }
+})
+
+test('every tile the game names is in the atlas', async () => {
+  await import('../public/tenth-orbit/atlas.js')
+  const { GEAR, ITEM } = globalThis.TO_DATA, has = globalThis.TO_ATLAS.index
+  for (const set of [MON, GEAR, ITEM]) for (const [k, v] of Object.entries(set)) for (const t of [v.t, v.pt]) if (t) assert.ok(t in has, k + ' ' + t)
+})
+
 test('whole runs finish without getting stuck', async () => {
   const { playRun } = await import('./tenth-orbit-bot.mjs')
   for (const cls of Object.keys(CLASSES)) for (let i = 0; i < 3; i++) {
