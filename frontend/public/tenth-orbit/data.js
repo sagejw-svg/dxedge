@@ -1,0 +1,353 @@
+// The Tenth Orbit: every table the rules read. No logic lives here.
+// Tiles are named after the Dungeon Crawl Stone Soup files they come from.
+(() => {
+'use strict'
+
+// Balance numbers. test/tenth-orbit-sim.mjs plays full runs against these.
+const TUNE = {
+  orbits: 10,          // Kestrel burns up when the last orbit ends
+  fixedSeed: 1019,     // the one world everybody shares in the fixed timeline
+  orbitTurns: 400,
+  rewindTurns: 8,      // how far one rewind reaches back
+  rewinds: 2,          // charges at the start of a run
+  monHp: 1.95, monDmg: 2.06, // global creature scaling
+  regenTurns: 230,     // turns to heal from empty to full
+  launchTurns: 14,     // how long the shuttle takes to unclamp
+}
+
+// Creature brains, in the order they get harder to fool.
+const MINDS = [
+  { n: 'Instinct', d: 'Drifts about, forgets you at once.' },
+  { n: 'Animal', d: 'Charges on sight, loses the trail quickly.' },
+  { n: 'Hunter', d: 'Tracks you to where it last saw you and calls its pack.' },
+  { n: 'Tactician', d: 'Keeps its range, opens doors, falls back when hurt.' },
+  { n: 'Mastermind', d: 'Plans around you: calls help, closes gaps, cuts off exits.' },
+]
+
+// hp, dm and xp are multipliers on the danger curve, sp is speed (10 = yours).
+// disp: h hostile, n neutral, f friendly. mind: index into MINDS.
+// life: beast, person, machine or spirit. Beasts take rations, Pacify works on beasts and people.
+const MON = {
+  // Kestrel Station
+  rat:      { n: 'vent roach', t: 'mon/animals/radroach', hp: .55, dm: .6, ev: 9, sp: 12, disp: 'h', mind: 1, life: 'beast', pack: 2, xp: .5, d: 'Raised on reactor heat and ration foil.' },
+  ooze:     { n: 'coolant ooze', t: 'mon/amorphous/azure_jelly', hp: 1.5, dm: .8, ev: 1, sp: 6, disp: 'h', mind: 0, life: 'beast', hit: 'slow', xp: .8, d: 'Slow, cold and hungry. Its touch numbs you.' },
+  clone:    { n: 'feral clone', t: 'mon/humanoids/humans/slave_freed', hp: 1, dm: 1, ev: 6, sp: 10, disp: 'h', mind: 2, life: 'person', door: 1, xp: 1, d: 'Woke in the vats with nobody to tell it anything.' },
+  drone:    { n: 'repair drone', t: 'mon/nonliving/clockwork_bee', hp: .7, dm: .6, ev: 10, sp: 10, disp: 'n', mind: 0, life: 'machine', fly: 1, xp: .6, d: 'Still patching a hull that is already lost.' },
+  sentry:   { n: 'security orb', t: 'mon/nonliving/battlesphere', hp: .75, dm: .75, ev: 9, sp: 10, disp: 'h', mind: 3, life: 'machine', fly: 1, door: 1, rng: 6, col: '#e58cff', xp: 1.2, d: 'Fires on anything the Warden has not cleared.' },
+  guard:    { n: 'station guard', t: 'mon/humanoids/humans/vault_guard', hp: 1.5, dm: 1.1, ev: 5, ac: 2, sp: 10, disp: 'n', mind: 3, life: 'person', door: 1, terr: 1, xp: 1.4, d: 'On shift. Does not like people standing too close.' },
+  crew:     { n: 'stranded engineer', t: 'mon/humanoids/humans/human3', hp: .9, dm: .7, ev: 6, sp: 10, disp: 'f', mind: 0, life: 'person', door: 1, role: 'gift', xp: .8, d: 'Offers to split what they salvaged.' },
+  medic:    { n: 'ship medic', t: 'mon/humanoids/halfling', hp: .9, dm: .6, ev: 6, sp: 10, disp: 'f', mind: 0, life: 'person', door: 1, role: 'heal', xp: .8, d: 'Will patch you up, once.' },
+  inspector:{ n: 'rogue inspector', t: 'mon/nonliving/rusted_inspector', hp: 1.5, dm: 1.15, ev: 6, ac: 2, sp: 10, disp: 'h', mind: 2, life: 'machine', door: 1, xp: 1.6, d: 'Has found you to be out of compliance.' },
+  // Pale Moon
+  wolf:     { n: 'rime wolf', t: 'mon/animals/wolf', hp: .8, dm: .8, ev: 9, sp: 13, disp: 'h', mind: 2, life: 'beast', pack: 3, xp: .9, d: 'Never alone.' },
+  icebeast: { n: 'glacier crawler', t: 'mon/animals/ice_beast', hp: 1.5, dm: 1.1, ev: 4, ac: 2, sp: 9, disp: 'h', mind: 1, life: 'beast', hit: 'slow', xp: 1.3, d: 'Every blow slows the blood.' },
+  frostw:   { n: 'cold signal', t: 'mon/nonliving/orb_of_winter', hp: .9, dm: .8, ev: 9, sp: 9, disp: 'h', mind: 3, life: 'spirit', fly: 1, rng: 6, col: '#8fd8ff', xp: 1.4, d: 'A distress call that learned to walk.' },
+  yak:      { n: 'moon yak', t: 'mon/animals/yak', hp: 1.8, dm: 1.2, ev: 4, ac: 1, sp: 9, disp: 'n', mind: 1, life: 'beast', pack: 3, xp: .9, d: 'Grazes on lichen. Leave the herd be.' },
+  sheep:    { n: 'dream sheep', t: 'mon/animals/dream_sheep', hp: .9, dm: .5, ev: 8, sp: 10, disp: 'f', mind: 0, life: 'beast', role: 'heal', xp: .6, d: 'Sleeping beside it mends things.' },
+  bear:     { n: 'white bear', t: 'mon/animals/polar_bear', hp: 1.8, dm: 1.35, ev: 5, ac: 1, sp: 10, disp: 'n', mind: 1, life: 'beast', terr: 1, xp: 1.4, d: 'Tolerates visitors who keep moving.' },
+  drake:    { n: 'rime drake', t: 'mon/dragons/rime_drake', hp: 2.2, dm: 1.2, ev: 8, ac: 2, sp: 11, disp: 'h', mind: 3, life: 'beast', fly: 1, rng: 4, col: '#bff0ff', elite: 1, xp: 2.6, d: 'Nests on whatever is warm. Today, your part.' },
+  // The Verdant Shelf
+  lizard:   { n: 'needle runner', t: 'mon/animals/frilled_lizard', hp: .7, dm: .75, ev: 11, sp: 14, disp: 'h', mind: 2, life: 'beast', pack: 3, xp: .8, d: 'Small, quick, and never by itself.' },
+  stalker:  { n: 'ridge stalker', t: 'mon/animals/basilisk', hp: 1.6, dm: 1.25, ev: 6, ac: 2, sp: 10, disp: 'h', mind: 2, life: 'beast', xp: 1.6, d: 'Sixty million years from being a bird.' },
+  spider:   { n: 'leap spider', t: 'mon/animals/jumping_spider', hp: .8, dm: .9, ev: 11, sp: 12, disp: 'h', mind: 1, life: 'beast', hit: 'poison', xp: 1.1, d: 'The bite keeps working after it lets go.' },
+  hornet:   { n: 'amber hornet', t: 'mon/animals/hornet', hp: .6, dm: .9, ev: 13, sp: 14, disp: 'n', mind: 1, life: 'beast', fly: 1, terr: 1, pack: 2, hit: 'poison', xp: .9, d: 'Will let you pass if you do not dawdle.' },
+  sauropod: { n: 'long-neck', t: 'mon/animals/seismosaurus', hp: 3.4, dm: 1.7, ev: 1, ac: 4, sp: 8, disp: 'n', mind: 1, life: 'beast', huge: 1, xp: 1.8, d: 'Enormous and entirely uninterested in you.' },
+  turtle:   { n: 'shelf turtle', t: 'mon/animals/snapping_turtle', hp: 1.6, dm: 1.2, ev: 2, ac: 5, sp: 7, disp: 'n', mind: 0, life: 'beast', xp: .8, d: 'Minding its own business since the Triassic.' },
+  quokka:   { n: 'quokka', t: 'mon/animals/quokka', hp: .9, dm: .7, ev: 11, sp: 11, disp: 'f', mind: 1, life: 'beast', role: 'join', xp: .6, d: 'Should not exist yet. Delighted to see you.' },
+  thorn:    { n: 'thorn mother', t: 'mon/fungi_plants/thorn_hunter', hp: 2.4, dm: 1.2, ev: 3, ac: 3, sp: 9, disp: 'h', mind: 3, life: 'beast', rng: 4, col: '#7bd66a', hit: 'poison', elite: 1, xp: 2.6, d: 'Has grown right around the part you need.' },
+  // Ochre Colony
+  scorp:    { n: 'dune scorpion', t: 'mon/animals/scorpion', hp: 1, dm: .9, ev: 8, ac: 2, sp: 10, disp: 'h', mind: 1, life: 'beast', hit: 'poison', xp: 1.1, d: 'Buries itself where the sand is soft.' },
+  raider:   { n: 'ochre raider', t: 'mon/humanoids/kobold_brigand', hp: .9, dm: .85, ev: 9, sp: 10, disp: 'h', mind: 3, life: 'person', door: 1, rng: 6, col: '#ffd27a', pack: 2, xp: 1.2, d: 'Shoots first. There is no second.' },
+  blaster:  { n: 'claim jumper', t: 'mon/humanoids/kobold_blastminer', hp: 1.2, dm: 1.15, ev: 6, ac: 1, sp: 9, disp: 'h', mind: 3, life: 'person', door: 1, rng: 5, col: '#ff9a4a', xp: 1.6, d: 'Mining charges, poor judgement.' },
+  roach:    { n: 'clockroach', t: 'mon/animals/clockroach', hp: .8, dm: .7, ev: 10, ac: 2, sp: 12, disp: 'n', mind: 0, life: 'beast', xp: .8, d: 'Lives slightly out of step with everyone.' },
+  crab:     { n: 'sand crab', t: 'mon/animals/fire_crab', hp: 1.3, dm: 1.1, ev: 4, ac: 5, sp: 8, disp: 'n', mind: 1, life: 'beast', terr: 1, xp: 1, d: 'Its burrow is wherever it happens to be.' },
+  colonist: { n: 'colonist', t: 'mon/humanoids/dwarf', hp: 1.3, dm: .8, ev: 5, ac: 2, sp: 10, disp: 'f', mind: 0, life: 'person', door: 1, role: 'gift', xp: .8, d: 'First generation. Shares, because out here you do.' },
+  scout:    { n: 'colony scout', t: 'mon/humanoids/meteoran', hp: 1.2, dm: .9, ev: 9, sp: 10, disp: 'f', mind: 2, life: 'person', door: 1, role: 'guide', xp: .8, d: 'Knows every ridge and will mark your map.' },
+  worm:     { n: 'dust wyrm', t: 'mon/dragons/mongrel_wurm', hp: 2.6, dm: 1.35, ev: 6, ac: 3, sp: 11, disp: 'h', mind: 2, life: 'beast', elite: 1, xp: 2.6, d: 'The colony was built on its nest.' },
+  // Necropolis Moon
+  mummy:    { n: 'shrouded one', t: 'mon/undead/jiangshi', hp: 1.4, dm: 1, ev: 3, ac: 2, sp: 7, disp: 'h', mind: 1, life: 'spirit', xp: 1, d: 'Slow. There are always more.' },
+  scarab:   { n: 'grave ant', t: 'mon/undead/pharaoh_ant', hp: .6, dm: .8, ev: 11, ac: 2, sp: 13, disp: 'h', mind: 1, life: 'beast', fly: 1, pack: 3, hit: 'drain', xp: .8, d: 'Feeds on whatever charge your suit is carrying.' },
+  skel:     { n: 'bone legionary', t: 'mon/undead/skeletal_warrior', hp: 1.3, dm: 1.2, ev: 6, ac: 4, sp: 10, disp: 'h', mind: 2, life: 'spirit', door: 1, xp: 1.6, d: 'Three thousand years on watch.' },
+  wraith:   { n: 'pall', t: 'mon/undead/phantom', hp: 1, dm: 1, ev: 11, sp: 10, disp: 'h', mind: 3, life: 'spirit', fly: 1, hit: 'slow', xp: 1.4, d: 'Waits until you are tired.' },
+  ushabti:  { n: 'tomb attendant', t: 'mon/nonliving/ushabti', hp: 1.7, dm: 1.2, ev: 4, ac: 5, sp: 9, disp: 'n', mind: 2, life: 'machine', terr: 1, xp: 1.4, d: 'Guards the peace of the place, not the place.' },
+  soul:     { n: 'lamplight', t: 'mon/undead/lost_soul', hp: .8, dm: .5, ev: 12, sp: 11, disp: 'f', mind: 0, life: 'spirit', fly: 1, role: 'guide', xp: .6, d: 'Remembers the way out, if not its name.' },
+  king:     { n: 'the Buried King', t: 'mon/undead/royal_mummy', hp: 2.5, dm: 1.2, ev: 5, ac: 3, sp: 9, disp: 'h', mind: 4, life: 'spirit', door: 1, rng: 5, col: '#ffe066', calls: 'mummy', elite: 1, xp: 2.8, d: 'Took one look at your fuel cell and called it a crown.' },
+  // Cinder
+  fbat:     { n: 'ember bat', t: 'mon/animals/fire_bat', hp: .6, dm: .75, ev: 13, sp: 15, disp: 'h', mind: 0, life: 'beast', fly: 1, hit: 'burn', pack: 2, xp: .8, d: 'Erratic, and on fire.' },
+  hound:    { n: 'slag hound', t: 'mon/animals/hell_hound', hp: 1.1, dm: 1.05, ev: 9, sp: 13, disp: 'h', mind: 2, life: 'beast', pack: 2, hit: 'burn', xp: 1.3, d: 'Hunts by the sound of your cooling fan.' },
+  garg:     { n: 'molten sentinel', t: 'mon/nonliving/blazeheart_golem', hp: 1.6, dm: 1.2, ev: 4, ac: 5, sp: 9, disp: 'h', mind: 2, life: 'machine', xp: 1.6, d: 'Cooled into the shape of something angry.' },
+  efreet:   { n: 'plume rider', t: 'mon/demons/efreet', hp: 1.3, dm: 1, ev: 7, sp: 10, disp: 'h', mind: 3, life: 'spirit', fly: 1, rng: 6, col: '#ff7a3a', hit: 'burn', xp: 1.8, d: 'Throws the weather at you.' },
+  snail:    { n: 'basalt slug', t: 'mon/animals/elephant_slug', hp: 2.2, dm: 1, ev: 1, ac: 6, sp: 5, disp: 'n', mind: 0, life: 'beast', hit: 'slow', xp: .8, d: 'In no hurry. The moon is young.' },
+  shell:    { n: 'walking hill', t: 'mon/animals/mountainshell', hp: 3, dm: 1.5, ev: 1, ac: 7, sp: 7, disp: 'n', mind: 1, life: 'beast', huge: 1, terr: 1, xp: 1.6, d: 'Mistakes loiterers for parasites.' },
+  salam:    { n: 'forge salamander', t: 'mon/demihumanoids/salamander_mystic', hp: 1.5, dm: 1.1, ev: 7, ac: 2, sp: 10, disp: 'f', mind: 2, life: 'person', door: 1, role: 'gift', xp: .8, d: 'Trades in things that survived the fire.' },
+  tyrant:   { n: 'salamander tyrant', t: 'mon/demihumanoids/salamander_tyrant', hp: 2.4, dm: 1.25, ev: 7, ac: 3, sp: 10, disp: 'h', mind: 4, life: 'person', door: 1, rng: 5, col: '#ff5a2a', hit: 'burn', calls: 'hound', elite: 1, xp: 2.8, d: 'Claims the first fire, and everything near it.' },
+  // Docking ring and anywhere time goes wrong
+  keeper:   { n: 'peacekeeper', t: 'mon/nonliving/peacekeeper', hp: 1.3, dm: 1, ev: 6, ac: 4, sp: 11, disp: 'h', mind: 2, life: 'machine', door: 1, xp: 1.6, d: 'Keeps it by removing the other party.' },
+  loader:   { n: 'cargo golem', t: 'mon/nonliving/iron_golem', hp: 2.1, dm: 1.4, ev: 2, ac: 7, sp: 7, disp: 'h', mind: 1, life: 'machine', xp: 1.8, d: 'Rated for forty tonnes.' },
+  dockhand: { n: 'idle loader', t: 'mon/nonliving/walking_alembic', hp: 1.8, dm: 1.1, ev: 3, ac: 5, sp: 8, disp: 'n', mind: 0, life: 'machine', xp: 1, d: 'Waiting for a work order that will not come.' },
+  echo:     { n: 'your echo', t: 'mon/nonliving/player_shadow', hp: 1.1, dm: .95, ev: 9, sp: 10, disp: 'h', mind: 2, life: 'spirit', door: 1, fly: 1, xp: 0, d: 'The you that stayed dead. It would like to trade places.' },
+  warden:   { n: 'the Warden', t: 'mon/nonliving/platinum_paragon', hp: 4, dm: 1.25, ev: 7, ac: 5, sp: 10, disp: 'h', mind: 4, life: 'machine', door: 1, rng: 6, col: '#ffffff', calls: 'sentry', elite: 1, boss: 1, xp: 5, d: 'Kestrel’s caretaker. Its orders say nobody leaves.' },
+  turret:   { n: 'your turret', t: 'mon/statues/hoarfrost_cannon', hp: 1.1, dm: .7, ev: 2, ac: 4, sp: 10, disp: 'f', mind: 0, life: 'machine', fixed: 1, rng: 6, col: '#8ff0ff', xp: 0, d: 'Bolted together in one breath.' },
+  guardian: { n: 'the old hatchling', t: 'mon/fungi_plants/treant', hp: 3, dm: 1.25, ev: 3, ac: 5, sp: 9, disp: 'f', mind: 2, life: 'beast', role: 'join', huge: 1, xp: 0, d: 'You fed it once, sixty-six million years ago.' },
+}
+
+// slot w: melee, g: gun, s: suit. tier gates how deep they turn up.
+const GEAR = {
+  wrench:  { n: 'arc wrench', slot: 'w', t: 'item/weapon/hammer1', pt: 'player/hand1/hammer', dmg: 8, acc: 1, tier: 0 },
+  knife:   { n: 'combat knife', slot: 'w', t: 'item/weapon/dagger', pt: 'player/hand1/dagger', dmg: 7, acc: 3, stab: 1.4, tier: 0 },
+  baton:   { n: 'stun baton', slot: 'w', t: 'item/weapon/mace1', pt: 'player/hand1/club', dmg: 7, acc: 2, stun: .14, tier: 0 },
+  mono:    { n: 'mono-edge', slot: 'w', t: 'item/weapon/short_sword2', pt: 'player/hand1/dagger3', dmg: 8, acc: 4, stab: 2, tier: 0 },
+  cutlass: { n: 'hull cutlass', slot: 'w', t: 'item/weapon/falchion2', pt: 'player/hand1/falchion2', dmg: 12, acc: 2, tier: 1 },
+  pike:    { n: 'breach pike', slot: 'w', t: 'item/weapon/partisan2', pt: 'player/hand1/partisan_2', dmg: 15, acc: 1, tier: 2 },
+  plasma:  { n: 'plasma blade', slot: 'w', t: 'item/weapon/double_sword2', pt: 'player/hand1/double_sword2', dmg: 19, acc: 3, tier: 3 },
+  maul:    { n: 'gravity maul', slot: 'w', t: 'item/weapon/mace_large2', pt: 'player/hand1/great_mace2', dmg: 24, acc: -1, stun: .12, tier: 3 },
+  pistol:  { n: 'rivet pistol', slot: 'g', t: 'item/weapon/ranged/hand_cannon', pt: 0, dmg: 8, acc: 2, tier: 0 },
+  carbine: { n: 'pulse carbine', slot: 'g', t: 'item/weapon/ranged/arbalest1', pt: 0, dmg: 11, acc: 2, tier: 1 },
+  arc:     { n: 'arc thrower', slot: 'g', t: 'item/weapon/ranged/hand_cannon2', pt: 0, dmg: 14, acc: 4, stun: .12, tier: 2 },
+  coil:    { n: 'coilgun', slot: 'g', t: 'item/weapon/ranged/hand_cannon3', pt: 0, dmg: 20, acc: 3, tier: 3 },
+  jump:    { n: 'station jumpsuit', slot: 's', t: 'item/armour/robe1', pt: 'player/body/robe_blue', ac: 1, ev: 2, st: 1, tier: 0 },
+  mesh:    { n: 'stealth mesh', slot: 's', t: 'item/armour/troll_leather_armour2', pt: 'player/body/mesh_black', ac: 3, ev: 3, st: 1.5, tier: 1 },
+  padded:  { n: 'pressure suit', slot: 's', t: 'item/armour/leather_armour1', pt: 'player/body/leather_heavy', ac: 4, ev: 1, st: .95, tier: 0 },
+  plate:   { n: 'ceramic plate', slot: 's', t: 'item/armour/scale_mail2', pt: 'player/body/bplate_metal1', ac: 7, ev: 0, st: .8, tier: 1 },
+  exo:     { n: 'exo-frame', slot: 's', t: 'item/armour/plate1', pt: 'player/body/half_plate3', ac: 11, ev: -2, st: .6, tier: 2 },
+  phase:   { n: 'phase shell', slot: 's', t: 'item/armour/quicksilver_dragon_armour', pt: 'player/body/dragonarm_quicksilver', ac: 13, ev: 2, st: .85, tier: 3 },
+}
+
+const ITEM = {
+  stim:    { n: 'stim', t: 'item/potion/ruby', w: 26, key: '1', d: 'Heals about half your health.' },
+  blink:   { n: 'translocator', t: 'item/misc/misc_phial', w: 12, key: '2', d: 'Jumps you to the safest spot in sight.' },
+  stasis:  { n: 'stasis charge', t: 'item/misc/misc_crystal', w: 10, key: '3', d: 'Freezes every other creature in view for 5 turns.' },
+  nade:    { n: 'frag charge', t: 'item/misc/misc_lightning_rod', w: 13, key: '4', target: 1, d: 'Heavy damage to a target and everything beside it.' },
+  cloak:   { n: 'cloak cell', t: 'item/potion/sky_blue', w: 10, key: '5', d: 'Unseen for 16 turns. Attacking ends it.' },
+  scan:    { n: 'scanner pulse', t: 'item/misc/misc_lantern', w: 8, key: '6', d: 'Maps the level and shows every creature on it.' },
+  ration:  { n: 'ration', t: 'item/food/meat_ration', w: 9, key: '7', target: 1, d: 'Calms a hostile beast. A calm beast will follow you.' },
+  chrono:  { n: 'chrono cell', t: 'item/misc/misc_quad', w: 3, d: 'Adds one rewind.' },
+  cells:   { n: 'power cells', t: 'item/gem/elf_found_whole', w: 22, d: 'Ammunition for guns.' },
+}
+
+const CLASSES = {
+  marine: { n: 'Marine', d: 'Tough, armored, best with guns.', hp: 25, en: 7, st: .9, melee: 2, gun: 3, base: 'player/base/human_m', hair: 'player/hair/fem_black',
+    gear: ['knife', 'carbine', 'padded'], items: { stim: 2, nade: 1, cells: 14 },
+    ab: { n: 'Burst fire', c: 3, target: 1, d: 'Three quick shots at one target. Uses no cells.' } },
+  engineer: { n: 'Engineer', d: 'Builds help and keeps it running.', hp: 25, en: 10, st: 1, melee: 3, gun: 2, base: 'player/base/dwarf_m', hair: 0,
+    gear: ['wrench', 'pistol', 'padded'], items: { stim: 2, stasis: 1, cells: 10 },
+    ab: { n: 'Deploy turret', c: 5, d: 'A turret fights beside you for 25 turns.' } },
+  xeno: { n: 'Xenobiologist', d: 'Makes peace with what others shoot.', hp: 28, en: 12, st: 1.3, melee: 4, gun: 2, base: 'player/base/elf_f', hair: 'player/hair/fem_red',
+    gear: ['baton', 'pistol', 'jump'], items: { stim: 2, ration: 3, cells: 8 },
+    ab: { n: 'Pacify', c: 4, target: 1, d: 'Turns a hostile beast or person neutral. Works better when it is hurt.' } },
+  ghost: { n: 'Infiltrator', d: 'Best at getting past everything unseen.', hp: 22, en: 8, st: 1.9, melee: 3, gun: 1, base: 'player/base/tengu_wingless_m', hair: 0,
+    gear: ['mono', 'pistol', 'mesh'], items: { stim: 2, cloak: 2, cells: 8 },
+    ab: { n: 'Phase step', c: 4, d: 'Slip up to 6 tiles away from danger and out of sight for 4 turns.' } },
+}
+
+const PERKS = {
+  tough:   { n: 'Reinforced', d: '+12 health.' },
+  brawl:   { n: 'Close quarters', d: '+3 melee damage, +2 accuracy.' },
+  aim:     { n: 'Marksman', d: '+3 gun damage, +2 accuracy.' },
+  quick:   { n: 'Quickened', d: 'You act 8% faster.' },
+  shadow:  { n: 'Soft step', d: 'Creatures notice you a third less often.' },
+  medic:   { n: 'Field medic', d: 'Stims heal more and you recover 30% faster.' },
+  envoy:   { n: 'Envoy', d: 'Neutral creatures never lose patience. Friends offer twice.' },
+  cap:     { n: 'Capacitor', d: '+4 energy, and it recharges faster.' },
+  plated:  { n: 'Plating', d: '+3 armor.' },
+  dodge:   { n: 'Reflexes', d: '+3 evasion.' },
+  chrono:  { n: 'Loose thread', d: '+1 rewind.' },
+}
+
+// A past you can visit. spawn lists are [creature, weight].
+const ERAS = {
+  kestrel: { n: 'Kestrel, yesterday', when: '1 day ago', part: 'Nav core', pt: 'item/misc/runes/rune_vaults', style: 'station', d: 'The same decks you just walked, before the lights went out. The crew are still alive, and the guards are only doing their job.',
+    node: 'Rewrite the Warden’s update', fx: 'The Warden will wake with 40% less armor and health.', look: 'clean', hue: '#7fb8ff', elite: 'inspector',
+    spawn: { h: [['rat', 3], ['sentry', 3], ['ooze', 2], ['inspector', 1]], n: [['guard', 4], ['drone', 3]], f: [['crew', 3], ['medic', 2]] } },
+  ochre: { n: 'Ochre Colony', when: '90 years ago', part: 'Drive coil', pt: 'item/misc/runes/rune_shoals', style: 'dunes', d: 'A dust moon with one struggling settlement, a raider problem, and something large under the sand.',
+    node: 'Send the colony a warning', fx: 'Their descendants post a medic beside the gate.', look: 'sand', hue: '#e0b15a', elite: 'worm',
+    spawn: { h: [['scorp', 4], ['raider', 3], ['blaster', 2]], n: [['roach', 3], ['crab', 3]], f: [['colonist', 3], ['scout', 2]] } },
+  pale: { n: 'The Pale Moon', when: '400 years ago', part: 'Heat shield', pt: 'item/misc/runes/rune_cocytus', style: 'caves', d: 'Ice caves under a dead sky. Herds pass through. So do the wolves behind them.',
+    node: 'Bury a supply cache', fx: 'Four centuries later it is waiting for you beside the gate.', look: 'ice', hue: '#9fdcff', elite: 'drake',
+    spawn: { h: [['wolf', 3], ['icebeast', 3], ['frostw', 2]], n: [['yak', 3], ['bear', 2]], f: [['sheep', 3]] } },
+  tomb: { n: 'Necropolis Moon', when: '3,000 years ago', part: 'Fuel cell', pt: 'item/misc/runes/rune_tomb', style: 'crypt', d: 'An empire buried its dead here and left instructions that they stay put. The instructions are fading.',
+    node: 'Speak the names of the dead', fx: 'Echoes of you will no longer hunt you.', look: 'tomb', hue: '#d8c06a', elite: 'king',
+    spawn: { h: [['mummy', 3], ['scarab', 2], ['skel', 3], ['wraith', 2]], n: [['ushabti', 4]], f: [['soul', 3]] } },
+  verdant: { n: 'The Verdant Shelf', when: '66 million years ago', part: 'Air recycler', pt: 'item/misc/runes/rune_swamp', style: 'jungle', d: 'Warm, wet and extremely alive. Most of it does not care about you. Some of it does.',
+    node: 'Feed the hatchling', fx: 'Something very old will be waiting in the docking ring, on your side.', look: 'jungle', hue: '#7bd66a', elite: 'thorn',
+    spawn: { h: [['lizard', 3], ['stalker', 3], ['spider', 3]], n: [['sauropod', 2], ['turtle', 3], ['hornet', 2]], f: [['quokka', 3]] } },
+  cinder: { n: 'Cinder', when: '2 billion years ago', part: 'Hull plate', pt: 'item/misc/runes/rune_gehenna', style: 'lava', d: 'The moon is still cooling. The first things to live here did not wait for it to finish.',
+    node: 'Cool the great vent', fx: 'The moon pulls less hard. Kestrel gains one more orbit.', look: 'lava', hue: '#ff7a3a', elite: 'tyrant',
+    spawn: { h: [['fbat', 2], ['hound', 3], ['garg', 3], ['efreet', 2]], n: [['snail', 3], ['shell', 2]], f: [['salam', 3]] } },
+}
+
+const STATION = {
+  d1: { n: 'Kestrel, Deck 1', sub: 'Crew quarters', look: 'station', spawn: { h: [['rat', 4], ['clone', 2], ['ooze', 2]], n: [['drone', 1]], f: [['crew', 1]] } },
+  d2: { n: 'Kestrel, Deck 2', sub: 'Machine deck', look: 'station', spawn: { h: [['rat', 2], ['clone', 3], ['sentry', 2], ['ooze', 2]], n: [['drone', 1]], f: [['crew', 1], ['medic', 1]] } },
+  hub: { n: 'Kestrel, Deck 3', sub: 'The Chronogate', look: 'station', spawn: { h: [['clone', 1], ['sentry', 1]], n: [['drone', 1]], f: [['crew', 1]] } },
+  dock: { n: 'Kestrel, Docking Ring', sub: 'The only way off', look: 'station', spawn: { h: [['keeper', 3], ['sentry', 3], ['loader', 2]], n: [['dockhand', 1]], f: [['crew', 1]] } },
+}
+
+// Hand-built decks, identical in every run of every mode.
+// # wall  = window  . floor  + door  C crate  ~ coolant  T planter
+// < arrival  > lift  G gate  H docking hatch  S shuttle  N causal node  P part
+// m hostile  n neutral  f friendly  i item  c cache spot  a ally spot  W Warden
+const MAPS = {
+  d1: `
+             =======================
+     #########.....i.....#.........########
+  ####.......+...........+....m....#.....i####
+  #..i#..C...#.....m.....#.........+.........#
+  #...+......#.....C.....###+#######...CC....#####
+  #####+######...........#....#....#.........+...=
+  =...........#####+######.n..#.i..####+######...=
+  =..<........+...............+....#.......m.#...=
+  =...........#####+######....#....#.........+...=
+  #####+#######..........#....######....C....#..i=
+  #......#....+..C....m..+.........+.........#####
+  #..CC..#.f..#..........#....m....#####+#####
+  #..CC..#....#..........#.........#.........#
+  #......###+####+########+######..#..i...m..#
+  ##.m...#.......#....#.........#+##.........##
+   ##....+...i...+....+...~~~...+............>=
+    ######.......#.m..#..~~~~~..#....N.......##
+         #########....#...~~~.i.#..........###
+                 ##############==============`,
+  d2: `
+      =========            =============
+   ####.......########  ####...........####
+   #......C........+.####..m...CC...CC....#
+   #.<.............#....+..................#
+   #......C........#....#......CC...CC..i..#
+   ####+############.i..#..................#
+   =......#...~~~..###+#####+###########+###
+   =..i...#..~~~~~...#...........#........#
+   =......+...~~~....+.....n.....+...m....#
+   =..m...#..........#...........#........#
+   ####+######+#######..CCC..CCC.####+#####
+   #.......#.......m.#...........#.......#
+   #..C.C..#.........+...........#.f..i..#
+   #.......+....C....#..CCC..CCC.#.......#
+   #..C.C..#.........#...........####+####
+   #...m...#####+#####.....m.....+.......####
+   #.......#.........###+#########..........=
+   ####+#### ..i...m......#.....#..N......>.=
+   =......####...........+..i...+...........=
+   =..i...+..............#......#........####
+   ==================================#####`,
+  hub: `
+            ===================
+        #####.................#####
+     ####.......................  ####
+     #.......#####+#####+#####.......#
+   ###...m...#...............#...n...###
+   #.........#..C.........C..#.........#
+   #...i.....+.......G.......+.....i...#
+   #.........#..C.........C..#.........#
+   ###.......#......c.a......#...f...###
+     #.......#####+#####+#####.......#
+     ####..........................####
+        ####....................####
+     =======###+####....####+###=======
+     =.............#....#.............=
+     =..<..........+....+......m......=
+     =.............#....#.............=
+     =======########....########=======
+                   #....#
+                   #.HH.#
+                   ######`,
+  dock: `
+                 ===============
+          ########.............########
+     ######.....i..............C..CC..######
+   ###......CC......#######.......CC.......###
+  ##..m.....CC......#.....#......m...........##
+  #........................+..................#
+  #...........####+####...#........####+####..#
+  #..<........#..i....#...#........#....i..#..#
+  #.....a.....#.......+...#...n....+...m...#..#
+  #...........#...m...#...#........#.......#..#
+  #...........#########...#........#########..#
+  ##......................#...................#
+   ##....CC......####+#####+######.......CC..##
+    ###..CC......#...............#.......CC.##
+      ##.....m...#.....W.........#...m.....##
+       ####......+...............+......####
+          ####...#......SS.......#...####
+             #####...............#####
+                 =================`,
+}
+
+// Small hand-built rooms stamped into generated levels.
+const VAULTS = {
+  part: [`
+###+###
+#.....#
+#.....#
++..P..+
+#.....#
+#.....#
+###+###`, `
+  ##+##
+ ##...##
+##.....##
++...P...+
+##.....##
+ ##...##
+  ##+##`, `
+#########
+#...#...#
+#.#...#.#
++...P...+
+#.#...#.#
+#...#...#
+#########`],
+  node: [`
+#####
+#.N.#
+#...+
+#####`, `
+#+###
+#...#
+#.N.#
+#####`],
+  camp: [`
+.......
+.T.f.T.
+...i...
+.T...T.
+.......`, `
+####+##
+#i....#
+#..f..#
+#....i#
+#######`],
+  den: [`
+###.###
+#m...m#
+#..i..#
+#i...i#
+#######`],
+}
+
+// How each place is drawn. [path, count] means path0 .. path(count-1).
+const LOOKS = {
+  station: { wall: ['dngn/wall/vaults-metal', 9], floor: ['dngn/floor/mesh', 4], block: ['dngn/vaults/enigmatic_dynamo', 'dngn/vaults/icy_conduit_0', 'dngn/vaults/alchemical_conduit_0'], tree: ['dngn/vaults/flower_pot_1'], door: 'clear', tint: '#0a1420', light: [150, 190, 255] },
+  clean: { wall: ['dngn/wall/metal_wall_white', 3], floor: ['dngn/floor/metal_silver', 4], block: ['dngn/vaults/enigmatic_dynamo', 'dngn/vaults/storm_conduit_0'], tree: ['dngn/vaults/flower_pot_1'], door: 'clear', tint: '#0c1626', light: [215, 230, 255] },
+  sand: { wall: ['dngn/wall/sandstone_wall', 10], floor: ['dngn/floor/sand', 8, 1], tree: ['dngn/trees/tree_dead1', 'dngn/trees/tree_dead2', 'dngn/trees/tree_dead3'], door: '', tint: '#2a1c0c', light: [255, 226, 170] },
+  mine: { wall: ['dngn/wall/lab-rock', 4], floor: ['dngn/floor/pebble_brown', 9], tree: ['dngn/statues/crumbled_column_1', 'dngn/statues/crumbled_column_3'], door: '', tint: '#1c100a', light: [255, 200, 140] },
+  ice: { wall: ['dngn/wall/rime_wall', 2], floor: ['dngn/floor/ice', 4], tree: ['dngn/trees/tree_petrified1', 'dngn/trees/tree_petrified2', 'dngn/trees/tree_petrified3'], door: 'clear', water: 'dngn/water/shoals_deep_water', tint: '#0c1c30', light: [190, 225, 255] },
+  tomb: { wall: ['dngn/wall/catacombs', 16], floor: ['dngn/floor/tomb', 4], tree: ['dngn/statues/statue_ancient_hero', 'dngn/statues/crumbled_column_1', 'dngn/vaults/necropolis_gravestone_0'], door: '', tint: '#12100a', light: [235, 215, 150] },
+  jungle: { wall: ['dngn/wall/lair', 8], floor: ['dngn/floor/grass/grass-dark', 6], tree: ['dngn/trees/mangrove1', 'dngn/trees/mangrove2', 'dngn/trees/mangrove3'], door: '', water: 'dngn/water/shoals_shallow_water', tint: '#08160a', light: [205, 255, 190] },
+  lava: { wall: ['dngn/wall/volcanic_wall', 7], floor: ['dngn/floor/volcanic_floor', 7], tree: ['dngn/trees/tree_demonic1', 'dngn/trees/tree_demonic5'], door: '', tint: '#1c0604', light: [255, 185, 150] },
+}
+// Everything else the screen draws from the atlas.
+const ART = {
+  back: 'dngn/gateways/metal_stairs_up', next: 'dngn/gateways/metal_stairs_down', start: 'dngn/gateways/sealed_stairs_up',
+  portal: 'dngn/gateways/starry_portal', rift: 'dngn/gateways/portal', hatchOpen: 'dngn/gateways/enter_vaults_open', hatchShut: 'dngn/gateways/enter_vaults_closed',
+  gate: 'dngn/gateways/enter_zot_open', node: 'dngn/altars/cheibriados', dais: 'dngn/vaults/orb_dais', glass: 'dngn/wall/transparent_wall',
+  lava: ['dngn/floor/lava_sea000', 10], water: ['dngn/water/shoals_deep_water', 12], pool: ['dngn/water/shoals_shallow_water', 12],
+  doors: { '': ['dngn/doors/closed_door', 'dngn/doors/open_door'], clear: ['dngn/doors/closed_clear_door', 'dngn/doors/open_clear_door'] },
+  legs: ['player/legs/pants_black', 'player/legs/pants_brown', 'player/legs/pants_darkgreen', 'player/legs/leg_armour03'], boots: 'player/boots/middle_gray',
+  cloak: 'effect/cloud_magic_trail0', mines: 'dngn/vaults/assortment_of_trash0',
+}
+
+const NAMES = ['Lagrange', 'Halley', 'Tycho', 'Vostok', 'Perigee', 'Soyuz', 'Umbra', 'Kepler', 'Zenith', 'Cassini']
+
+globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
+})()

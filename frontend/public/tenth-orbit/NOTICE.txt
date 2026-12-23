@@ -1,0 +1,21 @@
+The Tenth Orbit
+Copyright (c) 2026 James Wilson
+
+Free software under the GNU General Public License, version 2 or (at your
+option) any later version: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+The source is the unminified JavaScript this page loads.
+
+The rules follow the design of Dungeon Crawl Stone Soup (DCSS): turn-based
+time and speed, auto-explore, awareness and stealth, hand-built rooms inside
+generated levels. The code was written for this game and contains no DCSS
+source. DCSS: https://github.com/crawl/crawl
+
+Art: atlas.png is packed from the DCSS tiles, released under CC0 1.0 by the
+DCSS artists and based on RLTiles (http://rltiles.sourceforge.net/). Tiles
+that https://github.com/crawl/tiles lists as having an unclear license are
+not used.
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Fonts, SIL Open Font License 1.1 (https://openfontlicense.org):
+Chakra Petch, copyright 2018 The Chakra Petch Project Authors.
+IBM Plex Sans Condensed, copyright 2019 IBM Corp.
