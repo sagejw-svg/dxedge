@@ -5,7 +5,7 @@ import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
 const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed } = globalThis.TO
-const { MAPS, ERAS, MON, CLASSES, TUNE } = globalThis.TO_DATA
+const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
 
@@ -88,12 +88,48 @@ test('a rewind undoes death once per charge and leaves an echo', () => {
 
 test('changing the past changes the present', () => {
   const plain = start(), bent = start()
-  bent.S.fxs = { kestrel: 1, verdant: 1, pale: 1, ochre: 1 }
+  for (const e of ['kestrel', 'verdant', 'pale', 'ochre']) {
+    bent.enter(e + ':2', '<')
+    const n = bent.L.feats.find(f => f.k === 'node')
+    bent.p.x = n.x; bent.p.y = n.y; bent.L.mons.length = 0
+    assert.equal(bent.interact(), false, 'a moment needs a choice')
+    assert.ok(bent.interact(0)); assert.equal(bent.interact(1), false, 'and takes only one')
+  }
   const boss = g => { g.enter('dock', '<'); return g.L.mons.find(m => m.k === 'warden').mhp }
   assert.ok(boss(bent) < boss(plain) * .65)
   assert.ok(bent.L.mons.some(m => m.k === 'guardian' && m.follow))
   bent.enter('hub', '<')
   assert.ok(bent.L.items.length >= 4 && bent.L.mons.some(m => m.k === 'medic'))
+})
+
+test('every past has two reachable moments, and every choice gives and takes', () => {
+  const effects = new Set(['hub', 'dock', 'pal', 'fewer', 'warden', 'calm', 'launch', 'limit', 'rewinds', 'echo', 'danger', 'mhp', 'men', 'regen', 'stealth', 'armor', 'melee', 'gun'])
+  for (const era of Object.keys(ERAS)) for (const depth of [1, 2]) for (const i of [0, 1]) for (const seed of [1, 2, 3]) {
+    const g = start({ seed }), key = `${era}:${depth}`, c = MOMENTS[era][depth - 1].picks[i]
+    assert.ok(c.up && c.down)
+    for (const k of Object.keys(c.e)) assert.ok(effects.has(k), k)
+    for (const [k] of (c.e.hub && c.e.hub.items || [])) assert.ok(k === 'gear' || ITEM[k], k)
+    for (const k of [...(c.e.dock || []), ...(c.e.pal || []), ...(c.e.hub && c.e.hub.mons || [])]) assert.ok(MON[k], k)
+    g.enter(key, '<'); g.L.mons.length = 0; g.L.seen.fill(1)
+    const n = g.L.feats.find(f => f.k === 'node')
+    assert.ok(n, `${key} seed ${seed} has no moment`)
+    for (let t = 0; t < 300 && !(g.p.x === n.x && g.p.y === n.y); t++) assert.ok(g.travelStep(n.x, n.y))
+    assert.ok(g.interact(i)); assert.deepEqual(g.S.changes, [`${key}:${i}`])
+    const again = new Game({ save: g.save() })
+    for (const q of [g, again]) { q.enter('hub', 'gate'); q.S.parts = ['a', 'b', 'c']; q.enter('dock', '<'); assert.equal(q.S.mod.hub.length + q.S.mod.dock.length, 0) }
+    const plain = start({ seed }); plain.S.parts = ['a', 'b', 'c']; plain.enter('dock', '<')
+    const count = q => q.L.mons.filter(m => m.disp === 'h').length
+    assert.equal(count(g) - count(plain), (c.e.dock || []).length - (c.e.fewer || 0), key + i)
+    assert.equal(shape(g), shape(again))
+  }
+})
+
+test('changes made before they had a price are kept as they were', () => {
+  const old = JSON.parse(start().save()), limit = old.limit
+  delete old.mod; delete old.changes; old.fxs = { kestrel: 1, cinder: 1, tomb: 1, pale: 1 }
+  const g = new Game({ save: JSON.stringify(old) })
+  assert.equal(g.S.mod.warden, .6); assert.equal(g.S.mod.launch, 0); assert.equal(g.S.mod.echo, 0); assert.equal(g.S.limit, limit)
+  g.enter('hub', '<'); assert.ok(!g.L.mons.some(m => m.k === 'icebeast'))
 })
 
 test('three parts, a hatch and a launch win the run; the clock loses it', () => {

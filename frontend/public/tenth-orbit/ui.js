@@ -1,7 +1,7 @@
 // The Tenth Orbit: screen, sound and input. Rules live in engine.js.
 (() => {
 'use strict'
-const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, LOOKS, ART } = globalThis.TO_DATA
+const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, LOOKS, ART } = globalThis.TO_DATA
 const { Game, T, cheb, SIGHT, readSeed, dailySeed } = globalThis.TO
 const ATLAS = globalThis.TO_ATLAS
 const $ = q => document.querySelector(q)
@@ -231,7 +231,7 @@ function onward() {
   if (f.x === G.p.x && f.y === G.p.y) return enter(f)
   run(() => G.travelStep(f.x, f.y))
 }
-function enter(f) { if (f.k === 'gate') return gate(); did(G.interact()) }
+function enter(f) { if (f.k === 'gate') return gate(); if (f.k === 'node') return moment(); did(G.interact()) }
 
 // Repeat a step until something worth stopping for happens.
 function run(step, done, pace = () => 34) {
@@ -525,7 +525,7 @@ function tip(e, touch) {
     const o = Math.round(100 * G.odds(G.hitMelee(), st.ev)), h = Math.round(100 * G.odds(st.acc, G.ev()))
     t.append(el('b', { className: m.disp, textContent: d.n }), el('div', { textContent: d.d }), el('em', { textContent: `${mood(m)}. ${MINDS[d.mind].n}: ${MINDS[d.mind].d} You hit it ${o}% of the time. It hits you ${h}%, for up to ${Math.round(st.dmg * 1.1)}.${d.terr && m.disp === 'n' ? ' Dislikes company within 2 tiles.' : ''}` }))
   } else if (f) {
-    const text = { back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Change something here and the present changes with it.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'] }[f.k]
+    const text = { back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Something here can go two ways. Either one changes the present, at a price.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'] }[f.k]
     t.append(el('b', { textContent: text[0] }), text[1])
   } else if (it) t.append(el('b', { textContent: it.gear ? GEAR[it.gear].n : ITEM[it.k].n }), it.gear ? gearText(it.gear) : ITEM[it.k].d)
   else if (touch) t.append(el('b', { textContent: GROUND[L.g[i]] }))
@@ -621,15 +621,24 @@ function gearRow(k, fn) {
   const diff = pairs.filter(([q]) => gain(k, q)).map(([q, w]) => `${signed(gain(k, q))} ${w}`).join(', ')
   return item(G.letter(k), icon(GEAR[k].t), GEAR[k].n, worn(k) ? SLOTS[GEAR[k].slot][1] : diff || 'same numbers', worn(k) ? 'worn' : v > 0 ? 'f' : v < 0 ? 'h' : '', fn)
 }
+// A saved change reads 'pale:2:0', plus ':old' if it predates the prices.
+function changed(id) { const [e, d, i, old] = id.split(':'), c = MOMENTS[e][d - 1].picks[i]; return old ? { ...c, down: '' } : c }
+function moment() {
+  const q = G.moment()
+  show(false, el('h2', { textContent: q.t }), el('p', { textContent: `${q.d} Change it and the present changes too, for better and for worse. You can only do this once.` }),
+    el('div', { className: 'opts bends' }, ...q.picks.map((c, i) => el('button', { onclick: () => { dlg.close(); did(G.interact(i)); map.focus() } }, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), el('span', { className: 'h', textContent: c.down })))),
+    el('div', { className: 'row' }, btn('Leave it as it was', shut)))
+}
 function pack() {
   const p = G.p, S = G.S
   const items = Object.keys(ITEM).filter(k => p.items[k] > 0).sort(byLetter)
   const perks = Object.entries(p.perks).map(([k, n]) => `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}`)
-  const past = Object.keys(ERAS).filter(e => S.fxs[e])
+  const past = S.changes.map(changed)
   show(false, el('h2', { textContent: 'Inventory' }), el('p', { textContent: `${CLASSES[S.cls].n}, level ${p.xl}. Press a letter or pick an item to look at it.` }),
     ...Object.entries(SLOTS).flatMap(([slot, [t]]) => [el('h3', { textContent: t }), el('div', { className: 'inv' }, ...owned(slot).map(k => gearRow(k, () => look(k))))]),
     el('h3', { textContent: 'Supplies' }), items.length ? el('div', { className: 'inv' }, ...items.map(k => item(G.letter(k), icon(ITEM[k].t), `${p.items[k]} × ${ITEM[k].n}`, ITEM[k].key ? `quick key ${ITEM[k].key}` : 'ammunition', '', () => look(k)))) : el('p', { textContent: 'Nothing left.' }),
-    el('h3', { textContent: 'You' }), el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...(perks.length ? [el('li', { textContent: `Learned: ${perks.join(', ')}.` })] : []), ...past.map(e => el('li', { textContent: ERAS[e].fx }))),
+    el('h3', { textContent: 'You' }), el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...(perks.length ? [el('li', { textContent: `Learned: ${perks.join(', ')}.` })] : []), ),
+    ...(past.length ? [el('h3', { textContent: 'What you changed' }), el('ul', { className: 'bent' }, ...past.map(c => el('li', {}, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), ...(c.down ? [el('span', { className: 'h', textContent: c.down })] : []))))] : []),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 // One item, with its numbers beside what you have on.
@@ -666,7 +675,7 @@ function help() {
       'Not everything wants to fight. Red rings are hostile, sand rings are neutral, green rings are friendly. Walk into a friend to talk. Some neutrals lose patience if you crowd them.',
       'You earn XP for every creature on a level, whether you beat it or get past it. Whatever is left pays out when you leave the level by the way onward. Killing friends pays nothing.',
       'z means asleep, ? means it has not seen you. Striking first against either does extra damage.',
-      'Glowing hourglasses are moments you can change. Each one changes something on Kestrel.',
+      'Glowing hourglasses are moments you can change. Every past has two, and each can go two ways. Whatever you choose, Kestrel gains something and pays for it.',
       'Hover over anything to inspect it. On a touch screen, press and hold.',
       'Rewind takes back your last 8 turns, even your death, but an echo of you will come looking.',
     ].map(t => el('li', { textContent: t }))),
