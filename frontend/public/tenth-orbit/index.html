@@ -27,8 +27,11 @@
       <div id="modes" role="radiogroup" aria-labelledby="mode-h">
         <button role="radio" data-mode="fixed"><b>Fixed</b><span>Every level, creature and item is the same every run, for everyone.</span></button>
         <button role="radio" data-mode="shifting"><b>Shifting</b><span>The moons are generated fresh each run. The station never changes.</span></button>
+        <button role="radio" data-mode="daily"><b>Daily</b><span id="daily-d"></span></button>
       </div>
+      <label id="seed-l" hidden>Seed <input id="seed" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for a new one"></label>
       <div class="starts"><button id="start" class="go">Start a run</button><button id="how">How to play</button></div>
+      <div class="starts more"><button id="codex">Codex</button><button id="runs">Past runs</button></div>
       <p id="record"></p>
     </section>
   </div>

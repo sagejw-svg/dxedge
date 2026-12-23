@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
-const { Game, parseMap, generate, mulberry, PASS, cheb } = globalThis.TO
+const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed } = globalThis.TO
 const { MAPS, ERAS, MON, CLASSES, TUNE } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
@@ -135,6 +135,55 @@ test('the explore key heals first, but not when hunted, launching or nearly out 
   const near = g.near(g.p.x, g.p.y, 2), m = g.make('keeper', near.x, near.y, { aware: true })
   assert.ok(g.sees(m)); assert.ok(!g.canMend())
   m.aware = false; assert.ok(g.canMend())
+})
+
+test('the run report adds up and rewinds with the run', () => {
+  const g = start()
+  const total = o => Object.values(o).reduce((a, b) => a + b, 0)
+  g.L.mons.length = 0
+  for (let i = 0; i < 5; i++) g.wait()
+  g.exploreStep()
+  assert.ok(Math.abs(total(g.S.rep.place) - g.S.time) < 1e-6)
+  assert.ok(Math.abs(g.S.rep.idle - 5) < 1e-6)
+  const m = g.make('wolf', -5, -5)
+  g.wound(4, 'a rime wolf', m); g.wound(2, 'burns')
+  assert.deepEqual(g.S.rep.hurt, { 'rime wolf': 4, burns: 2 })
+  g.L.mons.length = 0; g.p.poison = 5
+  g.wound(999, 'a rime wolf', m)
+  assert.equal(g.S.over.k, 'dead')
+  assert.equal(total(g.S.rep.hurt), g.p.mhp)       // overkill is not counted
+  assert.equal(g.tally.wolf.killed, 1)
+  assert.ok(g.rewind())
+  assert.equal(total(g.S.rep.hurt), 0)
+  assert.equal(g.S.rep.marks.at(-1).m, 'Rewound time')
+  assert.equal(g.tally.wolf.killed, 1)             // you remember what the run forgot
+})
+
+test('a save from before reports existed still loads', () => {
+  const old = JSON.parse(start().save()); delete old.rep; delete old.daily
+  const g = new Game({ save: JSON.stringify(old) })
+  assert.ok(g.wait()); assert.equal(g.S.rep.late, 1)
+})
+
+test('seeds: typed numbers stay, words work, a day has one map', () => {
+  assert.equal(readSeed(' 123 '), 123)
+  assert.equal(readSeed('4294967295'), 4294967295)
+  assert.equal(readSeed('Kestrel'), readSeed('kestrel '))
+  assert.notEqual(readSeed('kestrel'), readSeed('warden'))
+  const map = seed => { const g = start({ seed, dice: seed + 3 }); g.enter('pale:1', '<'); return shape(g) }
+  assert.equal(map(readSeed('kestrel')), map(readSeed(String(readSeed('kestrel')))))
+  assert.equal(dailySeed('2026-12-23'), dailySeed('2026-12-23'))
+  assert.notEqual(dailySeed('2026-12-23'), dailySeed('2026-12-24'))
+})
+
+test('an item keeps its letter through swaps and picking up more', () => {
+  const g = start(), knife = g.p.w, at = g.letter(knife)
+  assert.equal(at, 'a')
+  g.take({ gear: 'wrench' }); const b = g.letter('wrench')
+  assert.notEqual(b, at)
+  assert.ok(g.equip('wrench'))
+  assert.equal(g.letter(knife), at); assert.equal(g.letter('wrench'), b)
+  assert.equal(new Set(Object.values(g.p.let)).size, Object.keys(g.p.let).length)
 })
 
 test('whole runs finish without getting stuck', async () => {

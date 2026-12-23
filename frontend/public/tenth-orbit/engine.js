@@ -28,6 +28,12 @@ function hash(str) {
   return h >>> 0
 }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v
+const freshReport = () => ({ hurt: {}, place: {}, idle: 0, ok: { t: 0, n: 'Kestrel, Deck 1' }, since: {}, low: { f: 1 }, marks: [] })
+// 'a rime wolf' and 'an ember bat' are filed without the article.
+const bare = by => by.replace(/^an? /, '')
+// A seed as typed: a number stays that number, any other text becomes one.
+const readSeed = text => { const s = text.trim(); return /^\d{1,10}$/.test(s) && +s > 0 && +s < 2 ** 32 ? +s : hash(s.toLowerCase()) || 1 }
+const dailySeed = date => hash('daily/' + date) % 1e9 + 1
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
 
 // ---- level building -------------------------------------------------------
@@ -244,7 +250,13 @@ class Game {
     this.fx = []       // things the screen may animate, cleared by the reader
     this.past = []     // older copies of S, newest last
     this.keepPast = true
-    if (opts.save) { this.S = JSON.parse(opts.save); this.look(); return }
+    this.tally = {}    // what this sitting taught you about each creature, cleared by the reader
+    this.met = new Set()
+    if (opts.save) {
+      this.S = JSON.parse(opts.save)
+      if (!this.S.rep) this.S.rep = { ...freshReport(), late: 1, ok: { t: this.S.time, n: this.L.n } }   // saved before reports existed
+      this.look(); return
+    }
     const fixed = opts.mode === 'fixed', c = CLASSES[opts.cls]
     const seed = fixed ? TUNE.fixedSeed : (opts.seed >>> 0) || 1
     this.S = {
@@ -252,10 +264,11 @@ class Game {
       rng: ((opts.dice === undefined ? seed : opts.dice) ^ 0x5bd1e995) | 0, uid: 1,
       time: 0, limit: TUNE.orbits * TUNE.orbitTurns, log: [], levels: {}, at: null,
       parts: [], visited: [], fxs: {}, paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
-      stats: { kills: 0, bypassed: 0, spared: 0, talked: 0, rewinds: 0 }, launch: 0,
+      stats: { kills: 0, bypassed: 0, spared: 0, talked: 0, rewinds: 0 }, launch: 0, rep: freshReport(), daily: opts.daily || null,
       p: { x: 0, y: 0, hp: c.hp, mhp: c.hp, en: c.en, men: c.en, xl: 1, xp: 0, w: c.gear[0], g: c.gear[1], s: c.gear[2],
         pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null },
     }
+    for (const k of [...c.gear, ...Object.keys(c.items)]) this.letter(k)
     this.enter('d1', '<')
     this.say('The lights are out on Kestrel, and the orbit is going with them. Get off this station.', 'time')
   }
@@ -270,6 +283,10 @@ class Game {
   int(n) { return Math.floor(this.rnd() * n) }
   pick(a) { return a[this.int(a.length)] }
   say(m, k) { const l = this.S.log; l.push({ m, k: k || '', t: Math.floor(this.S.time) }); if (l.length > 120) l.splice(0, l.length - 120) }
+  // -- the run report and the codex. Neither changes a rule or rolls a die.
+  note(m, what, n = 1) { const t = this.tally[m.k] = this.tally[m.k] || { at: this.L.n }; t[what] = (t[what] || 0) + n }
+  spend(turns) { const at = this.S.rep.place; this.S.time += turns; at[this.L.n] = (at[this.L.n] || 0) + turns }
+  mark(m) { this.S.rep.marks.push({ t: Math.floor(this.S.time), m }) }
   get L() { return this.S.levels[this.S.at] }
   get p() { return this.S.p }
   get cls() { return CLASSES[this.S.cls] }
@@ -496,6 +513,7 @@ class Game {
     }
     for (const [a, b, c, d] of [[1, 0, 0, 1], [0, 1, 1, 0], [0, -1, 1, 0], [-1, 0, 0, 1], [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1]]) cast(1, 1, 0, a, b, c, d)
     this.dist = null
+    for (const m of L.mons) if (!this.met.has(m.k) && this.sees(m)) { this.met.add(m.k); this.note(m, 'met') }
   }
 
   // Clear shot between two cells.
@@ -566,7 +584,7 @@ class Game {
     this.pickup()
     return this.end()
   }
-  wait() { if (!this.begin()) return false; return this.end() }
+  wait() { if (!this.begin()) return false; const t = this.S.time; this.end(); this.S.rep.idle += this.S.time - t; return true }
 
   attack(id) {   // on purpose, whoever it is
     const m = this.byId(id)
@@ -627,6 +645,7 @@ class Game {
     this.fx.push({ k: 'die', x: m.x, y: m.y, tile: d.t })
     this.S.stats.kills++
     if (m.follow || m.k === 'turret') { this.say(`${d.n === 'your turret' ? 'Your turret' : 'The ' + d.n} is destroyed.`, 'bad'); return }
+    this.note(m, 'beat')
     this.say(`${byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
     if (d.boss) this.say('The docking ring goes quiet. The shuttle is yours.', 'time')
     if (m.native) {
@@ -689,9 +708,15 @@ class Game {
       const g = GEAR[it.gear]
       if (p.pack.includes(it.gear) || [p.w, p.g, p.s].includes(it.gear)) { p.items.cells = (p.items.cells || 0) + 4; this.say(`Spare ${g.n}, stripped for 4 power cells.`); return }
       p.pack.push(it.gear)
-      this.say(`You pick up the ${g.n}. Open your pack to equip it.`, 'item')
+      this.say(`${this.letter(it.gear)} - ${g.n}. Press e to equip it.`, 'item')
     } else if (it.k === 'chrono') { this.S.rewinds++; this.say('A chrono cell. One more rewind.', 'time') }
-    else { p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`You pick up ${it.n > 1 ? it.n + ' ' : 'a '}${ITEM[it.k].n}.`, 'item') }
+    else { p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`${this.letter(it.k)} - ${ITEM[it.k].n}${p.items[it.k] > 1 ? `, you now have ${p.items[it.k]}` : ''}.`, 'item') }
+  }
+  // Every item keeps the letter it was first given, even after you use up the last one.
+  letter(k) {
+    const own = this.p.let = this.p.let || {}
+    if (!own[k]) { const used = new Set(Object.values(own)); own[k] = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !used.has(c)) }
+    return own[k]
   }
   equip(k) {
     const p = this.p, i = p.pack.indexOf(k), slot = GEAR[k] && GEAR[k].slot
@@ -730,6 +755,7 @@ class Game {
       this.say('The level draws itself on your visor.', 'good')
     }
     if (k === 'ration') {
+      this.note(m, 'calm')
       if (m.disp === 'h') { m.disp = 'n'; m.aware = false; m.irk = -30; this.say(`The ${this.def(m).n} eats and loses interest in you.`, 'good') }
       else { m.disp = 'f'; m.follow = 1; m.used = 1; this.say(`The ${this.def(m).n} decides to come with you.`, 'good') }
     }
@@ -767,7 +793,7 @@ class Game {
     if (this.S.cls === 'xeno') {
       const chance = clamp(.5 + (1 - m.hp / m.mhp) * .5 + p.xl * .015 - this.L.danger * .02, .2, .95)
       this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#a8ffb8' })
-      if (this.rnd() < chance) { m.disp = 'n'; m.aware = false; m.asleep = false; m.irk = -40; this.say(`The ${this.def(m).n} settles. It no longer wants you dead.`, 'good') }
+      if (this.rnd() < chance) { this.note(m, 'calm'); m.disp = 'n'; m.aware = false; m.asleep = false; m.irk = -40; this.say(`The ${this.def(m).n} settles. It no longer wants you dead.`, 'good') }
       else { this.notice(m); this.say(`The ${this.def(m).n} shakes it off.`, 'bad') }
     }
     if (this.S.cls === 'ghost') { this.blink(6); p.cloak = Math.max(p.cloak, 4); for (const o of this.L.mons) if (o.disp === 'h' && cheb(o, p) > 1) o.aware = false }
@@ -778,6 +804,7 @@ class Game {
   talk(m) {
     const d = this.def(m), S = this.S
     S.stats.talked++
+    this.note(m, 'calm')
     m.gave = (m.gave || 0) + 1
     m.used = m.gave > this.perk('envoy') ? 1 : 0
     if (d.role === 'heal') { this.heal(this.p.mhp); this.p.poison = this.p.burn = 0; this.p.en = this.p.men; this.say(`The ${d.n} sees to your wounds. You feel whole again.`, 'good') }
@@ -852,6 +879,7 @@ class Game {
       if (!this.begin()) return false
       const e = this.era()
       this.L.taken = 1; S.parts.push(e)
+      this.mark(`Took the ${ERAS[e].part} from ${ERAS[e].n}`)
       this.say(`You have the ${ERAS[e].part}. The way you came in tears open: get back to the rift.`, 'time')
       for (const m of this.L.mons) {
         if (m.disp === 'h' && cheb(m, this.p) <= 12) { m.asleep = false; this.notice(m) }
@@ -865,6 +893,7 @@ class Game {
       if (S.fxs[e]) return false
       if (!this.begin()) return false
       S.fxs[e] = 1; f.done = 1
+      this.mark(`Changed the past: ${ERAS[e].node}`)
       if (e === 'cinder') S.limit += TUNE.orbitTurns
       this.say(`${ERAS[e].node}. ${ERAS[e].fx}`, 'time')
       this.fx.push({ k: 'flash', c: ERAS[e].hue })
@@ -893,7 +922,7 @@ class Game {
     if (S.fxs.pale && !S.fxs.toldP) { S.fxs.toldP = 1; this.say('By the gate sits a crate four hundred years old, with your handwriting on it.', 'time') }
     if (S.fxs.ochre && !S.fxs.toldO) { S.fxs.toldO = 1; this.say('Someone in ochre colours is waiting by the gate with a med kit.', 'time') }
   }
-  after(turns) { this.S.time += turns; this.look(); this.clock(); return true }
+  after(turns) { this.spend(turns); this.look(); this.clock(); return true }
 
   // ---- rewind
   canRewind() { return this.S.rewinds > 0 && this.past.length > 0 && !(this.S.over && this.S.over.k !== 'dead') }
@@ -906,6 +935,7 @@ class Game {
     old.paradox = now.paradox + 1
     old.stats = { ...old.stats, rewinds: now.stats.rewinds + 1 }
     this.S = old
+    this.mark('Rewound time')
     this.past = []
     this.look()
     this.say('Time snaps back. Something noticed the seam.', 'time')
@@ -915,10 +945,15 @@ class Game {
   }
 
   // ---- damage to you
-  wound(n, by) {
-    const p = this.p
+  wound(n, by, m) {
+    const p = this.p, r = this.S.rep, who = bare(by)
     if (this.S.over) return
+    const lost = Math.min(n, p.hp)
     p.hp -= n
+    r.hurt[who] = (r.hurt[who] || 0) + lost; r.since[who] = (r.since[who] || 0) + lost
+    if (p.hp / p.mhp < r.low.f) r.low = { f: Math.max(0, p.hp / p.mhp), t: Math.floor(this.S.time), n: this.L.n, by }
+    if (m) this.note(m, 'hurt', lost)
+    if (m && p.hp <= 0) this.note(m, 'killed')
     this.fx.push({ k: 'num', x: p.x, y: p.y, n, c: '#ff8a7a' }, { k: 'ouch', n })
     if (p.hp <= 0) { p.hp = 0; this.finish('dead', by) }
   }
@@ -936,7 +971,7 @@ class Game {
     const S = this.S, p = this.p
     let cost = 1 - .08 * this.perk('quick')
     if (p.slow > 0) cost *= 1.4
-    S.time += cost
+    this.spend(cost)
     if (p.cloak > 0) p.cloak = Math.max(0, p.cloak - cost)
     if (p.slow > 0) p.slow = Math.max(0, p.slow - cost)
     if (p.poison > 0) { p.poison = Math.max(0, p.poison - cost); if (p.hp > 1) this.wound(1 + Math.floor(this.L.danger / 4), 'venom') }
@@ -953,6 +988,7 @@ class Game {
     }
     if (S.over) return true
     p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * (1 + .3 * this.perk('medic'))))
+    if (p.hp >= p.mhp * .8) { S.rep.ok = { t: Math.floor(S.time), n: this.L.n }; S.rep.since = {} }
     p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')))
     const L = this.L
     if (L.echo === 1 && S.time > L.echoAt) {
@@ -1091,7 +1127,7 @@ class Game {
       if (d.hit === 'burn') p.burn = Math.max(p.burn, 3)
       if (d.hit === 'drain') p.en = Math.max(0, p.en - 2)
     }
-    this.wound(n, /^(the|your) /.test(d.n) ? d.n : (/^[aeiou]/.test(d.n) ? 'an ' : 'a ') + d.n)
+    this.wound(n, /^(the|your) /.test(d.n) ? d.n : (/^[aeiou]/.test(d.n) ? 'an ' : 'a ') + d.n, m)
   }
 
   // -- moving creatures
@@ -1198,5 +1234,5 @@ class Game {
   save() { return JSON.stringify(this.S) }
 }
 
-globalThis.TO = { Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, FIXED_SEED, NAMES }
+globalThis.TO = { Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, readSeed, dailySeed, bare, FIXED_SEED, NAMES }
 })()
