@@ -1181,6 +1181,14 @@ class Game {
     if (!r) return false
     return this.move(r.x - this.p.x, r.y - this.p.y)
   }
+  // Hurt, with nothing hunting you and time to spare. Rest never eats the last orbit.
+  canMend() {
+    const S = this.S, p = this.p
+    if (p.hp >= p.mhp || S.launch || this.threats().some(m => m.aware)) return false
+    return S.limit - S.time - (p.mhp - p.hp) / p.mhp * TUNE.regenTurns > TUNE.orbitTurns
+  }
+  // What the explore key does: heal up first, then look around.
+  autoStep() { return this.canMend() ? this.wait() : this.exploreStep() }
   travelStep(x, y) {
     const goal = y * this.L.w + x
     const r = this.route(c => c === goal)

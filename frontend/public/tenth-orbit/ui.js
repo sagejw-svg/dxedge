@@ -132,7 +132,7 @@ function begin(g) {
   $('#title').hidden = true; $('#game').hidden = false
   $('#log').replaceChildren()
   buildActs(); resize(); snap(); refresh(); map.focus()
-  hint('Tap or click a tile to walk there. Press o, or Explore, to look around.')
+  hint('Tap or click a tile to walk there. Press o, or Explore, to heal up and look around.')
 }
 function save() { if (G && !G.S.over) store.set('save', G.S) }
 addEventListener('visibilitychange', () => { if (document.hidden) save() })
@@ -163,7 +163,10 @@ function act(name, arg) {
   if (!G || dlg.open || G.S.over) return
   stop()
   const p = G.p, m = aim()
-  if (name === 'explore') return run(() => G.exploreStep(), () => { const f = way(); hint(f ? 'Nothing left to explore. Press > or Onward to move on.' : 'Nothing left to explore here.') })
+  if (name === 'explore') {
+    if (G.canMend()) hint('Resting until you are healed, then exploring.')
+    return run(() => G.autoStep(), () => { const f = way(); hint(f ? 'Nothing left to explore. Press > or Onward to move on.' : 'Nothing left to explore here.') }, () => G.canMend() ? 8 : 34)
+  }
   if (name === 'rest') { if (G.threats().some(o => o.aware)) return hint('Not with something hunting you.'); let n = 0; return run(() => (p.hp >= p.mhp && p.en >= p.men) || n++ > 60 ? false : G.wait()) }
   if (name === 'wait') return did(G.wait())
   if (name === 'go') return onward()
@@ -211,7 +214,7 @@ function onward() {
 function enter(f) { if (f.k === 'gate') return gate(); did(G.interact()) }
 
 // Repeat a step until something worth stopping for happens.
-function run(step, done) {
+function run(step, done, pace = () => 34) {
   const seen = new Set(G.threats().map(m => m.id)), S = G.S
   if (G.threats().some(m => m.aware)) { did(step()); return }
   const at = S.at
@@ -226,7 +229,7 @@ function run(step, done) {
     if (fresh.length) { const d = G.def(fresh[0]); hint(`${d.n[0].toUpperCase() + d.n.slice(1)} ${fresh[0].asleep ? 'ahead, asleep' : fresh[0].aware ? 'has seen you' : 'in sight'}.`) }
     if (fresh.length || G.S !== S || S.over || S.prompt || G.p.owed || S.at !== at || G.p.hp < hp - .01 || G.threats().some(m => m.aware)) return
     hp = G.p.hp
-    auto = setTimeout(tick, 34)
+    auto = setTimeout(tick, pace())
   }
   tick()
 }
@@ -571,7 +574,7 @@ function pack() {
     el('div', { className: 'row' }, btn('Close', shut)))
 }
 function help() {
-  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Explore', 'o'], ['Go onward, use', '> or Enter'], ['Go back', '<'], ['Attack nearest', 'Tab'], ['Shoot', 'f'], ['Class ability', 'q'], ['Use an item', '1 to 7'], ['Rest', 'r'], ['Wait a turn', '. or s'], ['Rewind', 'z'], ['Pack', 'i'], ['Mute', 'm']]
+  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or Enter'], ['Go back', '<'], ['Attack nearest', 'Tab'], ['Shoot', 'f'], ['Class ability', 'q'], ['Use an item', '1 to 7'], ['Rest', 'r'], ['Wait a turn', '. or s'], ['Rewind', 'z'], ['Pack', 'i'], ['Mute', 'm']]
   show(false, el('h2', { textContent: 'How to play' }),
     el('ul', {}, ...[
       'Reach the Chronogate on Deck 3. Go into the past and bring back any three parts. Then open the docking hatch, reach the shuttle and stay beside it until it launches.',

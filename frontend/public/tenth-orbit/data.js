@@ -11,7 +11,7 @@ const TUNE = {
   rewindTurns: 8,      // how far one rewind reaches back
   rewinds: 2,          // charges at the start of a run
   monHp: 1.95, monDmg: 2.06, // global creature scaling
-  regenTurns: 230,     // turns to heal from empty to full
+  regenTurns: 175,     // turns to heal from empty to full
   launchTurns: 14,     // how long the shuttle takes to unclamp
 }
 
