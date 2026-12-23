@@ -270,7 +270,7 @@ class Game {
       p: { x: 0, y: 0, hp: c.hp, mhp: c.hp, en: c.en, men: c.en, xl: 1, xp: 0, w: c.gear[0], g: c.gear[1], s: c.gear[2],
         pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null },
     }
-    for (const k of [...c.gear, ...Object.keys(c.items)]) this.letter(k)
+    for (const k of [...c.gear.filter(q => q !== 'none'), ...Object.keys(c.items)]) this.letter(k)
     this.enter('d1', '<')
     this.say('The lights are out on Kestrel, and the orbit is going with them. Get off this station.', 'time')
   }
@@ -432,6 +432,13 @@ class Game {
       place(3 + int(2), s => native(roll(info.spawn.n), s.x, s.y), 5)
       place(1, s => native(roll(info.spawn.f), s.x, s.y), 5)
       place(5 + int(3), s => loot(s.x, s.y), 3)
+    }
+    // Whoever you are, there is a gun to find on Deck 2.
+    if (key === 'd2') {
+      const r = mulberry(hash(S.seed + '/locker')), spots = []
+      for (let i = 0; i < L.g.length; i++) { const s = { x: i % L.w, y: (i / L.w) | 0 }; if (free(s.x, s.y) && cheb(s, entry) >= 5 && cheb(s, entry) <= 14) spots.push(s) }
+      const s = spots[Math.floor(r() * spots.length)]
+      claim(s.x, s.y); L.items.push({ ...s, gear: 'pistol' })
     }
     // The first level of a past has a moment too, somewhere out of the way. It rolls
     // its own dice, so it moves nothing else on a map people already know.
@@ -633,6 +640,7 @@ class Game {
   fire(id) {
     const m = this.byId(id), p = this.p
     if (!m || !this.sees(m) || !this.clear(p, m)) { this.say('No clear shot.'); return false }
+    if (p.g === 'none') { this.say('You have no gun yet.'); return false }
     if (!(p.items.cells > 0)) { this.say('No power cells left.', 'bad'); return false }
     if (!this.begin()) return false
     p.items.cells--
@@ -758,7 +766,8 @@ class Game {
   equip(k) {
     const p = this.p, i = p.pack.indexOf(k), slot = GEAR[k] && GEAR[k].slot
     if (i < 0 || !this.begin()) return false
-    p.pack[i] = p[slot]; p[slot] = k
+    if (p[slot] === 'none') p.pack.splice(i, 1); else p.pack[i] = p[slot]
+    p[slot] = k
     this.say(`You ready the ${GEAR[k].n}.`)
     if (slot === 's') { this.end(); if (!this.S.over) this.end(); return true }
     return this.end()

@@ -22,13 +22,14 @@ function tile(c, name, x, y, s = 32) {
 }
 const noise = (x, y) => { let h = Math.imul(x * 374761393 + y * 668265263, 1274126177); h ^= h >>> 13; return (Math.imul(h, 1103515245) >>> 8) & 0xffff }
 const from = (v, n) => typeof v[1] === 'number' ? v[0] + ((v[2] || 0) + n % v[1]) : v[n % v.length]
-function doll(c, x, y, s, cls, w, suit) {
+function doll(c, x, y, s, cls, w, suit, gun) {
   const k = CLASSES[cls]
   tile(c, k.base, x, y, s)
   tile(c, ART.legs[Object.keys(CLASSES).indexOf(cls)], x, y, s)
   tile(c, ART.boots, x, y, s)
   if (k.hair) tile(c, k.hair, x, y, s)
   tile(c, GEAR[suit].pt, x, y, s)
+  if (gun && GEAR[gun].pt) tile(c, GEAR[gun].pt, x, y, s)
   tile(c, GEAR[w].pt, x, y, s)
 }
 function icon(name, px) {
@@ -107,7 +108,7 @@ function title() {
   $('#resume').hidden = !store.get('save', null)
   const box = $('#classes'); box.replaceChildren()
   for (const [k, c] of Object.entries(CLASSES)) {
-    const b = el('button', { onclick: () => { cls = k; store.set('cls', k); marks() } }, icon(g => doll(g, 0, 0, 32, k, c.gear[0], c.gear[2])), el('b', { textContent: c.n }), el('span', { textContent: c.d }))
+    const b = el('button', { onclick: () => { cls = k; store.set('cls', k); marks() } }, icon(g => doll(g, 0, 0, 32, k, c.gear[0], c.gear[2], c.gear[1])), el('b', { textContent: c.n }), el('span', { textContent: c.d }))
     b.setAttribute('role', 'radio'); b.dataset.cls = k
     box.append(b)
   }
@@ -190,7 +191,7 @@ function act(name, arg) {
   if (name === 'go') return onward()
   if (name === 'back') { const f = G.feat(p.x, p.y); if (f && f.k === 'back') return enter(f); const b = G.L.feats.find(q => q.k === 'back'); return b ? run(() => G.travelStep(b.x, b.y)) : hint('There is no way back from here.') }
   if (name === 'fight') return fight()
-  if (name === 'fire') { if (!m) return hint('Nothing hostile in sight.'); return did(G.fire(m.id)) }
+  if (name === 'fire') { if (p.g === 'none') return hint('You have no gun yet. There is one on Deck 2.'); if (!m) return hint('Nothing hostile in sight.'); return did(G.fire(m.id)) }
   if (name === 'ability') { if (G.cls.ab.target && !m) return hint('Nothing hostile in sight.'); return did(G.ability(m && m.id)) }
   if (name === 'item') {
     let t = m
@@ -201,6 +202,13 @@ function act(name, arg) {
   if (name === 'rewind') { if (!G.S.rewinds) return hint('No rewinds left.'); if (!G.canRewind()) return hint('Nothing to rewind yet on this level.'); return did(G.rewind()) }
   if (name === 'pack') return pack()
   if (name === 'equip') return equipMenu()
+  if (name === 'powers') return powers()
+  if (USES[name]) return useMenu(name)
+  if (name === 'you') return you()
+  if (name === 'map') return chart()
+  if (name === 'log') return history_()
+  if (name === 'look') { inspect(p.x, p.y); return hint('Move the cursor to look around. Enter walks there, Escape stops.') }
+  if (name === 'quit') { save(); return title() }
   if (name === 'help') return help()
   if (name === 'codex') return codex()
   if (name === 'mute') { mute = !mute; store.set('mute', mute); buildActs() }
@@ -270,9 +278,9 @@ function refresh() {
   bar('.en', p.en, p.men, `Energy ${Math.floor(p.en)}/${p.men}`)
   const lo = p.xl > 1 ? G.need(p.xl - 1) : 0
   bar('.xp', p.xp - lo, G.need(p.xl) - lo, `Level ${p.xl}`)
-  const st = [['Armor', G.ac()], ['Evade', G.ev()], ['Stealth', G.stealth().toFixed(1)], ['Melee', Math.round(G.meleeDmg())], ['Gun', Math.round(G.gunDmg())], ['Cells', p.items.cells || 0]]
+  const st = [['Armor', G.ac()], ['Evade', G.ev()], ['Stealth', G.stealth().toFixed(1)], ['Melee', Math.round(G.meleeDmg())], ['Gun', p.g === 'none' ? 0 : Math.round(G.gunDmg())], ['Cells', p.items.cells || 0]]
   $('#stats').replaceChildren(...st.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))))
-  $('#stats').append(...['w', 'g', 's'].map(q => el('div', { className: 'wide', textContent: `${G.letter(p[q])}) ${GEAR[p[q]].n}` })))
+  $('#stats').append(...['w', 'g', 's'].map(q => el('div', { className: 'wide', textContent: p[q] === 'none' ? 'No gun yet' : `${G.letter(p[q])}) ${GEAR[p[q]].n}` })))
   const state = [p.cloak > 0 && 'cloaked', p.slow > 0 && 'slowed', p.poison > 0 && 'poisoned', p.burn > 0 && 'burning'].filter(Boolean)
   if (state.length) $('#stats').append(el('div', { className: 'wide', textContent: 'You are ' + state.join(', ') + '.' }))
   const lvl = $('#lvl'); lvl.replaceChildren()
@@ -295,10 +303,10 @@ function mood(m) {
 }
 function buildActs() {
   const box = $('#acts'), ab = CLASSES[G.S.cls].ab
-  const list = [['explore', 'Explore', 'o'], ['go', 'Onward', '>'], ['back', 'Go back', '<'], ['fight', 'Attack', 'Tab'], ['fire', 'Shoot', 'f'], ['ability', ab.n, 'q'], ['rest', 'Rest', 'r'], ['rewind', 'Rewind', 'z'], ['pack', 'Inventory', 'i']]
+  const list = [['explore', 'Explore', 'o'], ['go', 'Onward', '>'], ['back', 'Go back', '<'], ['fight', 'Attack', 'Tab'], ['fire', 'Shoot', 'f'], ['ability', ab.n, 'a'], ['rest', 'Rest', '5'], ['rewind', 'Rewind', 'z'], ['pack', 'Inventory', 'i'], ['map', 'Map', 'X']]
   box.replaceChildren(...list.map(([a, n, k]) => { const b = el('button', { onclick: () => { act(a); map.focus() } }, el('span', { textContent: n }), el('kbd', { textContent: k })); b.dataset.a = a; return b }))
   for (const [k, v] of Object.entries(ITEM)) if (v.key) { const b = el('button', { title: v.d, onclick: () => { act('item', k); map.focus() } }, icon(v.t), el('span', {}), el('kbd', { textContent: v.key })); b.dataset.i = k; b.setAttribute('aria-label', v.n); box.append(b) }
-  box.append(el('button', { onclick: () => act('mute'), textContent: mute ? 'Sound off' : 'Sound on' }), el('button', { onclick: () => act('codex'), textContent: 'Codex' }), el('button', { onclick: () => act('help'), textContent: 'Help' }), el('button', { onclick: () => { save(); title() }, textContent: 'Save and quit' }))
+  box.append(el('button', { onclick: () => act('mute'), textContent: mute ? 'Sound off' : 'Sound on' }), el('button', { onclick: () => act('codex'), textContent: 'Codex' }), el('button', { onclick: () => act('help'), textContent: 'Help' }), el('button', { onclick: () => act('quit'), textContent: 'Save and quit' }))
 }
 function acts() {
   const p = G.p
@@ -308,15 +316,15 @@ function acts() {
   $('#acts [data-a=back]').hidden = !(f && f.k === 'back' && !G.L.taken)
   const verb = { next: G.era() ? 'Go deeper' : 'Take the lift', back: 'Enter the rift', gate: 'Use the gate', part: 'Take the part', node: 'Change the past', hatch: 'Open the hatch', shuttle: 'Launch' }
   set('go', here ? verb[f.k] : 'Onward', here || G.L.taken)
-  set('fire', `Shoot (${p.items.cells || 0})`, 0, !p.items.cells)
+  set('fire', p.g === 'none' ? 'No gun' : `Shoot (${p.items.cells || 0})`, 0, p.g === 'none' || !p.items.cells)
   set('ability', G.cls.ab.n, 0, p.en < G.cls.ab.c)
   set('rewind', `Rewind (${G.S.rewinds})`, p.hp < p.mhp * .3 && G.S.rewinds, !G.S.rewinds)
   const better = p.pack.some(k => { const g = GEAR[k], c = GEAR[p[g.slot]]; return g.slot === 's' ? g.ac > c.ac : g.dmg > c.dmg })
   set('pack', 'Inventory', better)
 }
-function mini() {
-  const c = $('#mini'), L = G.L, k = 5
-  if (!c.offsetParent) return
+function mini() { const c = $('#mini'); if (c.offsetParent) plot(c, 5) }
+function plot(c, k) {
+  const L = G.L
   c.width = L.w * k; c.height = L.h * k
   const g = c.getContext('2d')
   g.fillStyle = '#0f0b19'; g.fillRect(0, 0, c.width, c.height)
@@ -411,7 +419,7 @@ function frame(now) {
   }
   const me = drawAt('me', G.p)
   cx.globalAlpha = G.p.cloak > 0 ? .5 : 1
-  if (G.p.hp > 0) doll(cx, ox + me.x * s, oy + me.y * s, s, G.S.cls, G.p.w, G.p.s)
+  if (G.p.hp > 0) doll(cx, ox + me.x * s, oy + me.y * s, s, G.S.cls, G.p.w, G.p.s, G.p.g)
   cx.globalAlpha = 1
   // what you remember but cannot see
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * L.w + x; if (L.seen[i] && !G.vis[i] && L.g[i] !== T.VOID) { cx.fillStyle = 'rgba(9,6,16,.62)'; cx.fillRect(ox + x * s, oy + y * s, s, s) } }
@@ -540,21 +548,48 @@ function tip(e, touch) {
   }
 }
 
+// Looking around with the keyboard: x, then the movement keys.
+let cursor = null
+function inspect(x, y) {
+  const L = G.L
+  if (x < 0 || y < 0 || x >= L.w || y >= L.h || cheb({ x, y }, G.p) > 12) return
+  cursor = hover = { x, y }
+  const r = map.getBoundingClientRect()
+  tip({ clientX: r.left + r.width / 2 + (x - cam.x) * size, clientY: r.top + r.height / 2 + (y - cam.y) * size }, true); draw()
+}
+function uninspect() { cursor = hover = null; $('#tip').hidden = true; draw() }
+
 // ---- keys
 const MOVES = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1], k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0], y: [-1, -1], u: [1, -1], b: [-1, 1], n: [1, 1] }
 const PAD = { Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 0], Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1] }
-const KEYS = { o: 'explore', Tab: 'fight', f: 'fire', q: 'ability', r: 'rest', '.': 'wait', s: 'wait', '>': 'go', '<': 'back', Enter: 'go', z: 'rewind', i: 'pack', e: 'equip', w: 'equip', '?': 'help', c: 'codex', m: 'mute' }
+// The letters are the ones Dungeon Crawl Stone Soup uses for the same thing.
+const KEYS = {
+  o: 'explore', Tab: 'fight', v: 'fight', f: 'fire', p: 'fire', a: 'powers', z: 'rewind', q: 'q', r: 'r', V: 'V',
+  5: 'rest', '.': 'wait', s: 'wait', '>': 'go', G: 'go', Enter: 'go', '<': 'back', i: 'pack', e: 'equip', w: 'equip', W: 'equip',
+  A: 'you', m: 'you', '@': 'you', '%': 'you', x: 'look', X: 'map', '\\': 'codex', _: 'log', S: 'quit', '?': 'help',
+}
 addEventListener('keydown', e => {
-  if (!G || dlg.open || e.ctrlKey || e.metaKey || e.altKey) return
+  if (!G || dlg.open || e.metaKey || e.altKey) return
   if (document.activeElement.closest && document.activeElement.closest('#side, #acts') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab')) return
   const mv = PAD[e.code] || MOVES[e.key]
-  if (e.code === 'Numpad5') { e.preventDefault(); return act('wait') }
-  if (mv) { e.preventDefault(); stop(); return did(G.move(mv[0], mv[1])) }
+  if (e.ctrlKey) {   // ctrl and a direction attacks that way, whoever is there
+    if (e.key === 'p') { e.preventDefault(); return act('log') }
+    if (mv && e.key.length > 1) { e.preventDefault(); stop(); const m = G.mon(G.p.x + mv[0], G.p.y + mv[1]); return m && G.sees(m) ? did(G.attack(m.id)) : hint('Nobody there to attack.') }
+    return
+  }
+  if (cursor) {
+    e.preventDefault()
+    if (mv) return inspect(cursor.x + mv[0], cursor.y + mv[1])
+    const c = cursor; uninspect()
+    if (e.key === 'Enter' || e.key === '.') { const s = G.L.seen[c.y * G.L.w + c.x]; if (s) run(() => G.p.x === c.x && G.p.y === c.y ? false : G.travelStep(c.x, c.y)) }
+    return
+  }
+  if (e.code === 'Numpad5') { e.preventDefault(); return act('rest') }
+  if (mv) { e.preventDefault(); stop(); return e.shiftKey && e.key.length > 1 ? run(() => G.move(mv[0], mv[1])) : did(G.move(mv[0], mv[1])) }
   const big = { H: 'h', J: 'j', K: 'k', L: 'l', Y: 'y', U: 'u', B: 'b', N: 'n' }[e.key]
   if (big) { e.preventDefault(); const [a, b] = MOVES[big]; return run(() => G.move(a, b)) }
+  if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); return act('fire') }
   if (KEYS[e.key]) { e.preventDefault(); return act(KEYS[e.key]) }
-  const it = Object.keys(ITEM).find(k => ITEM[k].key === e.key)
-  if (it) { e.preventDefault(); act('item', it) }
   if (e.key === 'Escape') { stop(); target = 0; refresh() }
 })
 
@@ -608,7 +643,7 @@ function gate() {
 const SLOTS = { w: ['Hand weapons', 'in hand'], g: ['Guns', 'at your side'], s: ['Suits', 'being worn'] }
 const worn = k => G.p[GEAR[k].slot] === k
 const byLetter = (a, b) => { const o = k => { const c = G.letter(k); return c >= 'a' ? c.charCodeAt(0) : c.charCodeAt(0) + 100 }; return o(a) - o(b) }
-const owned = slot => [G.p[slot], ...G.p.pack.filter(k => GEAR[k].slot === slot)].sort(byLetter)
+const owned = slot => [...(G.p[slot] === 'none' ? [] : [G.p[slot]]), ...G.p.pack.filter(k => GEAR[k].slot === slot)].sort(byLetter)
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n)
 const gain = (k, q) => { const c = GEAR[G.p[GEAR[k].slot]]; return Math.round(((GEAR[k][q] || 0) - (c[q] || 0)) * 100) / 100 }
 function item(letter, ic, name, note, tone, fn) {
@@ -632,13 +667,10 @@ function moment() {
 function pack() {
   const p = G.p, S = G.S
   const items = Object.keys(ITEM).filter(k => p.items[k] > 0).sort(byLetter)
-  const perks = Object.entries(p.perks).map(([k, n]) => `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}`)
-  const past = S.changes.map(changed)
   show(false, el('h2', { textContent: 'Inventory' }), el('p', { textContent: `${CLASSES[S.cls].n}, level ${p.xl}. Press a letter or pick an item to look at it.` }),
     ...Object.entries(SLOTS).flatMap(([slot, [t]]) => [el('h3', { textContent: t }), el('div', { className: 'inv' }, ...owned(slot).map(k => gearRow(k, () => look(k))))]),
-    el('h3', { textContent: 'Supplies' }), items.length ? el('div', { className: 'inv' }, ...items.map(k => item(G.letter(k), icon(ITEM[k].t), `${p.items[k]} × ${ITEM[k].n}`, ITEM[k].key ? `quick key ${ITEM[k].key}` : 'ammunition', '', () => look(k)))) : el('p', { textContent: 'Nothing left.' }),
-    el('h3', { textContent: 'You' }), el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...(perks.length ? [el('li', { textContent: `Learned: ${perks.join(', ')}.` })] : []), ),
-    ...(past.length ? [el('h3', { textContent: 'What you changed' }), el('ul', { className: 'bent' }, ...past.map(c => el('li', {}, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), ...(c.down ? [el('span', { className: 'h', textContent: c.down })] : []))))] : []),
+    el('h3', { textContent: 'Supplies' }), items.length ? el('div', { className: 'inv' }, ...items.map(k => item(G.letter(k), icon(ITEM[k].t), `${p.items[k]} × ${ITEM[k].n}`, ITEM[k].key ? `${USES[ITEM[k].key][1]} (${ITEM[k].key})` : 'ammunition', '', () => look(k)))) : el('p', { textContent: 'Nothing left.' }),
+    el('h3', { textContent: 'You' }), ...aboutYou(),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 // One item, with its numbers beside what you have on.
@@ -654,20 +686,45 @@ function look(k) {
     if (!worn(k)) { const b = btn('Equip (e)', () => wear(k), 'go'); b.dataset.key = 'e'; row.push(b) }
   } else {
     kids.push(el('p', { className: 'foot', textContent: d.d }))
-    if (d.key) { const b = btn('Use (u)', () => { dlg.close(); map.focus(); act('item', k) }, 'go'); b.dataset.key = 'u'; row.push(b); if (d.target) kids.push(el('p', { textContent: 'It goes to the creature you have targeted, or the nearest one that fits.' })) }
+    if (d.key) { const b = btn(`${USES[d.key][1][0].toUpperCase()}${USES[d.key][1].slice(1)} (${d.key})`, () => { dlg.close(); map.focus(); act('item', k) }, 'go'); b.dataset.key = d.key; row.push(b); if (d.target) kids.push(el('p', { textContent: 'It goes to the creature you have targeted, or the nearest one that fits.' })) }
   }
   show(false, ...kids, el('div', { className: 'row' }, ...row, btn('Back', pack)))
   dlg.oncancel = e => { e.preventDefault(); pack() }
 }
 function wear(k) { dlg.close(); did(G.equip(k)); map.focus() }
+// q, r and V, each with the things DCSS would file under that letter.
+const USES = { q: ['Take what?', 'take'], r: ['Run which device?', 'run'], V: ['Use which gadget?', 'use'] }
+const USE_NONE = { q: 'You have nothing to take.', r: 'You have no device to run.', V: 'You have no gadgets.' }
+function useMenu(key) {
+  const list = Object.keys(ITEM).filter(k => ITEM[k].key === key && G.p.items[k] > 0).sort(byLetter)
+  if (!list.length) return hint(USE_NONE[key])
+  show(false, el('h2', { textContent: USES[key][0] }), el('div', { className: 'inv' }, ...list.map(k => item(G.letter(k), icon(ITEM[k].t), `${G.p.items[k]} × ${ITEM[k].n}`, ITEM[k].d, 'long', () => { dlg.close(); map.focus(); act('item', k) }))), el('div', { className: 'row' }, btn('Cancel', shut)))
+}
+function powers() {
+  const ab = G.cls.ab, S = G.S, list = [[ab.n, `${ab.c} energy. ${ab.d}`, 'ability', G.p.en < ab.c], [`Rewind (${S.rewinds})`, `Take back your last ${TUNE.rewindTurns} turns.`, 'rewind', !S.rewinds]]
+  show(false, el('h2', { textContent: 'Use which ability?' }), el('div', { className: 'inv' }, ...list.map(([n, d, a, off], i) => { const b = item('abcdef'[i], el('span'), n, d, 'long', () => { dlg.close(); map.focus(); act(a) }); b.classList.add('power'); b.disabled = off; return b })), el('div', { className: 'row' }, btn('Cancel', shut)))
+}
+function chart() {
+  const L = G.L, k = Math.max(4, Math.min(16, Math.floor(Math.min((Math.min(innerWidth, 780) - 90) / L.w, (innerHeight - 230) / L.h)))), c = el('canvas', { className: 'chart' })
+  plot(c, k)
+  c.onclick = e => { const r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * L.w), y = Math.floor((e.clientY - r.top) / r.height * L.h); if (!L.seen[y * L.w + x]) return; dlg.close(); map.focus(); run(() => G.p.x === x && G.p.y === y ? false : G.travelStep(x, y)) }
+  show(false, el('h2', { textContent: L.n }), el('p', { textContent: `${L.sub}. Pick a place you have seen to walk there.` }), c, el('div', { className: 'row' }, btn('Close', shut, 'go')))
+}
+function history_() { show(false, el('h2', { textContent: 'Messages' }), el('ul', { className: 'lines' }, ...G.S.log.map(l => el('li', { textContent: l.m }))), el('div', { className: 'row' }, btn('Close', shut, 'go'))); dlg.scrollTop = dlg.scrollHeight }
+function aboutYou() {
+  const p = G.p, S = G.S, perks = Object.entries(p.perks), past = S.changes.map(changed)
+  return [el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...perks.map(([k, n]) => el('li', { textContent: `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}: ${PERKS[k].d}` }))),
+    ...(past.length ? [el('h3', { textContent: 'What you changed' }), el('ul', { className: 'bent' }, ...past.map(c => el('li', {}, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), ...(c.down ? [el('span', { className: 'h', textContent: c.down })] : []))))] : [])]
+}
+function you() { show(false, el('h2', { textContent: `${G.cls.n}, level ${G.p.xl}` }), ...aboutYou(), el('div', { className: 'row' }, btn('Close', shut, 'go'))) }
 function equipMenu() {
   const spare = G.p.pack.length
   show(false, el('h2', { textContent: 'Equip which item?' }), el('p', { textContent: spare ? 'Press its letter. The change is against what you have on now.' : 'You have no spare gear yet.' }),
-    ...Object.entries(SLOTS).flatMap(([slot, [t]]) => { const q = owned(slot); return q.length > 1 ? [el('h3', { textContent: t }), el('div', { className: 'inv' }, ...q.map(k => { const b = gearRow(k, () => wear(k)); b.disabled = worn(k); return b }))] : [] }),
+    ...Object.entries(SLOTS).flatMap(([slot, [t]]) => { const q = owned(slot); return q.some(k => !worn(k)) ? [el('h3', { textContent: t }), el('div', { className: 'inv' }, ...q.map(k => { const b = gearRow(k, () => wear(k)); b.disabled = worn(k); return b }))] : [] }),
     el('div', { className: 'row' }, btn('Cancel', shut, spare ? '' : 'go')))
 }
 function help() {
-  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or Enter'], ['Go back', '<'], ['Attack nearest', 'Tab'], ['Shoot', 'f'], ['Class ability', 'q'], ['Use an item', '1 to 7'], ['Rest', 'r'], ['Wait a turn', '. or s'], ['Rewind', 'z'], ['Inventory', 'i'], ['Equip', 'e or w'], ['Codex', 'c'], ['Mute', 'm']]
+  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Run', 'shift and a direction'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or G'], ['Go back', '<'], ['Attack nearest', 'Tab or v'], ['Shoot nearest', 'f or p'], ['Attack that way', 'ctrl and an arrow'], ['Abilities', 'a'], ['Rewind', 'z'], ['Take a stim or cloak', 'q'], ['Run a device', 'r'], ['Use a gadget', 'V'], ['Rest', '5'], ['Wait a turn', 's or .'], ['Inventory', 'i'], ['Equip', 'e, w or W'], ['About you', 'A or @'], ['Look around', 'x'], ['Map', 'X'], ['Codex', '\\'], ['Messages', '_ or ctrl p'], ['Save and quit', 'S'], ['This list', '?']]
   show(false, el('h2', { textContent: 'How to play' }),
     el('ul', {}, ...[
       'Reach the Chronogate on Deck 3. Go into the past and bring back any three parts. Then open the docking hatch, reach the shuttle and stay beside it until it launches.',
@@ -679,7 +736,7 @@ function help() {
       'Hover over anything to inspect it. On a touch screen, press and hold.',
       'Rewind takes back your last 8 turns, even your death, but an echo of you will come looking.',
     ].map(t => el('li', { textContent: t }))),
-    el('h3', { textContent: 'Keys' }), el('div', { className: 'keys' }, ...keys.map(([a, b]) => el('div', {}, el('span', { textContent: a }), el('kbd', { textContent: b })))),
+    el('h3', { textContent: 'Keys' }), el('p', { textContent: 'These match Dungeon Crawl Stone Soup. The buttons under the map do the same things.' }), el('div', { className: 'keys' }, ...keys.map(([a, b]) => el('div', {}, el('span', { textContent: a }), el('kbd', { textContent: b })))),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 function over() {
@@ -777,7 +834,7 @@ function runs() {
     table('Class', Object.entries(CLASSES).map(([k, c]) => [c.n, h => h.cls === k])), el('h3'),
     table('Timeline', [['Fixed', h => h.mode === 'fixed'], ['Shifting', h => h.mode !== 'fixed' && !h.daily], ['Daily', h => h.daily]]),
     el('h3', { textContent: `Latest ${Math.min(list.length, REPORTS)}` }),
-    el('div', { className: 'opts' }, ...list.slice(0, REPORTS).map(h => { const c = CLASSES[h.cls]; return opt(icon(g => doll(g, 0, 0, 32, h.cls, c.gear[0], c.gear[2])), h.k === 'won' ? 'Escaped' : h.k === 'burn' ? 'Burned up with Kestrel' : `Killed by ${h.by}`, `${day(h.d)}. ${line(h)}. Level ${h.xl}, ${PARTS(h.parts.length).toLowerCase()}, ${h.n}.`, () => report(h)) })),
+    el('div', { className: 'opts' }, ...list.slice(0, REPORTS).map(h => { const c = CLASSES[h.cls]; return opt(icon(g => doll(g, 0, 0, 32, h.cls, c.gear[0], c.gear[2], c.gear[1])), h.k === 'won' ? 'Escaped' : h.k === 'burn' ? 'Burned up with Kestrel' : `Killed by ${h.by}`, `${day(h.d)}. ${line(h)}. Level ${h.xl}, ${PARTS(h.parts.length).toLowerCase()}, ${h.n}.`, () => report(h)) })),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 

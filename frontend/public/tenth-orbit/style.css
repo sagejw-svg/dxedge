@@ -125,6 +125,8 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .inv button[disabled] { opacity: 1 }
 .inv kbd { font: 700 16px Petch, sans-serif; color: var(--time) } .inv canvas { width: 32px; height: 32px; image-rendering: pixelated }
 .inv small { font-size: 14px; color: var(--dim) } .inv small.f, .cmp td.f { color: var(--good) } .inv small.h, .cmp td.h { color: var(--bad) } .inv small.worn { color: var(--ink); font-weight: 600 }
+.inv small.long { grid-column: 3 / -1 } .inv button:has(.long) { row-gap: 2px; padding-block: 8px } .inv button:has(.long) canvas { grid-row: span 2 } .inv .power { grid-template-columns: 1.4em 0 1fr } .inv .power[disabled] { opacity: .45 }
+.chart { display: block; max-width: 100%; margin: 0 auto; image-rendering: pixelated; cursor: pointer }
 .cmp { margin-top: 18px } .foot { margin-top: 14px }
 
 @media (max-width: 900px) {

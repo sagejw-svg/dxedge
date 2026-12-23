@@ -19,3 +19,7 @@ CC0: https://creativecommons.org/publicdomain/zero/1.0/
 Fonts, SIL Open Font License 1.1 (https://openfontlicense.org):
 Chakra Petch, copyright 2018 The Chakra Petch Project Authors.
 IBM Plex Sans Condensed, copyright 2019 IBM Corp.
+
+Original art
+The guns, gadgets, suits, station crew and machines named own/ in atlas.js were
+drawn for this game (scripts/tenth_orbit_art.py). CC0.
