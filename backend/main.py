@@ -30,6 +30,7 @@ from usage import (init_usage_db, record as usage_record, summary as usage_summa
                    prune_and_rollup as usage_prune)
 import news as newsdesk
 import forever_zoom
+import tenth_orbit
 import otr_live
 
 logging.basicConfig(level=logging.INFO)
@@ -972,6 +973,7 @@ async def news_forget(request: Request):
 
 
 app.include_router(forever_zoom.router)
+app.include_router(tenth_orbit.router)
 
 
 # Serve React frontend - try real file first, fall back to index.html for SPA routing

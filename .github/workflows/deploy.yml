@@ -446,6 +446,18 @@ jobs:
           # index.html and a 200. Status alone cannot tell them apart.
           # fal may be false (no key, or credits exhausted). The page still
           # draws. Do not require fal to be true.
+          # The Tenth Orbit run board. A stale backend has no route, and the
+          # SPA catch-all would answer 200 with index.html.
+          curl -sf https://dxedge.net/api/tenth-orbit/config | python3 -c "
+          import sys, json
+          raw = sys.stdin.read()
+          if raw.lstrip().lower().startswith('<!doctype'):
+              raise SystemExit('ERROR: /api/tenth-orbit/config fell through to the SPA')
+          d = json.loads(raw)
+          if 'email_required' not in d:
+              raise SystemExit('ERROR: /api/tenth-orbit/config is not the run board')
+          print('tenth-orbit run board up, email required:', d['email_required'])
+          "
           curl -sf https://dxedge.net/api/forever-zoom/health | python3 -c "
           import sys, json
           raw = sys.stdin.read()

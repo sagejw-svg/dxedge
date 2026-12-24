@@ -501,6 +501,7 @@ function settings() {
   show(false, el('h2', { textContent: 'Settings' }),
     row('Music', 'Heavy tracks for the station, the docking ring and each past. Off until you turn it on.', music, v => { music = v; store.set('music', v); tune(score()) }, level, v => { level = v; store.set('music-level', v); volume() }),
     row('Sound effects', 'Shots, hits, doors and alarms.', !mute, v => { mute = !v; store.set('mute', mute); sound('beep') }, loud, v => { loud = v; store.set('loud', v); if (out) out.gain.value = v / 100; sound('beep') }),
+    row('Keep my runs on the server', 'When a run ends, its result and its run log go to dxedge.net, where anyone can read them. They carry your username if you are logged in, and no name if you are not. Nothing else about you or this device goes with it.', sharing(), v => { store.set('share', v); if (!v) store.del('unsent') }),
     row('Screen shake', 'The view jolts when you are hit.', !store.get('still', false), v => store.set('still', !v)),
     el('p', { className: 'foot', textContent: 'Saved on this device. If you hear nothing on an iPhone, check that it is not in silent mode.' }),
     el('div', { className: 'row' }, btn('Done', shut, 'go')))
@@ -859,7 +860,7 @@ dlg.addEventListener('close', () => { explain(); if (G) draw() })
 // Arrow keys walk through the choices on any menu, and Enter takes the one that is lit.
 function step(e, list) {
   const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-  if (!d || !list.length || e.target.matches('input')) return null
+  if (!d || !list.length || e.target.matches('input, textarea, pre')) return null
   e.preventDefault(); e.stopPropagation()
   const i = list.indexOf(document.activeElement), b = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length]
   b.focus(); b.scrollIntoView({ block: 'nearest' })
@@ -871,7 +872,7 @@ addEventListener('keydown', e => {
   if (b && b.matches('[role=radio]')) b.click()
   if (e.key === 'Enter' && (!e.target.closest || !e.target.closest('button:not([role=radio]), a'))) { e.preventDefault(); $('#start').click() }
 })
-dlg.addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (step(e, [...dlg.querySelectorAll('button:not([disabled])')])) return; const b = [...dlg.querySelectorAll('[data-key]:not([disabled])')].find(q => q.dataset.key === e.key) || dlg.querySelectorAll('.opts button:not([disabled])')[+e.key - 1]; if (b) { e.preventDefault(); e.stopPropagation(); b.click() } })   // or the game hears the same key once the menu is gone
+dlg.addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, textarea')) return; if (step(e, [...dlg.querySelectorAll('button:not([disabled])')])) return; const b = [...dlg.querySelectorAll('[data-key]:not([disabled])')].find(q => q.dataset.key === e.key) || dlg.querySelectorAll('.opts button:not([disabled])')[+e.key - 1]; if (b) { e.preventDefault(); e.stopPropagation(); b.click() } })   // or the game hears the same key once the menu is gone
 const opt = (ic, b, t, fn, more) => el('button', { onclick: fn }, ic, el('b', { textContent: b }), ...(more ? [more] : []), el('span', { textContent: t }))
 const btn = (t, fn, c) => el('button', { textContent: t, onclick: fn, className: c || '' })
 
@@ -1069,8 +1070,10 @@ function over() {
     const r = store.get('record', { runs: 0, wins: 0 }), h = entry()
     r.runs++; if (o.k === 'won') r.wins++
     store.set('record', r); store.del('save')
+    if (sharing()) store.set('unsent', [h.rid, ...store.get('unsent', [])].slice(0, 5))
     // Older runs keep their result but drop their report, so the list stays small.
     store.set('history', [h, ...store.get('history', [])].slice(0, 300).map((q, i) => { if (i >= LOGS && q.log) { const { log, ...keep } = q; q = keep } if (i < REPORTS) return q; const { rep, last, kit, log, ...rest } = q; return rest }))
+    send()
     report(h, true)
   }
   if (undo) {
@@ -1083,7 +1086,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-24.5'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-24.6'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {
@@ -1139,7 +1142,7 @@ const day = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 
 const orbits = t => (t / TUNE.orbitTurns).toFixed(1)
 function entry() {   // everything a report needs, so that it can be read again later
   const S = G.S, o = S.over
-  return { d: Date.now(), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit(), log: S.log.map(l => [l.t, l.m]), build: BUILD }
+  return { d: Date.now(), rid: [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit(), log: S.log.map(l => [l.t, l.m]), build: BUILD }
 }
 // What you were carrying and what you had become, kept with the report.
 function kit() { const p = G.p; return { fin: { Armor: G.ac(), Evade: G.ev(), Stealth: +G.stealth().toFixed(2), Melee: Math.round(G.meleeDmg()), Gun: p.g === 'none' ? 0 : Math.round(G.gunDmg()) }, deeds: G.S.deeds || {}, on: [p.w, p.g, p.s], pack: [...p.pack], items: { ...p.items }, perks: { ...p.perks }, mut: { ...p.mut }, hp: Math.max(0, Math.ceil(p.hp)), mhp: p.mhp, en: Math.floor(p.en), men: p.men, rad: Math.floor(p.rad), rewinds: G.S.rewinds, changes: [...G.S.changes] } }
@@ -1190,6 +1193,7 @@ function report(h, fresh) {
     kids.push(el('h3', { textContent: 'Last moments' }), el('ul', { className: 'lines' }, ...h.last.map(m => el('li', { textContent: m }))))
   } else kids.push(el('p', { textContent: `Full reports are kept for your last ${REPORTS} runs.` }))
   const seeded = h.mode !== 'fixed'
+  if (fresh) kids.push(el('p', { className: 'foot', textContent: !sharing() ? 'This run stays on this device. Settings can send runs to the run board.' : me ? `This run goes on the run board as ${me.name}.` : 'This run goes on the run board with no name on it. An account, from the title screen, puts your name on your runs.' }))
   kids.push(el('p', { className: 'foot', textContent: seeded ? `${line(h)}. ${CLASSES[h.cls].n}. Seed ${h.seed}.` : `Fixed timeline. ${CLASSES[h.cls].n}. The next run has exactly the same levels.` }))
   const row = [fresh ? btn('New run', () => { title(); dlg.close() }, 'go') : btn('Back', runs, 'go')]
   if (h.kit) row.push(btn('Inventory and character', () => sheet(h, () => report(h, fresh))))
@@ -1226,6 +1230,135 @@ function runs() {
     el('div', { className: 'opts' }, ...list.slice(0, REPORTS).map(h => { const c = CLASSES[h.cls]; return opt(icon(g => doll(g, 0, 0, 32, h.cls, c.gear[0], c.gear[2], c.gear[1])), h.k === 'won' ? 'Escaped' : h.k === 'burn' ? 'Burned up with Kestrel' : `Killed by ${h.by}`, `${day(h.d)}. ${line(h)}. Level ${h.xl}, ${PARTS(h.parts.length).toLowerCase()}, ${h.n}.`, () => report(h)) })),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
+
+// ---- the server: finished runs are kept there, and an account puts a name on yours
+// Everything that comes back is shown with textContent, so a name or a log can never become markup.
+const API = '/api/tenth-orbit'
+let me = null, conf = { email_required: false, anon_run_days: 180 }
+async function api(path, body) {
+  let res, data = null
+  try { res = await fetch(API + path, body === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tenth-orbit' }, body: JSON.stringify(body) }) } catch { throw Object.assign(new Error('Could not reach the server. Check your connection and try again.'), { status: 0 }) }
+  try { data = await res.json() } catch { /* not JSON: handled below */ }
+  if (!res.ok || !data || typeof data !== 'object') throw Object.assign(new Error(data && typeof data.detail === 'string' ? data.detail : res.status === 429 ? 'Too many tries. Wait a while and try again.' : 'The server did not answer properly. Try again later.'), { status: res.ok ? 0 : res.status })
+  return data
+}
+function signed_in(u) { me = u || null; $('#account').textContent = me ? `Account: ${me.name}` : 'Account' }
+function who() { api('/me').then(d => { signed_in(d.user); send() }).catch(() => send()); api('/config').then(d => { conf = d }).catch(() => {}) }
+const sharing = () => store.get('share', true)
+// What the server keeps for one run. No device details, nothing about you beyond the run.
+const wire = h => ({ rid: h.rid, cls: h.cls, mode: h.daily ? 'daily' : h.mode === 'fixed' ? 'fixed' : 'shifting', k: h.k, seed: String(h.seed).slice(0, 40), by: h.k === 'dead' ? String(h.by).slice(0, 80) : null, place: String(h.n).slice(0, 80), xl: h.xl, parts: h.parts, turns: h.time, kills: h.kills, build: h.build, log: morgue(h).slice(0, 64000) })
+let sending = false
+async function send() {   // runs that have not reached the server yet; a run that fails to send waits for next time
+  if (sending) return
+  if (!sharing()) return store.del('unsent')
+  sending = true
+  try {
+    for (const rid of store.get('unsent', [])) {
+      const h = store.get('history', []).find(q => q.rid === rid)
+      let keep = false
+      if (h && h.rep) try { await api('/runs', wire(h)) } catch (e) { keep = !e.status || e.status === 429 || e.status >= 500; if (keep) break }
+      if (!keep) store.set('unsent', store.get('unsent', []).filter(q => q !== rid))
+    }
+  } finally { sending = false }
+}
+function field(label, props, note) {
+  const i = el('input', props), l = el('label', { className: 'field' }, el('span', { textContent: label }), i, note ? el('small', { textContent: note }) : null)
+  l.input = i
+  return l
+}
+function form(head, intro, fields, go, action, back) {
+  const say = el('p', { className: 'say' }), b = el('button', { textContent: go, className: 'go', type: 'submit' })
+  say.setAttribute('role', 'status')
+  const f = el('form', { className: 'form', onsubmit: async e => {
+    e.preventDefault()
+    if (b.disabled) return
+    b.disabled = true; say.textContent = 'One moment.'
+    try { await action(...fields.map(q => q.input.value)) } catch (err) { say.textContent = err.message; b.disabled = false }
+  } }, ...fields, say, el('div', { className: 'row' }, b, el('button', { textContent: 'Back', type: 'button', onclick: back })))
+  show(false, el('h2', { textContent: head }), ...intro.map(t => el('p', { textContent: t })), f)
+  dlg.oncancel = e => { e.preventDefault(); back() }
+  fields[0].input.focus()
+}
+const F = {
+  name: () => field('Username', { name: 'username', autocomplete: 'username', maxLength: 20, required: true, autocapitalize: 'off', spellcheck: false }, '3 to 20 letters, digits, - or _. Everyone can see it.'),
+  pw: (label, fresh) => field(label, { type: 'password', name: fresh ? 'new-password' : 'password', autocomplete: fresh ? 'new-password' : 'current-password', minLength: fresh ? 10 : 1, maxLength: 128, required: true }, fresh ? 'At least 10 characters. Use one you use nowhere else. There is no reset by email, so keep it somewhere safe.' : ''),
+  email: () => field(conf.email_required ? 'Email' : 'Email (optional)', { type: 'email', name: 'email', autocomplete: 'email', maxLength: 254, required: !!conf.email_required }, 'Only the person who runs this site can see it, and only to help you back in if you lose your password. It is never shown to players and never put in a run log. You can remove it at any time.'),
+}
+function account(note) {
+  if (!me) return show(false, el('h2', { textContent: 'Account' }),
+    el('p', { textContent: 'You do not need one. An account puts a name on your runs on the run board, and keeps them together on any device. A username needs a password. An email address is optional.' }),
+    el('p', { textContent: sharing() ? `Without an account your finished runs are still kept on the server, with no name on them, for ${conf.anon_run_days} days. You can turn that off in Settings.` : 'Your runs are not being sent to the server. You turned that off in Settings.' }),
+    ...(note ? [el('p', { className: 'say', textContent: note })] : []),
+    el('div', { className: 'row' }, btn('Create an account', signup, 'go'), btn('Log in', login), btn('Close', shut)))
+  show(false, el('h2', { textContent: me.name }),
+    el('div', { className: 'sum' }, ...[['Runs on the server', me.runs], ['Escapes', me.wins]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a))),
+    el('p', { textContent: sharing() ? 'Runs you finish while logged in are kept under your name, where anyone can read them.' : 'Your runs are not being sent to the server. You turned that off in Settings.' }),
+    ...(note ? [el('p', { className: 'say', textContent: note })] : []),
+    el('div', { className: 'opts big' },
+      opt(null, 'Your runs', 'The runs kept under your name.', () => board(me.name)),
+      opt(null, 'Change password', 'Every other device is logged out.', password),
+      opt(null, me.email ? 'Change or remove email' : 'Add an email address', me.email ? 'An address is on file. It is private.' : 'Optional. It is private.', email),
+      opt(null, 'Log out', 'On this device only.', async () => { try { await api('/logout', {}) } catch { /* the cookie may already be gone */ } signed_in(null); account('You are logged out.') }),
+      opt(null, 'Delete account', 'Removes your account and every run kept under it.', remove)),
+    el('div', { className: 'row' }, btn('Close', shut, 'go')))
+}
+function signup() {
+  const f = [F.name(), F.pw('Password', true), F.email()]
+  form('Create an account', ['Pick a name for the run board.'], f, 'Create account', async (name, password, mail) => { const d = await api('/signup', { name: name.trim(), password, email: mail.trim() || null }); signed_in(d.user); account('Your account is ready.') }, () => account())
+}
+function login() {
+  form('Log in', [], [F.name(), F.pw('Password')], 'Log in', async (name, password) => { const d = await api('/login', { name: name.trim(), password }); signed_in(d.user); send(); account('You are logged in.') }, () => account())
+}
+function password() {
+  form('Change password', ['Every other device is logged out.'], [F.pw('Current password'), F.pw('New password', true)], 'Change password', async (password, new_password) => { await api('/account/password', { password, new_password }); account('Your password is changed.') }, () => account())
+}
+function email() {
+  const f = [F.pw('Your password'), F.email()]
+  if (!conf.email_required) f[1].input.required = false
+  form(me.email ? 'Change or remove email' : 'Add an email address', [me.email ? 'Type a new address, or leave it empty to remove the one on file.' : 'This is optional.'], f, 'Save', async (password, mail) => { const d = await api('/account/email', { password, email: mail.trim() || null }); me.email = d.email; account(d.email ? 'Your email address is saved.' : 'Your email address is removed.') }, () => account())
+}
+function remove() {
+  form('Delete account', [`This removes the account ${me.name} and every run kept under it, for good. Runs saved on this device stay here.`], [F.pw('Your password')], 'Delete my account', async password => { await api('/account/delete', { password }); signed_in(null); account('Your account and its runs are deleted.') }, () => account())
+}
+// The run board: what everyone's runs came to, newest first.
+async function board(name) {
+  show(false, el('h2', { textContent: name ? `Runs by ${name}` : 'Run board' }), el('p', { textContent: 'Loading.' }), el('div', { className: 'row' }, btn('Close', shut, 'go')))
+  let d, top = { players: [] }
+  try { d = await api('/runs' + (name ? '?name=' + encodeURIComponent(name) : '')); if (!name) top = await api('/players') } catch (e) {
+    return show(false, el('h2', { textContent: 'Run board' }), el('p', { textContent: e.message }), el('div', { className: 'row' }, btn('Close', shut, 'go')))
+  }
+  const rate = (w, n) => n ? Math.round(w / n * 100) + '%' : '0%'
+  const kids = [el('h2', { textContent: name ? `Runs by ${name}` : 'Run board' })]
+  if (!name) {
+    kids.push(el('div', { className: 'sum' }, ...[['Runs', d.all], ['Escapes', d.wins], ['Win rate', rate(d.wins, d.all)]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a))),
+      el('p', { textContent: 'Every finished run from every player, unless they turned that off. The game runs on each player’s own device, so nothing here is verified.' }))
+    if (top.players.length) kids.push(el('h3', { textContent: 'Players' }), el('table', {}, el('tr', {}, ...['Player', 'Runs', 'Escapes', 'Rate', 'Most parts'].map(t => el('th', { textContent: t }))),
+      ...top.players.map(p => el('tr', {}, el('td', {}, el('button', { className: 'link', textContent: p.name, onclick: () => board(p.name) })), ...[p.runs, p.wins, rate(p.wins, p.runs), p.parts].map(t => el('td', { textContent: t }))))))
+    kids.push(el('h3', { textContent: `Latest ${d.runs.length}` }))
+  }
+  if (!d.runs.length) kids.push(el('p', { textContent: name ? 'No runs yet.' : 'No runs yet. Yours could be the first.' }))
+  kids.push(el('div', { className: 'opts' }, ...d.runs.map(r => {
+    const c = CLASSES[r.cls] || CLASSES.marine
+    return opt(icon(g => doll(g, 0, 0, 32, CLASSES[r.cls] ? r.cls : 'marine', c.gear[0], c.gear[2], c.gear[1])), `${r.name || 'Anonymous'}: ${r.k === 'won' ? 'escaped' : r.k === 'burn' ? 'burned up with Kestrel' : `killed by ${r.by || 'something'}`}`,
+      `${day(r.at * 1000)}. ${c.n}, ${r.mode}. Level ${r.xl}, ${PARTS(r.parts).toLowerCase()}, ${r.place || 'somewhere'}.`, () => serverLog(r, name))
+  })))
+  kids.push(el('div', { className: 'row' }, ...(name ? [btn('All runs', () => board(), 'go'), btn('Close', shut)] : [btn('Close', shut, 'go')])))
+  show(false, ...kids)
+  if (name) dlg.oncancel = e => { e.preventDefault(); board() }
+}
+async function serverLog(r, name) {
+  const back = () => board(name), pre = el('pre', { className: 'runlog', textContent: 'Loading.', tabIndex: 0 })
+  show(false, el('h2', { textContent: 'Run log' }), pre, el('div', { className: 'row' }, btn('Back', back, 'go'),
+    btn('Copy run log', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Run log copied' } catch { getSelection().selectAllChildren(pre) } })))
+  dlg.oncancel = e => { e.preventDefault(); back() }
+  try {
+    const res = await fetch(`${API}/runs/${r.id}/log`, { credentials: 'same-origin' })
+    if (!res.ok || !(res.headers.get('content-type') || '').startsWith('text/plain')) throw 0
+    pre.textContent = await res.text()
+  } catch { pre.textContent = 'That run log could not be loaded.' }
+}
+$('#account').onclick = () => account()
+$('#board').onclick = () => board()
 
 // ---- the codex: what you have learned about each creature, kept between runs
 const KINDS = Object.keys(MON).filter(k => k !== 'turret')
@@ -1265,7 +1398,7 @@ function creature(k) {
   dlg.oncancel = e => { e.preventDefault(); codex() }
 }
 
-atlas.onload = () => { title(); linked() }
+atlas.onload = () => { title(); linked(); who() }
 atlas.src = 'atlas.png'
 document.fonts && document.fonts.ready.then(() => { if (!G) drawPoster() })
 globalThis.TO_UI = { get game() { return G }, act }
