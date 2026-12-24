@@ -163,3 +163,7 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .inv.still button { cursor: default } .inv.still button:hover { background: none } .inv.still { grid-template-columns: minmax(0, 1fr) } .inv.still button { grid-template-columns: 0 32px 1fr }
 .opts.big button { min-height: 60px; grid-template-columns: 1fr } .opts.big button span { grid-column: 1 }
 .morgue { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; background: #0f0b19; color: var(--ink); border: 1px solid var(--time); border-radius: 4px }
+.form { display: grid; gap: 14px; max-width: 460px } .field { display: grid; gap: 5px } .field span { font: 500 16px Petch, sans-serif } .field small { color: var(--dim); font-size: 14px; line-height: 1.4 } .field input { width: 100%; min-width: 0 }
+.say { color: var(--time); min-height: 1.4em; margin: 0 } .form .row { margin-top: 4px }
+button.link { background: none; border: 0; padding: 4px 0; color: var(--time); text-decoration: underline; font: inherit; text-align: left }
+.runlog { font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: #0f0b19; border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 10px 0 0; max-height: 60dvh; overflow: auto }

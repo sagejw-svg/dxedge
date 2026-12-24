@@ -31,6 +31,8 @@ services:
       # Never commit the value. Empty leaves the page on its procedural
       # fallback; fal answering 402 does the same. The value is not logged.
       - FAL_KEY=${FAL_KEY:-}
+      # The Tenth Orbit accounts: set to 1 to make an email address mandatory at sign-up.
+      - TENTH_ORBIT_EMAIL_REQUIRED=${TENTH_ORBIT_EMAIL_REQUIRED:-}
     expose:
       - "8000"
     volumes:
