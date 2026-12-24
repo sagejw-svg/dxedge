@@ -93,7 +93,7 @@ dialog ul { margin: 0; padding-left: 20px } dialog li { margin-bottom: 5px }
 .opts { display: grid; gap: 8px }
 .opts button { text-align: left; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; padding: 10px 14px }
 .opts button b { font-size: 17px } .opts button span { font: 15px/1.35 Plex, sans-serif; color: var(--dim); grid-column: 2 }
-.opts canvas { image-rendering: pixelated; grid-row: span 3; width: 48px; height: 48px }
+.opts canvas { image-rendering: pixelated; grid-row: span 4; width: 48px; height: 48px }
 .eras { position: relative }
 .eras canvas { width: 160px; height: 96px; border-radius: 4px }
 .eras button em { font: 600 14px Plex, sans-serif; color: var(--time); font-style: normal; grid-column: 2 }
@@ -120,6 +120,7 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .bends button { grid-template-columns: 1fr; gap: 4px } .bends button span { grid-column: 1 } .opts button span.f, .bent .f { color: var(--good) } .opts button span.h, .bent .h { color: var(--bad) }
 .jobs button { grid-template-columns: 1fr auto; gap: 2px 14px } .jobs button em { font: 600 17px Petch, sans-serif; color: var(--time) } .jobs button span { grid-column: 1 / -1 }
 #state { display: block; font: 600 15px Plex, sans-serif; color: var(--good) } #state.bad { color: var(--bad) } #tip .gas { margin-top: 6px }
+.opts button .cond { margin-top: 5px } .cond strong { color: var(--ink) } .cond i { font-style: normal } .cond i.f { color: var(--good) } .cond i.h { color: var(--bad) }
 .bent { list-style: none; padding: 0 } .bent span { display: block }
 .inv { display: grid; gap: 2px }
 .inv button { display: grid; grid-template-columns: 1.4em 32px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 4px 12px; background: none; border-color: transparent; font: 16px/1.2 Plex, sans-serif }
@@ -147,5 +148,5 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
   #dlg-b { padding: 18px 16px }
   .eras canvas { width: 80px; height: 72px; object-fit: cover } dialog h2 { font-size: 24px }
 }
-@media (max-width: 480px) { #modes { grid-template-columns: minmax(0, 1fr); gap: 6px } #modes button { padding-block: 8px } .meters div { grid-template-columns: minmax(0, 8.5em) 1fr 3.8em } .facts { grid-template-columns: 1fr; gap: 0 } .facts dd { margin-bottom: 8px } .lines time { display: block } #classes button { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; padding: 8px 4px 10px } #classes canvas { width: 48px; height: 48px; grid-row: auto } #classes span { display: none } #classes b { font-size: 15px } }
+@media (max-width: 480px) { .eras canvas { grid-row: span 2 } .eras button span { grid-column: 1 / -1; margin-top: 6px } #modes { grid-template-columns: minmax(0, 1fr); gap: 6px } #modes button { padding-block: 8px } .meters div { grid-template-columns: minmax(0, 8.5em) 1fr 3.8em } .facts { grid-template-columns: 1fr; gap: 0 } .facts dd { margin-bottom: 8px } .lines time { display: block } #classes button { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; padding: 8px 4px 10px } #classes canvas { width: 48px; height: 48px; grid-row: auto } #classes span { display: none } #classes b { font-size: 15px } }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none } }

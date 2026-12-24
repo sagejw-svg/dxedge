@@ -23,3 +23,26 @@ IBM Plex Sans Condensed, copyright 2019 IBM Corp.
 Original art
 The guns, gadgets, suits, station crew and machines named own/ in atlas.js were
 drawn for this game (scripts/tenth_orbit_art.py). CC0.
+
+Sound effects
+From Kenney's Sci-Fi Sounds, Digital Audio, RPG Audio and Impact Sounds packs,
+https://kenney.nl/assets, released under CC0 1.0. Trimmed, levelled and
+converted to mp3.
+
+Music
+From OpenGameArt entries offered under CC0 1.0. Levelled, looped and converted
+to mp3.
+Station: "Sunless" by Centurion_of_war
+  https://opengameart.org/content/sunless
+Kestrel: "Final Captain's Log" from Ambience Pack 1 by Joth
+  https://opengameart.org/content/ambience-pack-1-sci-fi-horror
+Ochre Colony: "Desert Loop" by iamoneabe
+  https://opengameart.org/content/desert-loop
+The Pale Moon: "Abandoned passages" by congusbongus
+  https://opengameart.org/content/abandoned-passages-horror-ambience-loop
+Necropolis Moon: "Lost in a bad place" by congusbongus
+  https://opengameart.org/content/lost-in-a-bad-place-horror-ambience-loop
+The Verdant Shelf: "Cathedral in the forest" by congusbongus
+  https://opengameart.org/content/cathedral-in-the-forest-ambient-loop
+Cinder: "Ancient caverns" by congusbongus
+  https://opengameart.org/content/ancient-caverns-horror-ambient-loop

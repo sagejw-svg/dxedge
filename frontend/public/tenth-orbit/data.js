@@ -10,7 +10,7 @@ const TUNE = {
   orbitTurns: 400,
   rewindTurns: 8,      // how far one rewind reaches back
   rewinds: 2,          // charges at the start of a run
-  monHp: 1.95, monDmg: 2.1, // global creature scaling
+  monHp: 1.95, monDmg: 2.26, // global creature scaling
   regenTurns: 175,     // turns to heal from empty to full
   launchTurns: 14,     // how long the shuttle takes to unclamp
   mutateAt: 25,        // radiation it takes to change you once
@@ -125,7 +125,9 @@ const ITEM = {
   ration:  { n: 'ration', t: 'own/ration', w: 9, key: 'V', target: 1, d: 'Calms a hostile beast. A calm beast will follow you.' },
   chrono:  { n: 'chrono cell', t: 'own/chrono', w: 3, d: 'Adds one rewind.' },
   cells:   { n: 'power cells', t: 'own/cells', w: 22, d: 'Ammunition for guns.' },
-  purge:   { n: 'iodine', t: 'own/purge', w: 0, key: 'q', d: 'Clears your radiation and undoes one bad mutation.' },
+  purge:   { n: 'iodine', t: 'own/purge', w: 0, key: 'q', d: 'Clears your radiation and undoes one mutation at random, good or bad.' },
+  serum:   { n: 'gene serum', t: 'own/serum', w: 0, key: 'q', d: 'Rare. Undoes every bad mutation and leaves the good ones alone.' },
+  lure:    { n: 'noisemaker', t: 'own/lure', w: 0, key: 'V', place: 1, d: 'Throw it up to 8 tiles. It draws hostile creatures to it for 8 turns, and territorial ones there will turn on them.' },
 }
 
 const CLASSES = {
@@ -133,7 +135,7 @@ const CLASSES = {
     gear: ['knife', 'pistol', 'padded'], items: { stim: 2, nade: 1, cells: 10 },
     ab: { n: 'Burst fire', c: 3, target: 1, d: 'Three quick shots at one target. Uses no cells.' },
     air: { n: 'Fuel canister', c: 3, target: 1, d: 'Bursts a cloud of fuel gas on a target. Any shot through it sets it off.' } },
-  engineer: { n: 'Engineer', d: 'Builds help, and is the best at hacking.', hack: .2, hp: 23, en: 10, st: 1, melee: 3, gun: 2, base: 'player/base/dwarf_m', hair: 0,
+  engineer: { n: 'Engineer', d: 'Builds help, and is the best at hacking.', hack: .2, hp: 25, en: 10, st: 1, melee: 3, gun: 2, base: 'player/base/dwarf_m', hair: 0,
     gear: ['wrench', 'none', 'padded'], items: { stim: 2, stasis: 1 },
     ab: { n: 'Deploy turret', c: 5, d: 'A turret fights beside you for 25 turns.' },
     air: { n: 'Oxygen line', c: 4, d: 'Floods the air around you with oxygen. You heal and recharge much faster in it, and it clears CO2.' } },
@@ -142,7 +144,7 @@ const CLASSES = {
     ab: { n: 'Pacify', c: 4, target: 1, d: 'Turns a hostile beast or person neutral. Works better when it is hurt.' },
     air: { n: 'CO2 flask', c: 4, target: 1, d: 'Breaks CO2 over a target. It chokes whatever breathes and can put beasts to sleep. Machines and spirits do not care.' } },
   ghost: { n: 'Infiltrator', d: 'Best at getting past everything unseen.', hack: .1, hp: 22, en: 8, st: 1.9, melee: 3, gun: 1, base: 'player/base/tengu_wingless_m', hair: 0,
-    gear: ['mono', 'none', 'mesh'], items: { stim: 2, cloak: 2 },
+    gear: ['mono', 'none', 'mesh'], items: { stim: 2, cloak: 2, lure: 1 },
     ab: { n: 'Phase step', c: 4, d: 'Slip up to 6 tiles away from danger and out of sight for 4 turns.' },
     air: { n: 'Vent the room', c: 4, d: 'Pulls the air out around you. Whatever breathes staggers, other gases are gone, and nothing hears you. You hold your breath for 8 turns.' } },
 }
@@ -203,6 +205,29 @@ const FITTINGS = {
   d1: { term: 1, tank: 1 }, d2: { term: 1, tank: 2, leak: 1, vault: 1 }, hub: { term: 1 }, dock: { term: 1, tank: 2, leak: 1 },
   'kestrel:1': { term: 1, tank: 1, vault: 1 }, 'kestrel:2': { term: 1, tank: 2, leak: 1, vault: 1 },
   ochre: { term: 1, tank: 2, seep: ['fuel', 1] }, pale: { leak: 1 }, tomb: { seep: ['co2', 2] }, verdant: { seep: ['o2', 2] }, cinder: { seep: ['fuel', 2], leak: 2 },
+}
+
+// Each run gives every past one of these, never the same one twice. The gate shows
+// it before you choose. Engine.js weather() and the L.* names below apply it.
+const CONDITIONS = {
+  storm:  { n: 'Dust storm', as: { kestrel: 'Smoke in the vents', pale: 'Whiteout', verdant: 'Ground fog', cinder: 'Ashfall', tomb: 'Grave dust' }, set: { sight: 5 },
+    up: 'Nobody sees past 5 tiles, so it is easy to slip by.', down: 'That includes you, and guns lose their reach.' },
+  herds:  { n: 'Migration', as: { kestrel: 'Shift change', tomb: 'Procession' },
+    up: 'Many more neutral creatures, all worth XP when you pass them.', down: 'Less room to move, and some of them are territorial.' },
+  raid:   { n: 'Raid on the way',
+    up: 'Take the part within 150 turns of reaching the second level and you also get a fine piece of gear.', down: 'Take longer and a second pack arrives.' },
+  wreck:  { n: 'Fresh wreck',
+    up: 'Three more finds on each level, one of them gear.', down: 'More hostile creatures came to pick it over.' },
+  flare:  { n: 'Solar flare', set: { flare: 1 },
+    up: 'Your energy comes back twice as fast.', down: 'Radiation builds up the whole time you are there.' },
+  quiet:  { n: 'Dead of night',
+    up: 'Every hostile creature starts asleep.', down: 'Except the one guarding the part, which has 30% more health.' },
+  thick:  { n: 'Thick air', set: { lush: 1.6, quick: 1.12 },
+    up: 'You heal 60% faster.', down: 'Everything else there is 12% faster.' },
+  hunt:   { n: 'Hunting season', set: { fierce: 1.2, rich: 1.5 },
+    up: 'Every creature is worth 50% more XP.', down: 'They hit 20% harder.' },
+  slip:   { n: 'Time slip', set: { slip: .6 },
+    up: 'Kestrel’s clock runs 40% slower while you are there.', down: 'An echo of you is already waiting on the second level.' },
 }
 
 // A past you can visit. spawn lists are [creature, weight].
@@ -453,5 +478,5 @@ const ART = {
 
 const NAMES = ['Lagrange', 'Halley', 'Tycho', 'Vostok', 'Perigee', 'Soyuz', 'Umbra', 'Kepler', 'Zenith', 'Cassini']
 
-globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
+globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
 })()

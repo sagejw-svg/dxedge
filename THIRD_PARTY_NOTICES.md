@@ -162,6 +162,8 @@ The game code is original, GPL-2.0-or-later, and contains no Dungeon Crawl Stone
 
 Chakra Petch (Copyright 2018 The Chakra Petch Project Authors) and IBM Plex Sans Condensed (Copyright 2019 IBM Corp.) are under the SIL Open Font License 1.1, https://openfontlicense.org. The notice shipped with the game is `NOTICE.txt`.
 
+`audio/` holds sound effects from four Kenney packs (https://kenney.nl/assets) and seven tracks from OpenGameArt, all CC0 1.0. `NOTICE.txt` names each track, its author and its page. `scripts/build_tenth_orbit_audio.py` makes the files.
+
 ## MediaPipe Tasks Vision 0.10.21 (Sculpt, `frontend/public/synth/hand-sculpt/vendor/`)
 
 MediaPipe Tasks Vision and the Hand Landmarker float16 model.

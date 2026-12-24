@@ -1,7 +1,7 @@
 // The Tenth Orbit: screen, sound and input. Rules live in engine.js.
 (() => {
 'use strict'
-const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, LOOKS, ART } = globalThis.TO_DATA
+const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, LOOKS, ART } = globalThis.TO_DATA
 const { Game, T, cheb, SIGHT, readSeed, dailySeed } = globalThis.TO
 const ATLAS = globalThis.TO_ATLAS
 const $ = q => document.querySelector(q)
@@ -40,8 +40,59 @@ function icon(name, px) {
   return c
 }
 
-// ---- sound: a handful of short synth voices
+// ---- sound: recorded clips from audio/, with a short synth voice standing in for
+// any clip that has not arrived yet or could not be read
 let ac = null, mute = store.get('mute', false)
+const CLIPS = { shot: 3, hit: 3, ouch: 3, die: 2, boom: 2, blaze: 1, pick: 2, beep: 2, alert: 1, blink: 1, level: 1, 'level-up': 1, rewind: 1, flash: 1, throw: 1 }, clips = {}
+let fetched = false
+// Phones only allow sound after a touch, so everything starts from the first one.
+function loadClips() {
+  if (mute || fetched) return
+  try { ac = ac || new AudioContext() } catch { return }
+  fetched = true
+  for (const [k, n] of Object.entries(CLIPS)) for (let i = 0; i < n; i++) {
+    fetch(`audio/${k}${i || ''}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => (clips[k] = clips[k] || []).push(b)).catch(() => {})
+  }
+}
+let heard = {}
+function sound(k) {
+  if (mute || !SFX[k]) return
+  loadClips()
+  if (!clips[k]) return SFX[k]()
+  try {
+    if (ac.state === 'suspended') ac.resume()
+    // Five shots landing in one turn should not be five times as loud.
+    if (ac.currentTime - (heard[k] ?? -1) < .05) return
+    heard[k] = ac.currentTime
+    const o = ac.createBufferSource(); o.buffer = clips[k][Math.floor(Math.random() * clips[k].length)]
+    o.playbackRate.value = .95 + Math.random() * .1; o.connect(ac.destination); o.start()
+  } catch { /* no audio here */ }
+}
+
+// ---- music: one looping track for the station and one for each past. Off until asked
+// for, and nothing is downloaded before then.
+let music = store.get('music', false), band = null, playing = '', wanted = ''
+const tapes = {}
+const HUSH = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
+async function tune(k = wanted) {
+  wanted = k
+  if (!music || !k || document.hidden) { if (band) band.pause(); return }
+  // An iPhone lets a player start later on its own only if it first played inside a
+  // touch, so it plays silence at once and the track when that has arrived.
+  if (!band) { band = Object.assign(new Audio(HUSH), { loop: true }); band.play().catch(() => {}) }
+  if (playing !== k) {
+    tapes[k] = tapes[k] || fetch(`audio/music-${k}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => URL.createObjectURL(b))
+    let src
+    try { src = await tapes[k] } catch { delete tapes[k]; return }   // offline: the next level tries again
+    if (wanted !== k) return
+    if (playing !== k) { band.src = src; playing = k }
+  }
+  if (music && !document.hidden) band.play().catch(() => {})
+}
+const score = () => ERAS[G.S.at.split(':')[0]] ? G.S.at.split(':')[0] : 'station'
+document.addEventListener('visibilitychange', () => tune())
+for (const k of ['click', 'touchend', 'keydown']) addEventListener(k, () => { loadClips(); if (music && (!band || band.paused)) tune() }, true)
+
 function tone(f, to, len, type, vol, wait = 0) {
   if (mute) return
   try {
@@ -59,6 +110,7 @@ const SFX = {
   die: () => tone(300, 40, .24, 'triangle', .1), pick: () => { tone(620, 640, .05, 'sine', .06); tone(930, 940, .08, 'sine', .06, .05) },
   'level-up': () => [440, 554, 659, 880].forEach((f, i) => tone(f, f, .16, 'triangle', .07, i * .08)), alert: () => tone(740, 990, .1, 'square', .03),
   boom: () => { tone(120, 28, .5, 'sawtooth', .16); tone(70, 24, .6, 'square', .1) }, blink: () => tone(260, 1500, .18, 'sine', .07),
+  throw: () => tone(300, 700, .12, 'sine', .05),
   rewind: () => { for (let i = 0; i < 7; i++) tone(1200 - i * 130, 1500 - i * 130, .07, 'triangle', .07, i * .055) }, flash: () => tone(1400, 300, .5, 'sine', .07), level: () => tone(160, 320, .4, 'sine', .07),
 }
 
@@ -104,7 +156,7 @@ function drawPoster() {
   g.restore()
 }
 function title() {
-  stop(); G = null
+  stop(); G = null; tune('station')
   $('#game').hidden = true; $('#title').hidden = false
   $('#resume').hidden = !store.get('save', null)
   const box = $('#classes'); box.replaceChildren()
@@ -147,10 +199,10 @@ $('#resume').onclick = () => {
 $('#how').onclick = help
 
 function begin(g) {
-  G = g; target = 0; fx = []; pos.clear(); lastLog = 0
+  G = g; target = 0; throwing = cursor = null; fx = []; pos.clear(); lastLog = 0
   $('#title').hidden = true; $('#game').hidden = false
   $('#log').replaceChildren()
-  buildActs(); resize(); snap(); refresh(); map.focus()
+  buildActs(); resize(); snap(); refresh(); map.focus(); tune(score())
   hint('Tap or click a tile to walk there. Press o, or Explore, to heal up and look around.')
 }
 function save() { if (G && !G.S.over) store.set('save', G.S) }
@@ -172,9 +224,9 @@ function did(ok) {
 }
 function addFx(e) {
   const now = performance.now()
-  if (SFX[e.k]) SFX[e.k]()
+  sound(e.s || e.k)
   if (e.k === 'ouch') { shake = Math.min(10, 2 + e.n / G.p.mhp * 30); return }
-  if (e.k === 'level') { pos.clear(); snap(); save(); stop(); return }
+  if (e.k === 'level') { tune(score()); pos.clear(); snap(); save(); stop(); return }
   if (e.k === 'rewind') { rewindGlow = now; pos.clear(); snap(); return }
   if (e.k === 'flash') { flash = { c: e.c, t: now }; return }
   if (['num', 'shot', 'die', 'hit', 'boom', 'blaze', 'blink', 'alert', 'lunge'].includes(e.k)) fx.push({ ...e, t: now + fx.filter(f => f.k === e.k && f.x === e.x && f.y === e.y && now - f.t < 80).length * 110 })
@@ -183,6 +235,7 @@ function addFx(e) {
 function act(name, arg) {
   if (!G || dlg.open || G.S.over) return
   stop()
+  if (throwing) { throwing = null; uninspect() }
   const p = G.p, m = aim()
   if (name === 'explore') {
     if (G.canMend()) hint('Resting until you are healed, then exploring.')
@@ -199,6 +252,7 @@ function act(name, arg) {
   if (name === 'hack') return G.atVault() ? lock() : hint('There is no vault door beside you.')
   if (name === 'close') return did(G.closeDoor())
   if (name === 'item') {
+    if (ITEM[arg].place) return aimThrow(arg)
     let t = m
     if (arg === 'ration' && !(target && t && t.id === target)) t = G.L.mons.filter(o => G.sees(o) && G.def(o).life === 'beast' && !G.def(o).elite && !o.follow).sort((a, b) => (a.disp === 'h' ? 0 : 1) - (b.disp === 'h' ? 0 : 1) || cheb(a, p) - cheb(b, p))[0]
     if (ITEM[arg].target && !t) return hint(arg === 'ration' ? 'No beast in sight to offer it to.' : 'Nothing hostile in sight.')
@@ -216,7 +270,8 @@ function act(name, arg) {
   if (name === 'quit') { save(); return title() }
   if (name === 'help') return help()
   if (name === 'codex') return codex()
-  if (name === 'mute') { mute = !mute; store.set('mute', mute); buildActs() }
+  if (name === 'mute') { mute = !mute; store.set('mute', mute); buildActs(); acts(); return sound('beep') }
+  if (name === 'music') { music = !music; store.set('music', music); buildActs(); acts(); return tune(score()) }
 }
 // The creature you mean: the one you picked, or the nearest hostile.
 function aim() { const t = target && G.byId(target); return t && G.sees(t) ? t : G.nearest() }
@@ -274,7 +329,7 @@ function stop() { if (auto) clearTimeout(auto); auto = null }
 function refresh() {
   if (!G) return
   const S = G.S, p = G.p, L = G.L
-  $('#place b').textContent = L.n; $('#place span').textContent = L.sub
+  $('#place b').textContent = L.n; $('#place span').textContent = L.sub + (L.cond ? `. ${G.condName(G.era(), L.cond)}` : '')
   const total = Math.round(S.limit / TUNE.orbitTurns), ticks = $('#ticks')
   if (ticks.children.length !== total) ticks.replaceChildren(...Array.from({ length: total }, () => el('i')))
   ;[...ticks.children].forEach((t, i) => t.style.setProperty('--f', Math.max(0, Math.min(100, ((i + 1) * TUNE.orbitTurns - S.time) / TUNE.orbitTurns * 100)) + '%'))
@@ -290,7 +345,7 @@ function refresh() {
   $('#stats').append(...['w', 'g', 's'].map(q => el('div', { className: 'wide', textContent: p[q] === 'none' ? 'No gun yet' : `${G.letter(p[q])}) ${GEAR[p[q]].n}` })))
   const bad = !G.safeAir(), state = [p.cloak > 0 && 'Cloaked', p.slow > 0 && 'Slowed', p.poison > 0 && 'Poisoned', p.burn > 0 && 'Burning', p.seal > 0 && 'Holding your breath',
     G.gas('fuel', p) >= 1 && 'In fuel gas', G.gas('co2', p) >= 2 && (bad ? 'Choking on CO2' : 'In CO2'), G.gas('thin', p) >= 2 && (bad ? 'No air' : 'In thin air'), G.gas('o2', p) >= 2 && 'In oxygen',
-    L.feats.some(f => f.k === 'leak' && cheb(f, p) <= 2 && G.clear(f, p)) && 'Taking radiation', p.rad >= 1 && `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}`].filter(Boolean)
+    L.feats.some(f => f.k === 'leak' && cheb(f, p) <= 2 && G.clear(f, p)) && 'Taking radiation', L.raid && !L.taken && `Raid in ${Math.max(0, Math.ceil(L.raid - S.time))} turns`, p.rad >= 1 && `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}`].filter(Boolean)
   $('#state').textContent = state.join(', ')
   $('#state').classList.toggle('bad', state.some(t => ['Poisoned', 'Burning', 'Choking on CO2', 'No air', 'In fuel gas', 'Taking radiation'].includes(t)))
   const lvl = $('#lvl'); lvl.replaceChildren()
@@ -308,7 +363,7 @@ function refresh() {
 }
 function mood(m) {
   const hurt = m.hp < m.mhp ? `, ${Math.max(1, Math.round(m.hp / m.mhp * 100))}% health` : ''
-  const s = m.stun ? 'frozen' : m.follow ? 'with you' : m.disp === 'f' ? 'friendly' : m.disp === 'n' ? (m.irk >= 3 ? 'losing patience' : 'neutral') : m.asleep ? 'asleep' : m.aware ? 'hunting you' : 'has not seen you'
+  const s = m.stun ? 'frozen' : G.lured(m) ? 'following the noise' : m.follow ? 'with you' : m.disp === 'f' ? 'friendly' : m.disp === 'n' ? (m.irk >= 3 ? 'losing patience' : 'neutral') : m.asleep ? 'asleep' : m.aware ? 'hunting you' : 'has not seen you'
   return s[0].toUpperCase() + s.slice(1) + hurt
 }
 function buildActs() {
@@ -316,7 +371,7 @@ function buildActs() {
   const list = [['explore', 'Explore', 'o'], ['go', 'Onward', '>'], ['back', 'Go back', '<'], ['hack', 'Hack the vault', ''], ['fight', 'Attack', 'Tab'], ['fire', 'Shoot', 'f'], ['ability', ab.n, 'a'], ['air', CLASSES[G.S.cls].air.n, 'a'], ['close', 'Close door', 'C'], ['rest', 'Rest', '5'], ['rewind', 'Rewind', 'z'], ['pack', 'Inventory', 'i'], ['map', 'Map', 'X']]
   box.replaceChildren(...list.map(([a, n, k]) => { const b = el('button', { onclick: () => { act(a); map.focus() } }, el('span', { textContent: n }), el('kbd', { textContent: k })); b.dataset.a = a; return b }))
   for (const [k, v] of Object.entries(ITEM)) if (v.key) { const b = el('button', { title: v.d, onclick: () => { act('item', k); map.focus() } }, icon(v.t), el('span', {}), el('kbd', { textContent: v.key })); b.dataset.i = k; b.setAttribute('aria-label', v.n); box.append(b) }
-  box.append(el('button', { onclick: () => act('mute'), textContent: mute ? 'Sound off' : 'Sound on' }), el('button', { onclick: () => act('codex'), textContent: 'Codex' }), el('button', { onclick: () => act('help'), textContent: 'Help' }), el('button', { onclick: () => act('quit'), textContent: 'Save and quit' }))
+  box.append(el('button', { onclick: () => act('mute'), textContent: mute ? 'Sound off' : 'Sound on' }), el('button', { onclick: () => act('music'), textContent: music ? 'Music on' : 'Music off' }), el('button', { onclick: () => act('codex'), textContent: 'Codex' }), el('button', { onclick: () => act('help'), textContent: 'Help' }), el('button', { onclick: () => act('quit'), textContent: 'Save and quit' }))
 }
 function acts() {
   const p = G.p
@@ -451,7 +506,14 @@ function frame(now) {
   const lx = ox + (me.x + .5) * s, ly = oy + (me.y + .5) * s, glow = cx.createRadialGradient(lx, ly, s, lx, ly, s * (SIGHT + 2)), [r, g, b] = look.light
   glow.addColorStop(0, `rgba(${r},${g},${b},.10)`); glow.addColorStop(.6, 'rgba(0,0,0,0)'); glow.addColorStop(1, 'rgba(6,3,12,.42)')
   cx.fillStyle = glow; cx.fillRect(0, 0, W, H)
-  if (hover && L.seen[hover.y * L.w + hover.x]) { cx.strokeStyle = '#fff9'; cx.lineWidth = 1.5; cx.strokeRect(ox + hover.x * s + 1, oy + hover.y * s + 1, s - 2, s - 2) }
+  if (L.lure && L.seen[L.lure.y * L.w + L.lure.x]) {
+    const qx = ox + L.lure.x * s, qy = oy + L.lure.y * s
+    tile(cx, ITEM.lure.t, qx, qy, s)
+    cx.strokeStyle = '#ffd34a'; cx.lineWidth = 2
+    for (const o of [0, .5]) { const k = calm ? .5 : (now / 900 + o) % 1; cx.globalAlpha = 1 - k; cx.beginPath(); cx.arc(qx + s / 2, qy + s / 2, s * (.4 + k * 1.6), 0, 7); cx.stroke() }
+    cx.globalAlpha = 1
+  }
+  if (hover && (throwing || L.seen[hover.y * L.w + hover.x])) { cx.strokeStyle = throwing ? (G.canLob(hover.x, hover.y) ? '#9fe3d0' : '#ff6a4d') : '#fff9'; cx.lineWidth = 1.5; cx.strokeRect(ox + hover.x * s + 1, oy + hover.y * s + 1, s - 2, s - 2) }
   effects(ox, oy, s, now)
   if (rewindGlow && now - rewindGlow < 700) { const k = 1 - (now - rewindGlow) / 700; cx.fillStyle = `rgba(159,227,208,${k * .45})`; for (let i = 0; i < H; i += 7) cx.fillRect((Math.random() - .5) * 40 * k, i, W, 3) }
   if (flash) { const k = 1 - (now - flash.t) / 480; if (k <= 0) flash = null; else { cx.globalAlpha = k * .4; cx.fillStyle = flash.c; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1 } }
@@ -535,6 +597,7 @@ map.addEventListener('pointermove', e => { if (press && !press.held && Math.hypo
 map.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || !press) return; const { held, c } = press; unpress(); if (!held && G && !dlg.open) tap(c) })
 map.addEventListener('pointercancel', unpress)
 function tap(c) {
+  if (throwing) return throwAt(c)
   const p = G.p, m = G.mon(c.x, c.y), L = G.L
   if (c.x < 0 || c.y < 0 || c.x >= L.w || c.y >= L.h) return
   if (c.x === p.x && c.y === p.y) { const f = G.feat(p.x, p.y); return f && usable(f) ? enter(f) : did(G.wait()) }
@@ -586,6 +649,22 @@ function tip(e, touch) {
   }
 }
 
+// Throwing at a spot: tap it, or move the cursor there and press Enter.
+let throwing = null
+function aimThrow(k) {
+  if (!(G.p.items[k] > 0)) return
+  throwing = k
+  const m = aim()
+  cursor = hover = m ? { x: m.x, y: m.y } : { x: G.p.x, y: G.p.y }
+  hint(`Tap where to throw the ${ITEM[k].n}, or move the cursor and press Enter. Tap yourself or press Escape to keep it.`); draw()
+}
+function throwAt(c) {
+  if (c.x === G.p.x && c.y === G.p.y) { throwing = null; uninspect(); return hint('You put it away.') }
+  if (!G.canLob(c.x, c.y)) return hint('You cannot throw it there. Pick open ground you can see, within 8 tiles.')
+  const k = throwing
+  throwing = null; uninspect(); $('#hint').hidden = true; did(G.lob(k, c.x, c.y))
+}
+
 // Looking around with the keyboard: x, then the movement keys.
 let cursor = null
 function inspect(x, y) {
@@ -617,6 +696,12 @@ addEventListener('keydown', e => {
   }
   if (cursor) {
     e.preventDefault()
+    if (throwing) {
+      if (mv) { const c = { x: cursor.x + mv[0], y: cursor.y + mv[1] }; if (cheb(c, G.p) <= SIGHT) cursor = hover = c; return draw() }
+      if (e.key === 'Enter' || e.key === '.') return throwAt(cursor)
+      if (e.key === 'Escape') { throwing = null; uninspect(); hint('You put it away.') }
+      return
+    }
     if (mv) return inspect(cursor.x + mv[0], cursor.y + mv[1])
     const c = cursor; uninspect()
     if (e.key === 'Enter' || e.key === '.') { const s = G.L.seen[c.y * G.L.w + c.x]; if (s) run(() => G.p.x === c.x && G.p.y === c.y ? false : G.travelStep(c.x, c.y)) }
@@ -670,10 +755,12 @@ function scene(k) {   // a small view of the place, made of its own tiles
 function gate() {
   const S = G.S, list = Object.entries(ERAS)
   show(false, el('h2', { textContent: 'When do you want to go?' }),
-    el('p', { textContent: `Any three parts will fly the shuttle. You have ${S.parts.length}. Every part you bring back makes the next past more dangerous, and time passes here while you are gone.` }),
+    el('p', { textContent: `Any three parts will fly the shuttle. You have ${S.parts.length}. Every part you bring back makes the next past more dangerous, and time passes here while you are gone. Each past has its own conditions this run.` }),
     el('div', { className: 'opts eras' }, ...list.map(([k, e]) => {
       const done = S.parts.includes(k)
       const b = opt(scene(k), e.n, done ? `You have the ${e.part}. This door is closed.` : `${e.d} Holds the ${e.part}.${S.visited.includes(k) ? ' You have been here.' : ''}`, () => { dlg.close(); did(G.interact(k)); map.focus() }, el('em', { textContent: e.when }))
+      const c = CONDITIONS[G.condition(k)], built = S.levels[k + ':1']
+      if (!done && (!built || built.cond)) b.append(el('span', { className: 'cond' }, el('strong', { textContent: G.condName(k) + '. ' }), el('i', { className: 'f', textContent: c.up + ' ' }), el('i', { className: 'h', textContent: c.down })))
       b.disabled = done
       return b
     })), el('div', { className: 'row' }, btn('Not yet', shut)))
@@ -719,7 +806,7 @@ function lock() {
     el('div', { className: 'opts jobs' }, el('button', { onclick: () => { dlg.close(); hacked(() => G.crack()) } }, el('b', { textContent: 'Hack the lock' }), odds(G.vaultOdds()), el('span', { textContent: 'Your class, your level and the danger here set the odds.' }))),
     el('div', { className: 'row' }, btn('Leave it', shut)))
 }
-function hacked(go) { SFX.beep(); did(go()); hint(G.S.log[G.S.log.length - 1].m); map.focus() }
+function hacked(go) { sound('beep'); did(go()); hint(G.S.log[G.S.log.length - 1].m); map.focus() }
 function pack() {
   const p = G.p, S = G.S
   const items = Object.keys(ITEM).filter(k => p.items[k] > 0).sort(byLetter)
@@ -742,7 +829,7 @@ function look(k) {
     if (!worn(k)) { const b = btn('Equip (e)', () => wear(k), 'go'); b.dataset.key = 'e'; row.push(b) }
   } else {
     kids.push(el('p', { className: 'foot', textContent: d.d }))
-    if (d.key) { const b = btn(`${USES[d.key][1][0].toUpperCase()}${USES[d.key][1].slice(1)} (${d.key})`, () => { dlg.close(); map.focus(); act('item', k) }, 'go'); b.dataset.key = d.key; row.push(b); if (d.target) kids.push(el('p', { textContent: 'It goes to the creature you have targeted, or the nearest one that fits.' })) }
+    if (d.key) { const b = btn(`${USES[d.key][1][0].toUpperCase()}${USES[d.key][1].slice(1)} (${d.key})`, () => { dlg.close(); map.focus(); act('item', k) }, 'go'); b.dataset.key = d.key; row.push(b); if (d.place) kids.push(el('p', { textContent: 'You choose the spot next.' })); if (d.target) kids.push(el('p', { textContent: 'It goes to the creature you have targeted, or the nearest one that fits.' })) }
   }
   show(false, ...kids, el('div', { className: 'row' }, ...row, btn('Back', pack)))
   dlg.oncancel = e => { e.preventDefault(); pack() }
@@ -764,7 +851,7 @@ function chart() {
   const L = G.L, k = Math.max(4, Math.min(16, Math.floor(Math.min((Math.min(innerWidth, 780) - 90) / L.w, (innerHeight - 230) / L.h)))), c = el('canvas', { className: 'chart' })
   plot(c, k)
   c.onclick = e => { const r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * L.w), y = Math.floor((e.clientY - r.top) / r.height * L.h); if (!L.seen[y * L.w + x]) return; dlg.close(); map.focus(); run(() => G.p.x === x && G.p.y === y ? false : G.travelStep(x, y)) }
-  show(false, el('h2', { textContent: L.n }), el('p', { textContent: `${L.sub}. Pick a place you have seen to walk there.` }), c, el('div', { className: 'row' }, btn('Close', shut, 'go')))
+  show(false, el('h2', { textContent: L.n }), el('p', { textContent: `${L.sub}. Pick a place you have seen to walk there.` }), ...(L.cond ? [el('p', { textContent: `${G.condName(G.era(), L.cond)}. ${CONDITIONS[L.cond].up} ${CONDITIONS[L.cond].down}` })] : []), c, el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 function history_() { show(false, el('h2', { textContent: 'Messages' }), el('ul', { className: 'lines' }, ...G.S.log.map(l => el('li', { textContent: l.m }))), el('div', { className: 'row' }, btn('Close', shut, 'go'))); dlg.scrollTop = dlg.scrollHeight }
 function aboutYou() {
@@ -793,8 +880,11 @@ function help() {
       'Glowing hourglasses are moments you can change. Every past has two, and each can go two ways. Whatever you choose, Kestrel gains something and pays for it.',
       'Terminals can map the deck, open a vault, stand down machines or flood a room with gas. Vault doors can be hacked from beside them too. The odds are shown first, and a second mistake raises the alarm.',
       'Gas spreads, and closed doors hold it in. Fuel gas burns when a shot crosses it. CO2 chokes whatever breathes. Oxygen heals you and feeds a fire. Sealed suits keep bad air out.',
-      'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it.',
+      'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it and undoes one mutation at random. A rare gene serum undoes only the bad ones.',
+      'Each run gives every past its own condition, with a gain and a risk. The Chronogate shows them before you choose.',
+      'A noisemaker pulls hostile creatures to wherever you throw it. Land it by something territorial and let them sort it out.',
       'Hover over anything to inspect it. On a touch screen, press and hold.',
+      'Sound effects are on and music is off to begin with. Both have a button beside Codex and Help.',
       'Rewind takes back your last 8 turns, even your death, but an echo of you will come looking.',
     ].map(t => el('li', { textContent: t }))),
     el('h3', { textContent: 'Keys' }), el('p', { textContent: 'These match Dungeon Crawl Stone Soup. The buttons under the map do the same things.' }), el('div', { className: 'keys' }, ...keys.map(([a, b]) => el('div', {}, el('span', { textContent: a }), el('kbd', { textContent: b })))),
