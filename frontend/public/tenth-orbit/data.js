@@ -10,9 +10,10 @@ const TUNE = {
   orbitTurns: 400,
   rewindTurns: 8,      // how far one rewind reaches back
   rewinds: 2,          // charges at the start of a run
-  monHp: 1.95, monDmg: 2.0, // global creature scaling
+  monHp: 1.95, monDmg: 2.1, // global creature scaling
   regenTurns: 175,     // turns to heal from empty to full
   launchTurns: 14,     // how long the shuttle takes to unclamp
+  mutateAt: 25,        // radiation it takes to change you once
 }
 
 // Creature brains, in the order they get harder to fool.
@@ -108,10 +109,10 @@ const GEAR = {
   coil:    { n: 'coilgun', slot: 'g', t: 'own/coil', pt: 'own/held_coil', dmg: 20, acc: 3, tier: 3 },
   jump:    { n: 'station jumpsuit', slot: 's', t: 'own/jumpsuit', pt: 'own/worn_jumpsuit', ac: 1, ev: 2, st: 1, tier: 0 },
   mesh:    { n: 'stealth mesh', slot: 's', t: 'item/armour/troll_leather_armour2', pt: 'player/body/mesh_black', ac: 3, ev: 3, st: 1.5, tier: 1 },
-  padded:  { n: 'pressure suit', slot: 's', t: 'own/pressure', pt: 'own/worn_pressure', ac: 4, ev: 1, st: .95, tier: 0 },
+  padded:  { n: 'pressure suit', slot: 's', sealed: 1, t: 'own/pressure', pt: 'own/worn_pressure', ac: 4, ev: 1, st: .95, tier: 0 },
   plate:   { n: 'ceramic plate', slot: 's', t: 'own/ceramic', pt: 'player/body/bplate_metal1', ac: 7, ev: 0, st: .8, tier: 1 },
-  exo:     { n: 'exo-frame', slot: 's', t: 'item/armour/plate1', pt: 'player/body/half_plate3', ac: 11, ev: -2, st: .6, tier: 2 },
-  phase:   { n: 'phase shell', slot: 's', t: 'item/armour/quicksilver_dragon_armour', pt: 'player/body/dragonarm_quicksilver', ac: 13, ev: 2, st: .85, tier: 3 },
+  exo:     { n: 'exo-frame', slot: 's', sealed: 1, t: 'item/armour/plate1', pt: 'player/body/half_plate3', ac: 11, ev: -2, st: .6, tier: 2 },
+  phase:   { n: 'phase shell', slot: 's', sealed: 1, t: 'item/armour/quicksilver_dragon_armour', pt: 'player/body/dragonarm_quicksilver', ac: 13, ev: 2, st: .85, tier: 3 },
 }
 
 const ITEM = {
@@ -124,21 +125,26 @@ const ITEM = {
   ration:  { n: 'ration', t: 'own/ration', w: 9, key: 'V', target: 1, d: 'Calms a hostile beast. A calm beast will follow you.' },
   chrono:  { n: 'chrono cell', t: 'own/chrono', w: 3, d: 'Adds one rewind.' },
   cells:   { n: 'power cells', t: 'own/cells', w: 22, d: 'Ammunition for guns.' },
+  purge:   { n: 'iodine', t: 'own/purge', w: 0, key: 'q', d: 'Clears your radiation and undoes one bad mutation.' },
 }
 
 const CLASSES = {
   marine: { n: 'Marine', d: 'Tough, armored, and the only one who starts with a gun.', hp: 25, en: 7, st: .9, melee: 2, gun: 3, base: 'player/base/human_m', hair: 'player/hair/fem_black',
     gear: ['knife', 'pistol', 'padded'], items: { stim: 2, nade: 1, cells: 10 },
-    ab: { n: 'Burst fire', c: 3, target: 1, d: 'Three quick shots at one target. Uses no cells.' } },
-  engineer: { n: 'Engineer', d: 'Builds help and keeps it running.', hp: 25, en: 10, st: 1, melee: 3, gun: 2, base: 'player/base/dwarf_m', hair: 0,
+    ab: { n: 'Burst fire', c: 3, target: 1, d: 'Three quick shots at one target. Uses no cells.' },
+    air: { n: 'Fuel canister', c: 3, target: 1, d: 'Bursts a cloud of fuel gas on a target. Any shot through it sets it off.' } },
+  engineer: { n: 'Engineer', d: 'Builds help, and is the best at hacking.', hack: .2, hp: 23, en: 10, st: 1, melee: 3, gun: 2, base: 'player/base/dwarf_m', hair: 0,
     gear: ['wrench', 'none', 'padded'], items: { stim: 2, stasis: 1 },
-    ab: { n: 'Deploy turret', c: 5, d: 'A turret fights beside you for 25 turns.' } },
-  xeno: { n: 'Xenobiologist', d: 'Makes peace with what others shoot.', hp: 28, en: 12, st: 1.3, melee: 4, gun: 2, base: 'player/base/elf_f', hair: 'player/hair/fem_red',
-    gear: ['baton', 'none', 'jump'], items: { stim: 2, ration: 3 },
-    ab: { n: 'Pacify', c: 4, target: 1, d: 'Turns a hostile beast or person neutral. Works better when it is hurt.' } },
-  ghost: { n: 'Infiltrator', d: 'Best at getting past everything unseen.', hp: 22, en: 8, st: 1.9, melee: 3, gun: 1, base: 'player/base/tengu_wingless_m', hair: 0,
+    ab: { n: 'Deploy turret', c: 5, d: 'A turret fights beside you for 25 turns.' },
+    air: { n: 'Oxygen line', c: 4, d: 'Floods the air around you with oxygen. You heal and recharge much faster in it, and it clears CO2.' } },
+  xeno: { n: 'Xenobiologist', d: 'Makes peace with what others shoot.', hp: 33, en: 12, st: 1.3, melee: 5, gun: 2, base: 'player/base/elf_f', hair: 'player/hair/fem_red',
+    gear: ['baton', 'none', 'jump'], items: { stim: 3, ration: 3 },
+    ab: { n: 'Pacify', c: 4, target: 1, d: 'Turns a hostile beast or person neutral. Works better when it is hurt.' },
+    air: { n: 'CO2 flask', c: 4, target: 1, d: 'Breaks CO2 over a target. It chokes whatever breathes and can put beasts to sleep. Machines and spirits do not care.' } },
+  ghost: { n: 'Infiltrator', d: 'Best at getting past everything unseen.', hack: .1, hp: 22, en: 8, st: 1.9, melee: 3, gun: 1, base: 'player/base/tengu_wingless_m', hair: 0,
     gear: ['mono', 'none', 'mesh'], items: { stim: 2, cloak: 2 },
-    ab: { n: 'Phase step', c: 4, d: 'Slip up to 6 tiles away from danger and out of sight for 4 turns.' } },
+    ab: { n: 'Phase step', c: 4, d: 'Slip up to 6 tiles away from danger and out of sight for 4 turns.' },
+    air: { n: 'Vent the room', c: 4, d: 'Pulls the air out around you. Whatever breathes staggers, other gases are gone, and nothing hears you. You hold your breath for 8 turns.' } },
 }
 
 const PERKS = {
@@ -153,6 +159,50 @@ const PERKS = {
   plated:  { n: 'Plating', d: '+3 armor.' },
   dodge:   { n: 'Reflexes', d: '+3 evasion.' },
   chrono:  { n: 'Loose thread', d: '+1 rewind.' },
+}
+
+// What can be in the air. Amounts spread, thin out and mix; engine.js drift() has the rules.
+const GASES = {
+  fuel: { n: 'Fuel gas', d: 'Harmless until something lights it. Shots, blasts and anything on fire will.' },
+  co2:  { n: 'CO2', d: 'Chokes whatever breathes, you included unless your suit is sealed. Can put beasts to sleep.' },
+  o2:   { n: 'Oxygen', d: 'You heal and recharge faster in it. It clears CO2, and makes a fire worse.' },
+  thin: { n: 'Thin air', d: 'Almost a vacuum. Whatever breathes staggers, and sound does not carry.' },
+}
+
+// What a terminal can do. base is the chance before your skill and the danger of the level.
+const HACKS = {
+  map:    { n: 'Read the deck plan', base: .9, d: 'Maps the level and shows every creature for a while.' },
+  vault:  { n: 'Release the vault', base: .62, d: 'Opens the vault on this level, even if its own lock has jammed.' },
+  stand:  { n: 'Stand down the machines', base: .5, d: 'Every hostile machine here turns neutral. The Warden does not take orders.' },
+  co2:    { n: 'Flood the busiest room with CO2', base: .66, d: 'Goes to the biggest group of hostile creatures that breathe, wherever they are.' },
+  o2:     { n: 'Flood this room with oxygen', base: .8, d: 'You heal and recharge faster while it lasts.' },
+  decon:  { n: 'Run decontamination', base: .66, d: 'Clears your radiation.' },
+  clamps: { n: 'Loosen the docking clamps', base: .45, d: 'The launch takes 4 turns less.' },
+}
+
+// What radiation does to you. up: 1 is a gain, 0 is a loss. Each stacks up to max.
+const MUTATIONS = {
+  hide:   { n: 'Plated skin', up: 1, max: 3, d: '+2 armor.' },
+  claws:  { n: 'Bone claws', up: 1, max: 3, d: '+3 melee damage.' },
+  legs:   { n: 'Long tendons', up: 1, max: 3, d: '+2 evasion.' },
+  clot:   { n: 'Fast cells', up: 1, max: 2, d: 'You heal 30% faster.' },
+  nerves: { n: 'Live nerves', up: 1, max: 2, d: '+3 energy.' },
+  heat:   { n: 'Heat sight', up: 1, max: 2, d: 'You sense creatures through walls, up to 6 tiles away.' },
+  lungs:  { n: 'Gill slits', up: 1, max: 1, d: 'Bad air cannot hurt you.' },
+  bones:  { n: 'Hollow bones', up: 0, max: 3, d: '7 less health.' },
+  glow:   { n: 'Faint glow', up: 0, max: 2, d: '25% less stealth.' },
+  slow:   { n: 'Thin blood', up: 0, max: 2, d: 'You heal 20% slower.' },
+  shake:  { n: 'Tremor', up: 0, max: 2, d: '2 less accuracy.' },
+  soft:   { n: 'Soft shell', up: 0, max: 2, d: '2 less armor.' },
+  drain:  { n: 'Leaky nerves', up: 0, max: 2, d: '2 less energy.' },
+}
+
+// What else a level holds, on top of its creatures and loot: terminals, tanks of
+// gas, seeps that leak a gas (kind, how many) and radiation leaks.
+const FITTINGS = {
+  d1: { term: 1, tank: 1 }, d2: { term: 1, tank: 2, leak: 1, vault: 1 }, hub: { term: 1 }, dock: { term: 1, tank: 2, leak: 1 },
+  'kestrel:1': { term: 1, tank: 1, vault: 1 }, 'kestrel:2': { term: 1, tank: 2, leak: 1, vault: 1 },
+  ochre: { term: 1, tank: 2, seep: ['fuel', 1] }, pale: { leak: 1 }, tomb: { seep: ['co2', 2] }, verdant: { seep: ['o2', 2] }, cinder: { seep: ['fuel', 2], leak: 2 },
 }
 
 // A past you can visit. spawn lists are [creature, weight].
@@ -396,10 +446,12 @@ const ART = {
   lava: ['dngn/floor/lava_sea000', 10], water: ['dngn/water/shoals_deep_water', 12], pool: ['dngn/water/shoals_shallow_water', 12],
   doors: { '': ['dngn/doors/closed_door', 'dngn/doors/open_door'], clear: ['dngn/doors/closed_clear_door', 'dngn/doors/open_clear_door'] },
   legs: ['player/legs/pants_black', 'player/legs/pants_brown', 'player/legs/pants_darkgreen', 'player/legs/leg_armour03'], boots: 'player/boots/middle_gray',
+  term: 'own/terminal', termOff: 'own/terminal_off', vault: 'own/vault', leak: 'own/leak', seep: 'own/seep', tank: { fuel: 'own/tank_fuel', co2: 'own/tank_co2', o2: 'own/tank_o2', open: 'own/tank_open' },
+  air: { fuel: 'effect/cloud_yellow_smoke', co2: 'effect/cloud_grey_smoke', o2: 'effect/cloud_blue_smoke', thin: 'effect/cloud_magic_trail2' }, fire: ['effect/cloud_fire', 3],
   cloak: 'effect/cloud_magic_trail0', mines: 'dngn/vaults/assortment_of_trash0',
 }
 
 const NAMES = ['Lagrange', 'Halley', 'Tycho', 'Vostok', 'Perigee', 'Soyuz', 'Umbra', 'Kepler', 'Zenith', 'Cassini']
 
-globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
+globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES, LOOKS, ART }
 })()

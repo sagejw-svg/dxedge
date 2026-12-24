@@ -1,7 +1,7 @@
 // A steady, careful player for The Tenth Orbit. It only uses moves a person
 // has, sees only what is on screen, and never peeks at unseen creatures.
-const { cheb, T } = globalThis.TO
-const { GEAR, ITEM, ERAS, CLASSES } = globalThis.TO_DATA
+const { cheb, PASS } = globalThis.TO
+const { GEAR, ERAS, CLASSES, MUTATIONS } = globalThis.TO_DATA
 
 const PERK_ORDER = {
   marine: ['aim', 'tough', 'plated', 'medic', 'chrono', 'dodge', 'quick', 'cap', 'shadow', 'brawl', 'envoy'],
@@ -12,6 +12,7 @@ const PERK_ORDER = {
 
 export function playRun(game, opt = {}) {
   const S = () => game.S
+  const air = opt.air !== false, hack = opt.hack !== false
   let guard = 0, stuck = 0, nodeTry = {}
   const want = opt.eras || Object.keys(ERAS)
   if (!opt.eras) for (let i = want.length - 1, h = globalThis.TO.hash('route' + (opt.route || 0)); i > 0; i--, h = Math.imul(h, 48271) >>> 0) { const j = h % (i + 1);[want[i], want[j]] = [want[j], want[i]] }
@@ -34,12 +35,26 @@ export function playRun(game, opt = {}) {
     const foes = game.threats(), hot = foes.filter(m => m.aware), f = game.nearest(), hp = p.hp / p.mhp
     const load = hot.reduce((a, m) => a + game.stats(m.k, game.L.danger).dmg * (m.stun ? .2 : 1), 0)
 
+    // Get out of air that hurts.
+    if (!game.safeAir() && game.foul(p.y * game.L.w + p.x)) {
+      const bad = c => game.gas('co2', c) + game.gas('thin', c)
+      const out = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => ({ x: p.x + dx, y: p.y + dy }))).filter(c => PASS[game.tile(c.x, c.y)] && !game.mon(c.x, c.y)).sort((a, b) => bad(a) - bad(b))[0]
+      if (out && bad(out) < bad(p) && game.move(out.x - p.x, out.y - p.y)) continue
+    }
     if (hot.length) {
       // Trouble: spend something.
       if (hp < .45 && p.items.stim) { game.use('stim'); continue }
       if (hp < .5 && hot.length >= 2 && p.items.stasis && !hot.some(m => m.stun)) { game.use('stasis'); continue }
       if (hp < .35 && p.items.blink) { game.use('blink'); continue }
       if (hp < .35 && p.items.cloak && !p.cloak) { game.use('cloak'); continue }
+      if (air && p.en >= CLASSES[s.cls].air.c && !game.L.air) {
+        const far = hot.filter(m => cheb(m, p) >= 3 && game.clear(p, m)), crowd = m => hot.filter(o => cheb(o, m) <= 2).length
+        const t = far.find(m => (crowd(m) >= 2 || game.def(m).elite) && (s.cls !== 'xeno' || game.breathes(m)))
+        if (s.cls === 'marine' && t && p.items.cells > 0 && p.g !== 'none' && game.breathe(t.id)) continue
+        if (s.cls === 'xeno' && t && game.breathe(t.id)) continue
+        if (s.cls === 'engineer' && hp < .55 && game.breathe()) continue
+        if (s.cls === 'ghost' && hp < .7 && hot.filter(m => cheb(m, p) <= 2 && game.breathes(m)).length >= 2 && game.breathe()) continue
+      }
       if (s.cls === 'ghost' && hp < .5 && p.en >= 4) { game.ability(); continue }
       const boom = foes.find(m => cheb(m, p) > 1 && game.clear(p, m) && (game.def(m).elite || foes.filter(o => cheb(o, m) <= 1).length >= 2))
       if (boom && p.items.nade) { game.use('nade', boom.id); continue }
@@ -74,6 +89,23 @@ export function playRun(game, opt = {}) {
       if (up) { game.equip(up); continue }
       if (s.limit - turn > 900 && hp < 1 && !s.launch) { game.wait(); continue }
       if (hp < .4 && p.items.stim > 1) { game.use('stim'); continue }
+    }
+    if (!foes.length && p.items.purge && Object.keys(p.mut).some(k => !MUTATIONS[k].up)) { game.use('purge'); continue }
+    // Locks and terminals, when nothing is watching and the clock allows.
+    if (hack && !foes.length && hp > .7 && !s.launch && s.limit - turn > (3 - s.parts.length) * 900 + 500) {
+      const v = game.L.vault, tm = near('term')
+      if (v && v.shut && v.bad < 2 && game.L.seen[v.y * game.L.w + v.x] && !(nodeTry['v' + s.at] > 120)) {
+        nodeTry['v' + s.at] = (nodeTry['v' + s.at] || 0) + 1
+        if (p.x === v.ox && p.y === v.oy ? game.crack() : game.travelStep(v.ox, v.oy)) continue
+      }
+      if (known(tm) && tm.bad < 1 && !tm.left && !(nodeTry['t' + s.at] > 120)) {
+        nodeTry['t' + s.at] = (nodeTry['t' + s.at] || 0) + 1
+        if (p.x === tm.x && p.y === tm.y) {
+          const jobs = game.jobs(), job = ['vault', 'clamps', 'stand', 'co2', 'decon'].map(k => jobs.find(j => j.k === k)).find(j => j && j.odds > .4)
+          if (job) { game.hack(job.k); continue }
+          tm.left = 1
+        } else if (game.travelStep(tm.x, tm.y)) continue
+      }
     }
     // Friends worth talking to.
     const pal = game.L.mons.find(m => m.disp === 'f' && game.def(m).role && !m.used && !m.follow && game.sees(m) && (game.def(m).role !== 'heal' || hp < .6))
