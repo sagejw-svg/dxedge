@@ -448,3 +448,15 @@ test('a turret that fires through your square can hit you', () => {
   assert.ok(g.p.hp < hp, 'the shot finds you'); assert.equal(foe.hp, fhp)
   g.p.y = row.y; g.p.x = row.x + 1; const hp2 = g.p.hp; g.rnd = () => .9; g.ally(t); assert.equal(g.p.hp, hp2, 'most shots pass')
 })
+
+test('a rest has a price, can stop part way, and the report says why you stood still', () => {
+  const g = start(); g.L.mons = []
+  g.p.hp = g.p.mhp * .25
+  const full = g.mendCost(), part = g.mendCost(.6)
+  assert.ok(Math.abs(full - .75 * TUNE.regenTurns) < 1); assert.ok(part > 0 && part < full); assert.equal(g.mendCost(.2), 0)
+  const t = g.S.time; while (g.canMend(.6)) g.autoStep(.6)
+  assert.ok(g.p.hp >= g.p.mhp * .6 && g.p.hp < g.p.mhp * .7, 'it stops at 60%'); assert.ok(Math.abs(g.S.time - t - part) <= 2, 'and costs what it said')
+  assert.ok(Math.abs(g.S.rep.why.heal - (g.S.time - t)) < 1e-9)
+  const { x, y } = g.p; g.autoStep(0); assert.ok(g.p.x !== x || g.p.y !== y, 'explore now does not wait')
+  g.wait('rest'); g.wait(); assert.equal(g.S.rep.why.rest, 1); assert.ok(g.S.rep.idle > g.S.rep.why.heal + 1)
+})

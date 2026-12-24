@@ -837,7 +837,14 @@ class Game {
     this.pickup()
     return this.end()
   }
-  wait() { if (!this.begin()) return false; const t = this.S.time; this.end(); this.S.rep.idle += this.S.time - t; return true }
+  // Standing still. The report remembers why: 'heal' before exploring, 'rest' with 5, 'air' for bad air to clear.
+  wait(why) {
+    if (!this.begin()) return false
+    const t = this.S.time, rep = this.S.rep; this.end()
+    rep.idle += this.S.time - t
+    if (why) { rep.why = rep.why || {}; rep.why[why] = (rep.why[why] || 0) + this.S.time - t }
+    return true
+  }
 
   attack(id) {   // on purpose, whoever it is
     const m = this.byId(id)
@@ -1791,17 +1798,22 @@ class Game {
     const L = this.L, loot = new Set(L.items.filter(i => L.seen[i.y * L.w + i.x]).map(i => i.y * L.w + i.x))
     const want = c => loot.has(c) || this.frontier(c), clean = this.path(want, 0, 2) || this.path(want, 0, 1), r = clean || this.path(want, 0, 0)
     if (!r) return false
-    if (!clean && !this.threats().length) return this.wait()   // let the bad air clear first
+    if (!clean && !this.threats().length) return this.wait('air')   // let the bad air clear first
     return this.move(r.x - this.p.x, r.y - this.p.y)
   }
   // Hurt, with nothing hunting you and time to spare. Rest never eats the last orbit.
-  canMend() {
+  canMend(to = 1) {
     const S = this.S, p = this.p
-    if (p.hp >= p.mhp || S.launch || this.threats().some(m => m.aware)) return false
-    return S.limit - S.time - (p.mhp - p.hp) / p.mhp * TUNE.regenTurns / S.mod.regen > TUNE.orbitTurns
+    if (p.hp >= p.mhp * to || S.launch || this.threats().some(m => m.aware)) return false
+    return S.limit - S.time - this.mendCost(to) > TUNE.orbitTurns
   }
-  // What the explore key does: heal up first, then look around.
-  autoStep() { return this.canMend() ? this.wait() : this.exploreStep() }
+  // Turns of standing still to heal up to that share of your health.
+  mendCost(to = 1) {
+    const p = this.p, rate = this.S.mod.regen * (1 + .3 * this.perk('medic') + .3 * this.mut('clot')) * .8 ** this.mut('slow') * (this.L.lush || 1)
+    return Math.max(0, p.mhp * to - p.hp) / p.mhp * TUNE.regenTurns / rate
+  }
+  // What the explore key does: heal up first, as far as asked, then look around.
+  autoStep(to = 1) { return to > 0 && this.canMend(to) ? this.wait('heal') : this.exploreStep() }
   travelStep(x, y) {
     const goal = y * this.L.w + x
     const r = this.route(c => c === goal)
