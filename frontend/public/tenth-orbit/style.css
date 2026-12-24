@@ -118,6 +118,8 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .facts { display: grid; grid-template-columns: 8em 1fr; gap: 6px 14px; margin: 18px 0 0 } .facts dt { color: var(--dim) } .facts dd { margin: 0 }
 
 .bends button { grid-template-columns: 1fr; gap: 4px } .bends button span { grid-column: 1 } .opts button span.f, .bent .f { color: var(--good) } .opts button span.h, .bent .h { color: var(--bad) }
+.jobs button { grid-template-columns: 1fr auto; gap: 2px 14px } .jobs button em { font: 600 17px Petch, sans-serif; color: var(--time) } .jobs button span { grid-column: 1 / -1 }
+#state { display: block; font: 600 15px Plex, sans-serif; color: var(--good) } #state.bad { color: var(--bad) } #tip .gas { margin-top: 6px }
 .bent { list-style: none; padding: 0 } .bent span { display: block }
 .inv { display: grid; gap: 2px }
 .inv button { display: grid; grid-template-columns: 1.4em 32px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 4px 12px; background: none; border-color: transparent; font: 16px/1.2 Plex, sans-serif }

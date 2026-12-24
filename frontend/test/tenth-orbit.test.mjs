@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
-const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed } = globalThis.TO
-const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE } = globalThis.TO_DATA
+const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
+const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
 
@@ -240,6 +240,72 @@ test('every tile the game names is in the atlas', async () => {
   await import('../public/tenth-orbit/atlas.js')
   const { GEAR, ITEM } = globalThis.TO_DATA, has = globalThis.TO_ATLAS.index
   for (const set of [MON, GEAR, ITEM]) for (const [k, v] of Object.entries(set)) for (const t of [v.t, v.pt]) if (t) assert.ok(t in has, k + ' ' + t)
+})
+
+test('every vault is sealed, stocked and opens by hacking', () => {
+  for (let seed = 1; seed <= 12; seed++) for (const e of ['d2', ...Object.keys(ERAS)]) {
+    const g = start({ seed }), keys = e === 'd2' ? ['d2'] : [e + ':1', e + ':2'], found = keys.filter(k => { g.enter(k, '<'); return g.L.vault })
+    assert.ok(found.length, `${e} seed ${seed} has no vault`)
+    g.enter(found[0], '<')
+    const v = g.L.vault, inside = i => i.x >= v.x0 && i.y >= v.y0 && i.x < v.x0 + v.w && i.y < v.y0 + v.h
+    assert.equal(g.L.items.filter(inside).length, 3); assert.ok(!g.L.mons.some(inside))
+    g.L.mons.length = 0; g.p.x = v.ox; g.p.y = v.oy; g.look()
+    const goal = v.y0 * g.L.w + v.x0
+    assert.equal(g.path(c => c === goal, 1, 0), null, 'closed means closed')
+    assert.equal(g.move(v.x - v.ox, v.y - v.oy), false)
+    g.rnd = () => 0
+    assert.ok(g.crack()); assert.ok(g.path(c => c === goal, 1, 0))
+  }
+})
+
+test('two mistakes lock a terminal and raise the alarm, and a terminal opens a jammed vault', () => {
+  const g = start(); g.enter('d2', '<'); g.L.mons.length = 0
+  const v = g.L.vault, f = g.L.feats.find(q => q.k === 'term')
+  Object.assign(g.p, { x: v.ox, y: v.oy }); g.look(); g.rnd = () => .999
+  g.crack(); assert.equal(g.L.mons.length, 0); g.crack(); assert.equal(v.bad, 2); assert.ok(g.L.mons.some(m => m.k === 'sentry'))
+  assert.equal(g.crack(), false)
+  g.L.mons.length = 0; Object.assign(g.p, { x: f.x, y: f.y }); g.rnd = () => 0
+  assert.ok(g.jobs().every(j => j.odds > 0 && j.odds < 1 && HACKS[j.k]))
+  assert.ok(g.hack('vault')); assert.equal(v.shut, 0); assert.ok(!g.jobs().some(j => j.k === 'vault'))
+  g.rnd = () => .999; g.hack('map'); g.hack('map'); assert.equal(g.hack('map'), false)
+})
+
+test('gas spreads, stays behind a closed door, burns when shot, and spares the sealed', () => {
+  const g = start({ cls: 'xeno' }), L = g.L; L.mons.length = 0; L.feats = []
+  L.g.fill(T.WALL); for (let y = 2; y < 9; y++) for (let x = 2; x < 9; x++) L.g[y * L.w + x] = T.FLOOR
+  L.g[5 * L.w + 9] = T.DOOR; L.g[5 * L.w + 10] = T.FLOOR
+  Object.assign(g.p, { x: 5, y: 5, hp: 25 }); g.look()
+  g.release('co2', 5, 5, 60); g.wait(); g.wait(); g.wait()
+  assert.ok(g.gas('co2', { x: 7, y: 5 }) > 0); assert.equal(g.gas('co2', { x: 10, y: 5 }), 0); assert.ok(g.p.hp < 25, 'a jumpsuit does not help')
+  g.p.s = 'padded'; const hp = g.p.hp; g.wait(); assert.ok(g.p.hp >= hp)
+  g.release('o2', 5, 5, 300); g.wait(); assert.equal(g.gas('co2', g.p), 0, 'oxygen clears it')
+  delete L.air; Object.assign(g.p, { x: 2, y: 2, g: 'pistol' }); g.p.items.cells = 1
+  const m = g.make('mummy', 7, 7, { hp: 500, mhp: 500 }); g.look(); g.release('fuel', 7, 7, 9)
+  assert.ok(g.fire(m.id)); assert.equal(g.gas('fuel', m), 0); assert.ok(g.fx.some(f => f.k === 'blaze')); assert.ok(m.hp < 494)
+})
+
+test('each class can change the air, for energy', () => {
+  for (const cls of Object.keys(CLASSES)) {
+    const g = start({ cls }); g.L.mons.length = 0
+    const s = g.near(g.p.x + 3, g.p.y, 2), m = g.make('clone', s.x, s.y); g.look(); const en = g.p.en
+    assert.ok(g.breathe(m.id), cls); assert.ok(Object.keys(g.L.air).length, cls); assert.ok(g.p.en < en)
+  }
+})
+
+test('radiation mutates, iodine undoes it, and both survive a save', () => {
+  const g = start(), hp = g.p.mhp, en = g.p.men
+  g.dose(1000); assert.ok(Object.keys(g.p.mut).length > 3); assert.ok(g.p.rad < TUNE.mutateAt)
+  for (const [k, n] of Object.entries(g.p.mut)) assert.ok(n <= MUTATIONS[k].max)
+  const back = new Game({ mode: 'shifting', cls: 'marine', save: g.save() }); assert.deepEqual(back.p.mut, g.p.mut)
+  for (const k of Object.keys(g.p.mut)) while (g.p.mut[k]) g.shift(k, -1)
+  assert.equal(g.p.mhp, hp); assert.equal(g.p.men, en)
+  g.shift('bones', 1); g.p.items.purge = 1; g.use('purge'); assert.equal(g.mut('bones'), 0)
+})
+
+test('a run saved before any of this still loads and plays', () => {
+  const g = start(), old = JSON.parse(g.save()); delete old.p.rad; delete old.p.mut; delete old.p.seal
+  for (const L of Object.values(old.levels)) L.feats = L.feats.filter(f => !['term', 'tank', 'leak', 'seep'].includes(f.k))
+  const b = new Game({ save: JSON.stringify(old) }); assert.ok(b.wait()); b.enter('d2', '<'); assert.ok(b.wait()); assert.ok(b.p.rad >= 0); assert.ok(Number.isFinite(b.ac() + b.stealth() + b.p.hp))
 })
 
 test('whole runs finish without getting stuck', async () => {

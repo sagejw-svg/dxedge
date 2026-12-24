@@ -3,12 +3,13 @@
 // saving and rewinding cheap: a rewind is just an older copy of S put back.
 (() => {
 'use strict'
-const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
+const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
 
 // Terrain codes
-const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9 }
-const PASS = [0, 1, 1, 1, 0, 0, 0, 0, 0, 0]    // walkable by the player
-const OPAQUE = [1, 0, 1, 0, 0, 0, 1, 0, 0, 0]  // blocks sight
+const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9, VAULT: 10 }
+const PASS = [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]    // walkable by the player
+const OPAQUE = [1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]  // blocks sight
+const AIRY = [0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0]    // gas can drift through
 const SIGHT = 8
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]]
 const FIXED_SEED = TUNE.fixedSeed
@@ -245,6 +246,12 @@ function generate(era, depth, rnd) {
   throw new Error('no level after 40 tries')
 }
 
+const TELL = {
+  term: () => 'A terminal, still lit. Stand on it to hack it.', leak: () => 'A radiation leak. Standing near it will change you, one way or another.',
+  tank: f => `A tank of ${GASES[f.gas].n === 'CO2' ? 'CO2' : GASES[f.gas].n.toLowerCase()}. Stand on it to open the valve, or shoot at something beside it.`,
+  seep: f => ({ fuel: 'Fuel gas is leaking from a crack here. Mind your shots.', co2: 'Stale air is seeping out of the stone here. Do not breathe it.', o2: 'The plants here breathe out pure oxygen.' })[f.gas],
+}
+
 // ---- the game -------------------------------------------------------------
 class Game {
   constructor(opts) {
@@ -257,6 +264,7 @@ class Game {
       this.S = JSON.parse(opts.save)
       if (!this.S.rep) this.S.rep = { ...freshReport(), late: 1, ok: { t: this.S.time, n: this.L.n } }   // saved before reports existed
       if (!this.S.mod) this.migrate()
+      if (!this.S.p.mut) { this.S.p.rad = 0; this.S.p.mut = {} }   // saved before radiation existed
       this.look(); return
     }
     const fixed = opts.mode === 'fixed', c = CLASSES[opts.cls]
@@ -268,7 +276,7 @@ class Game {
       parts: [], visited: [], changes: [], mod: freshMod(), paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
       stats: { kills: 0, bypassed: 0, spared: 0, talked: 0, rewinds: 0 }, launch: 0, rep: freshReport(), daily: opts.daily || null,
       p: { x: 0, y: 0, hp: c.hp, mhp: c.hp, en: c.en, men: c.en, xl: 1, xp: 0, w: c.gear[0], g: c.gear[1], s: c.gear[2],
-        pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null },
+        pack: [], items: { ...c.items }, perks: {}, owed: 0, cloak: 0, slow: 0, poison: 0, burn: 0, haste: 0, last: null, rad: 0, mut: {}, seal: 0 },
     }
     for (const k of [...c.gear.filter(q => q !== 'none'), ...Object.keys(c.items)]) this.letter(k)
     this.enter('d1', '<')
@@ -305,18 +313,19 @@ class Game {
   byId(id) { return this.L.mons.find(m => m.id === id) }
   feat(x, y) { return this.L.feats.find(f => f.x === x && f.y === y) }
   perk(k) { return this.p.perks[k] || 0 }
+  mut(k) { return this.p.mut[k] || 0 }
   sees(o) { return !!this.vis[o.y * this.L.w + o.x] }
   era() { const m = /^(\w+):/.exec(this.S.at); return m ? m[1] : null }
   orbit() { return Math.min(TUNE.orbits, Math.floor(this.S.time / TUNE.orbitTurns) + 1) }
 
   // -- your numbers
-  ac() { return GEAR[this.p.s].ac + this.S.mod.armor + 3 * this.perk('plated') + Math.floor(this.p.xl / 4) }
-  ev() { return 7 + GEAR[this.p.s].ev + 3 * this.perk('dodge') + Math.floor(this.p.xl / 3) }
-  stealth() { return this.cls.st * GEAR[this.p.s].st * this.S.mod.stealth * (1 + .5 * this.perk('shadow')) }
-  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.S.mod.melee + this.p.xl * .55 + 3 * this.perk('brawl') }
+  ac() { return GEAR[this.p.s].ac + this.S.mod.armor + 3 * this.perk('plated') + 2 * (this.mut('hide') - this.mut('soft')) + Math.floor(this.p.xl / 4) }
+  ev() { return 7 + GEAR[this.p.s].ev + 3 * this.perk('dodge') + 2 * this.mut('legs') + Math.floor(this.p.xl / 3) }
+  stealth() { return this.cls.st * GEAR[this.p.s].st * this.S.mod.stealth * (1 + .5 * this.perk('shadow')) * .75 ** this.mut('glow') }
+  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.S.mod.melee + this.p.xl * .55 + 3 * (this.perk('brawl') + this.mut('claws')) }
   gunDmg() { return GEAR[this.p.g].dmg + this.cls.gun + this.S.mod.gun + this.p.xl * .45 + 3 * this.perk('aim') }
-  hitMelee() { return 11 + GEAR[this.p.w].acc + this.p.xl * .8 + 2 * this.perk('brawl') }
-  hitGun() { return 11 + GEAR[this.p.g].acc + this.p.xl * .8 + 2 * this.perk('aim') }
+  hitMelee() { return 11 + GEAR[this.p.w].acc + this.p.xl * .8 + 2 * (this.perk('brawl') - this.mut('shake')) }
+  hitGun() { return 11 + GEAR[this.p.g].acc + this.p.xl * .8 + 2 * (this.perk('aim') - this.mut('shake')) }
   odds(acc, ev) { return clamp(.72 + (acc - 10 - ev * .55 - 2) * .035, .15, .96) }
   need(xl) { return Math.round(16 * xl * (xl + 1.4) / 2) }
 
@@ -450,9 +459,72 @@ class Game {
       if (spots.length) { const i = spots[Math.floor(r() * spots.length)]; L.feats.push({ x: i % L.w, y: (i / L.w) | 0, k: 'node' }) }
     }
     if (key === 'dock' && S.mod.warden !== 1) { const w = L.mons.find(m => m.k === 'warden'); w.hp = w.mhp = Math.round(w.mhp * S.mod.warden); w.weak = S.mod.warden < 1 ? 1 : 0 }
+    this.furnish(L, key, entry, free, claim)
     S.at = here
     return L
   }
+
+  // Terminals, vaults, tanks, seeps and leaks. They roll their own dice, so the
+  // maps people already know keep their shape, creatures and loot.
+  furnish(L, key, entry, free, claim) {
+    const era = key.split(':')[0], plan = FITTINGS[key] || FITTINGS[era]
+    if (!plan) return
+    const r = mulberry(hash(this.S.seed + '/fittings/' + key)), b = new Builder(L.w, L.h, r)
+    b.g = L.g
+    const reach = b.flood(entry.y * L.w + entry.x), at = (x, y) => L.g[y * L.w + x], wall = (x, y) => at(x, y) === T.WALL
+    // Beside a wall, off the beaten track, never in a doorway.
+    const spot = (gap, nook) => {
+      const list = []
+      for (let i = 0; i < L.g.length; i++) {
+        const x = i % L.w, y = (i / L.w) | 0
+        if (reach[i] < gap || !free(x, y) || L.items.some(t => t.x === x && t.y === y)) continue
+        const solid = DIRS.slice(0, 4).filter(([dx, dy]) => wall(x + dx, y + dy)).length
+        if (DIRS.some(([dx, dy]) => at(x + dx, y + dy) === T.DOOR) || (nook && (solid !== 1 && solid !== 2)) || (wall(x - 1, y) && wall(x + 1, y)) || (wall(x, y - 1) && wall(x, y + 1))) continue
+        list.push({ x, y })
+      }
+      if (!list.length) return null
+      const s = b.pick(list)
+      claim(s.x, s.y)
+      return s
+    }
+    const put = (n, gap, nook, make) => { for (let i = 0; i < (n || 0); i++) { const s = spot(gap, nook); if (s) L.feats.push({ ...s, ...make() }) } }
+    // Outside Kestrel there is one vault to each past, on one of its two levels.
+    const depth = +key.split(':')[1] || 0
+    if (plan.vault || (depth && !FITTINGS[key] && hash(this.S.seed + '/vault/' + era) % 2 + 1 === depth)) this.addVault(L, b, reach, free, claim, r)
+    put(plan.term, key === 'hub' || key === 'dock' ? 4 : 8, 1, () => ({ k: 'term', did: {}, bad: 0 }))
+    put(plan.tank, 6, 1, () => ({ k: 'tank', gas: b.pick(['fuel', 'co2', 'o2']) }))
+    put(plan.leak, 9, 1, () => ({ k: 'leak' }))
+    if (plan.seep) put(plan.seep[1], 9, 0, () => ({ k: 'seep', gas: plan.seep[0] }))
+  }
+  // A small sealed room cut into solid rock or hull, with a door that has to be hacked.
+  addVault(L, b, reach, free, claim, r) {
+    for (const [w, h] of [[3, 3], [3, 2], [2, 3], [2, 2]]) {
+      const fits = []
+      for (let y = 0; y + h + 2 <= L.h; y++) for (let x = 0; x + w + 2 <= L.w; x++) {
+        let ok = true
+        for (let q = 0; q < h + 2 && ok; q++) for (let p = 0; p < w + 2; p++) { const t = L.g[(y + q) * L.w + x + p]; if (t !== T.WALL && t !== T.VOID) { ok = false; break } }
+        if (!ok) continue
+        const doors = []
+        for (let p = 1; p <= w; p++) doors.push([x + p, y, 0, -1], [x + p, y + h + 1, 0, 1])
+        for (let q = 1; q <= h; q++) doors.push([x, y + q, -1, 0], [x + w + 1, y + q, 1, 0])
+        for (const [dx, dy, ax, ay] of doors) { const i = (dy + ay) * L.w + dx + ax; if (dx + ax > 0 && dy + ay > 0 && dx + ax < L.w && dy + ay < L.h && L.g[i] === T.FLOOR && reach[i] >= 8 && free(dx + ax, dy + ay)) fits.push({ x: dx, y: dy, ox: dx + ax, oy: dy + ay, x0: x + 1, y0: y + 1, w, h }) }
+      }
+      if (!fits.length) continue
+      const v = b.pick(fits), top = clamp(Math.floor(L.danger / 9 * 3.4 + r() * 1.3) + 1, 1, 3), spots = []
+      for (let q = -1; q <= v.h; q++) for (let p = -1; p <= v.w; p++) {
+        const i = (v.y0 + q) * L.w + v.x0 + p, inner = p >= 0 && q >= 0 && p < v.w && q < v.h
+        L.g[i] = inner ? T.FLOOR : T.WALL
+        if (inner) { claim(v.x0 + p, v.y0 + q); spots.push({ x: v.x0 + p, y: v.y0 + q }) }
+      }
+      L.g[v.y * L.w + v.x] = T.VAULT
+      claim(v.ox, v.oy)
+      L.vault = { ...v, shut: 1, bad: 0 }
+      const stock = [{ gear: this.rollGear(r, top) }, r() < .12 ? { k: 'chrono', n: 1 } : { k: b.pick(['nade', 'stasis', 'blink', 'cloak']), n: 1 }, { k: r() < .5 ? 'purge' : 'stim', n: 1 }]
+      for (const it of stock) { const s = spots.splice(b.int(spots.length), 1)[0]; L.items.push({ ...s, ...it }) }
+      return
+    }
+  }
+  sealed(x, y) { const v = this.L.vault; return !!(v && v.shut && x >= v.x0 && y >= v.y0 && x < v.x0 + v.w && y < v.y0 + v.h) }
 
   rollGear(rnd, top) {
     const list = Object.keys(GEAR).filter(k => GEAR[k].tier <= top && GEAR[k].tier >= top - 1 && GEAR[k].tier > 0)
@@ -480,7 +552,7 @@ class Game {
     const L = this.L, S = this.S, list = S.mod[key]
     if (!list || !list.length) return
     const rnd = mulberry(hash(S.seed + '/bent/' + key + S.changes.join())), entry = L.feats.find(f => f.k === 'back')
-    const empty = (x, y) => this.tile(x, y) === T.FLOOR && !this.mon(x, y) && !this.feat(x, y) && !L.items.some(t => t.x === x && t.y === y) && !(x === this.p.x && y === this.p.y)
+    const empty = (x, y) => this.tile(x, y) === T.FLOOR && !this.sealed(x, y) && !this.mon(x, y) && !this.feat(x, y) && !L.items.some(t => t.x === x && t.y === y) && !(x === this.p.x && y === this.p.y)
     const by = c => { for (let r = 1; r < 7; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && empty(c.x + dx, c.y + dy)) return { x: c.x + dx, y: c.y + dy }; return null }
     const far = () => { for (let t = 0; t < 500; t++) { const s = { x: Math.floor(rnd() * L.w), y: Math.floor(rnd() * L.h) }; if (empty(s.x, s.y) && cheb(s, entry) >= 12) return s } return null }
     const join = (k, s, more) => { if (!s) return; const m = this.make(k, s.x, s.y, { native: 1, hx: s.x, hy: s.y, ...more }); L.pool += this.stats(k, L.danger).xp; L.paid = false; return m }
@@ -524,7 +596,7 @@ class Game {
     for (let d = 1; d <= r; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue
       const a = x + dx, b = y + dy
-      if (PASS[this.tile(a, b)] && !this.mon(a, b) && !(this.p.x === a && this.p.y === b)) return { x: a, y: b }
+      if (PASS[this.tile(a, b)] && !this.sealed(a, b) && !this.mon(a, b) && !(this.p.x === a && this.p.y === b)) return { x: a, y: b }
     }
     return null
   }
@@ -557,15 +629,20 @@ class Game {
     }
     for (const [a, b, c, d] of [[1, 0, 0, 1], [0, 1, 1, 0], [0, -1, 1, 0], [-1, 0, 0, 1], [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1]]) cast(1, 1, 0, a, b, c, d)
     this.dist = null
+    for (const f of L.feats) if (TELL[f.k] && !f.saw && this.sees(f)) { f.saw = 1; this.found(TELL[f.k](f)) }
+    if (L.vault && L.vault.shut && !L.vault.saw && this.sees(L.vault)) { L.vault.saw = 1; this.found('A vault door. Stand beside it and hack the lock.') }
     for (const m of L.mons) if (!this.met.has(m.k) && this.sees(m)) { this.met.add(m.k); this.note(m, 'met') }
   }
+
+  // Something new to know about. The screen stops running and shows it.
+  found(t) { this.news = t; this.say(t, 'item') }
 
   // Clear shot between two cells.
   clear(a, b) {
     const n = cheb(a, b)
     for (let i = 1; i < n; i++) {
       const t = this.tile(Math.round(a.x + (b.x - a.x) * i / n), Math.round(a.y + (b.y - a.y) * i / n))
-      if (t === T.WALL || t === T.DOOR || t === T.TREE || t === T.GLASS || t === T.BLOCK || t === T.VOID) return false
+      if (t === T.WALL || t === T.DOOR || t === T.TREE || t === T.GLASS || t === T.BLOCK || t === T.VOID || t === T.VAULT) return false
     }
     return true
   }
@@ -637,6 +714,190 @@ class Game {
     return this.end()
   }
 
+  // Close every open door beside you that nothing is standing in.
+  closeDoor() {
+    const p = this.p, L = this.L, open = DIRS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter(c => this.tile(c.x, c.y) === T.OPEN && !this.mon(c.x, c.y) && !L.items.some(t => t.x === c.x && t.y === c.y))
+    if (!open.length) { this.say('No open door beside you.'); return false }
+    if (!this.begin()) return false
+    for (const c of open) { const i = c.y * L.w + c.x; L.g[i] = T.DOOR; for (const a of Object.values(L.air || {})) delete a[i] }
+    this.say('You pull the door shut.')
+    return this.end()
+  }
+
+  // ---- hacking
+  hackOdds(base) { return clamp(base + (this.cls.hack || 0) + this.p.xl * .015 - this.L.danger * .02, .1, .95) }
+  // What the terminal under your feet offers right now.
+  jobs() {
+    const f = this.feat(this.p.x, this.p.y), L = this.L, S = this.S
+    if (!f || f.k !== 'term') return []
+    const can = { vault: !!(L.vault && L.vault.shut), stand: L.mons.some(m => m.disp === 'h' && this.def(m).life === 'machine' && !this.def(m).boss), co2: L.mons.some(m => m.disp === 'h' && this.breathes(m)), decon: this.p.rad >= 1, clamps: S.at === 'dock' && !S.launch }
+    return Object.keys(HACKS).filter(k => !f.did[k] && (can[k] === undefined || can[k])).map(k => ({ k, ...HACKS[k], odds: this.hackOdds(HACKS[k].base) }))
+  }
+  // Three turns of standing still. Being hit in that time costs you the attempt.
+  typing() {
+    const hp = this.p.hp
+    let low = hp
+    for (let i = 0; i < 3 && !this.S.over; i++) { this.end(); if (this.p.hp < low - .01) { this.say('You are hit, and lose your place.', 'bad'); return false } low = this.p.hp }
+    return !this.S.over
+  }
+  hack(k) {
+    const f = this.feat(this.p.x, this.p.y), job = this.jobs().find(j => j.k === k), L = this.L, S = this.S
+    if (!job || f.bad >= 2 || !this.begin()) return false
+    if (!this.typing()) return true
+    if (this.rnd() >= job.odds) {
+      f.bad++
+      if (f.bad >= 2) { this.say('The terminal locks you out and calls for help.', 'bad'); this.alarm() } else this.say('Access refused. One more mistake will raise the alarm.', 'bad')
+      return true
+    }
+    f.did[k] = 1
+    this.mark(`Hacked a terminal: ${job.n.toLowerCase()}`)
+    if (k === 'map') { this.reveal(); this.say('The deck plan opens up. You can see everyone on it.', 'good') }
+    if (k === 'vault') this.unseal()
+    if (k === 'stand') { for (const m of L.mons) if (m.disp === 'h' && this.def(m).life === 'machine' && !this.def(m).boss) { m.disp = 'n'; m.aware = false; m.irk = -60 } this.say('Every machine on this deck stands down.', 'good') }
+    if (k === 'co2') {
+      const list = L.mons.filter(m => m.disp === 'h' && this.breathes(m)), crowd = m => list.filter(o => cheb(o, m) <= 4).length
+      const m = list.sort((a, b) => crowd(b) - crowd(a))[0]
+      this.release('co2', m.x, m.y, 75); L.scan = Math.max(L.scan || 0, S.time + 12)
+      this.say(`Vents open over the ${this.def(m).n}. The air there turns bad.`, 'good')
+    }
+    if (k === 'o2') { this.release('o2', this.p.x, this.p.y, 60); this.say('Oxygen pours out of the ceiling.', 'good') }
+    if (k === 'decon') { this.p.rad = 0; this.say('A cold spray, and the counter on your sleeve goes quiet.', 'good') }
+    if (k === 'clamps') { S.mod.launch -= 4; this.say('Half the clamps let go. The launch will take 4 turns less.', 'good') }
+    this.look()
+    return true
+  }
+  // The lock on the vault door itself.
+  vaultOdds() { return this.hackOdds(.58) }
+  atVault() { const v = this.L.vault; return v && v.shut && Math.abs(v.x - this.p.x) + Math.abs(v.y - this.p.y) === 1 ? v : null }
+  crack() {
+    const v = this.atVault()
+    if (!v || v.bad >= 2 || !this.begin()) return false
+    if (!this.typing()) return true
+    if (this.rnd() < this.vaultOdds()) this.unseal()
+    else if (++v.bad >= 2) { this.say(`The lock jams and an alarm goes off.${this.L.feats.some(f => f.k === 'term' && f.bad < 2) ? ' Only a terminal can open it now.' : ''}`, 'bad'); this.alarm() }
+    else this.say('The lock holds. One more mistake will raise the alarm.', 'bad')
+    this.look()
+    return true
+  }
+  unseal() { const L = this.L, v = L.vault; v.shut = 0; L.g[v.y * L.w + v.x] = T.OPEN; this.mark('Opened a vault'); this.say('The bolts draw back. The vault is open.', 'good'); this.fx.push({ k: 'pick' }) }
+  alarm() {
+    const f = this.L.feats.find(q => q.k === 'back' || q.k === 'start'), n = this.L.danger > 5 ? 2 : 1
+    for (let i = 0; i < n; i++) { const s = this.near(f.x, f.y, 4); if (s) this.make('sentry', s.x, s.y, { aware: true, lost: -30, lx: this.p.x, ly: this.p.y }) }
+    this.noise(12)
+    this.say(n > 1 ? 'Two security orbs are on their way.' : 'A security orb is on its way.', 'bad')
+  }
+  reveal() {
+    const L = this.L
+    for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.WALL && L.g[i] !== T.VOID) { L.seen[i] = 1; for (const [dx, dy] of DIRS) { const n = i + dx + dy * L.w; if (n >= 0 && n < L.g.length) L.seen[n] = 1 } }
+    L.scan = this.S.time + 60
+  }
+
+  // ---- the air. L.air[gas][cell] is how much of it is there.
+  breathes(m) { const l = this.def(m).life; return l === 'beast' || l === 'person' }
+  safeAir() { return !!(GEAR[this.p.s].sealed || this.mut('lungs') || this.p.seal > 0) }
+  gas(k, c) { const a = this.L.air && this.L.air[k]; return a && a[c.y * this.L.w + c.x] || 0 }
+  release(k, x, y, n) { const L = this.L, air = L.air = L.air || {}, a = air[k] = air[k] || {}, i = y * L.w + x; a[i] = (a[i] || 0) + n }
+  drift(cost) {
+    const L = this.L, S = this.S, beat = Math.floor(S.time / 14)
+    if (L.beat !== beat) { L.beat = beat; for (const f of L.feats) if (f.k === 'seep' && cheb(f, this.p) <= 16) this.release(f.gas, f.x, f.y, 16) }
+    const air = L.air
+    if (!air) return
+    const keep = { fuel: .96, co2: .95, o2: .95, thin: .88 }
+    for (const k of Object.keys(air)) {
+      const a = air[k], next = {}
+      for (const key in a) {
+        const i = +key, n = a[key]
+        let left = n
+        for (const d of [1, -1, L.w, -L.w]) { const j = i + d; if (!AIRY[L.g[j]]) continue; const b = a[j] || 0; if (b < n) { const f = (n - b) * .2; left -= f; next[j] = (next[j] || 0) + f } }
+        next[i] = (next[i] || 0) + left
+      }
+      for (const i in next) if ((next[i] *= keep[k]) < .5) delete next[i]
+      air[k] = next
+    }
+    const { fuel, co2, o2, thin } = air
+    if (o2 && co2) for (const i in o2) if (co2[i]) { const m = Math.min(o2[i], co2[i]); if ((o2[i] -= m) < .5) delete o2[i]; if ((co2[i] -= m) < .5) delete co2[i] }
+    if (thin) for (const a of [fuel, co2, o2]) if (a) for (const i in thin) if (a[i] && (a[i] *= .3) < .5) delete a[i]
+    for (const k of Object.keys(air)) if (!Object.keys(air[k]).length) delete air[k]
+    if (!Object.keys(air).length) { delete L.air; return }
+    if (fuel) { const i = Object.keys(fuel).find(q => fuel[q] >= 1 && L.g[q] === T.LAVA); if (i) this.ignite(i % L.w, (i / L.w) | 0) }
+    if (this.p.burn > 0) this.ignite(this.p.x, this.p.y)
+    if (S.over) return
+    for (const m of L.mons.slice()) {
+      if (m.follow || !this.breathes(m)) continue
+      const bad = this.gas('co2', m) >= 2, none = this.gas('thin', m) >= 2
+      if (!bad && !none) continue
+      if (m.disp !== 'h' && L.mine > S.time - 40) this.provoke(m)
+      if (none && this.rnd() < .5 && !this.def(m).boss) m.stun = Math.max(m.stun || 0, 1)
+      if (bad && this.def(m).life === 'beast' && !this.def(m).elite && m.disp === 'h' && this.rnd() < .12) { m.asleep = true; m.aware = false; m.lost = 0; if (this.sees(m)) this.say(`The ${this.def(m).n} slumps over, asleep.`, 'good') }
+      if (m.disp === 'h') this.hurt(m, Math.max(1, Math.round(m.mhp * (bad ? .045 : .02) * cost)), 0, 2)
+    }
+    const p = this.p
+    if (!this.safeAir() && (this.gas('co2', p) >= 2 || this.gas('thin', p) >= 2)) this.wound(1 + Math.floor(L.danger / 4), 'bad air')
+    if (S.over) return
+    if (this.gas('o2', p) >= 2) { p.hp = Math.min(p.mhp, p.hp + cost * p.mhp * .02); p.en = Math.min(p.men, p.en + cost * p.men / 45) }
+  }
+  // Light the gas in one cell and everything joined to it. mine: you did it.
+  ignite(x, y, mine) {
+    const L = this.L, fuel = L.air && L.air.fuel, o2 = L.air && L.air.o2, i = y * L.w + x
+    if (!fuel || !(fuel[i] >= 1)) return false
+    const fire = new Set([i]), q = [i]
+    let rich = false
+    for (const c of q) { if (o2 && o2[c] >= 1) rich = true; for (const [dx, dy] of DIRS) { const n = c + dx + dy * L.w; if (!fire.has(n) && fuel[n] >= 1) { fire.add(n); q.push(n) } } }
+    for (const c of fire) { delete fuel[c]; if (o2) delete o2[c] }
+    this.fx.push({ k: 'blaze', x, y, cells: [...fire] })
+    this.say(rich ? 'The gas goes up in white fire.' : 'The gas goes up.', 'bad')
+    this.noise(14)
+    const hot = rich ? 1.5 : 1
+    for (const m of L.mons.slice()) {
+      if (!fire.has(m.y * L.w + m.x) || m.follow || m.k === 'turret') continue
+      if (mine) this.provoke(m)
+      this.hurt(m, Math.round((6 + this.roll(7 + L.danger * 2.6)) * hot), 'The fire hits')
+    }
+    if (fire.has(this.p.y * L.w + this.p.x)) { this.wound(Math.round((4 + this.int(6) + L.danger / 2) * hot), 'burning gas'); this.p.burn = Math.max(this.p.burn, 2) }
+    for (const f of L.feats) if (f.k === 'tank' && !f.open && f.gas === 'fuel' && fire.has(f.y * L.w + f.x)) this.burst(f, mine)
+    return true
+  }
+  burst(f, mine) {
+    f.open = 1
+    this.release(f.gas, f.x, f.y, 50)
+    if (mine) this.L.mine = this.S.time
+    this.say(`The ${GASES[f.gas].n === 'CO2' ? 'CO2' : GASES[f.gas].n.toLowerCase()} tank bursts.`, 'bad')
+    if (f.gas === 'fuel') this.spill(f, mine)
+  }
+  // A burst tank fills its corner at once, then burns.
+  spill(f, mine) { for (const [dx, dy] of DIRS) if (AIRY[this.tile(f.x + dx, f.y + dy)]) this.release('fuel', f.x + dx, f.y + dy, 3); this.ignite(f.x, f.y, mine) }
+  // A shot lights any fuel gas it crosses.
+  spark(a, b, mine) {
+    if (!this.L.air || !this.L.air.fuel) return
+    const n = Math.max(1, cheb(a, b))
+    for (let i = 0; i <= n; i++) if (this.ignite(Math.round(a.x + (b.x - a.x) * i / n), Math.round(a.y + (b.y - a.y) * i / n), mine)) return
+  }
+
+  // ---- radiation
+  dose(n) {
+    const p = this.p
+    if (this.S.over || n <= 0) return
+    p.rad += n * (GEAR[p.s].sealed ? .75 : 1)
+    while (p.rad >= TUNE.mutateAt) { p.rad -= TUNE.mutateAt; this.mutate() }
+  }
+  mutate() {
+    const p = this.p, up = this.rnd() < .5 ? 1 : 0, list = Object.keys(MUTATIONS).filter(k => MUTATIONS[k].up === up && this.mut(k) < MUTATIONS[k].max)
+    if (!list.length) return
+    const k = this.pick(list), d = MUTATIONS[k]
+    this.shift(k, 1)
+    this.mark(`Mutated: ${d.n.toLowerCase()}`)
+    this.say(`The radiation changes you. ${d.n}: ${d.d}`, up ? 'good' : 'bad')
+    this.fx.push({ k: 'flash', c: '#9dff5a' })
+  }
+  shift(k, n) {
+    const p = this.p
+    if (!(p.mut[k] = (p.mut[k] || 0) + n)) delete p.mut[k]
+    if (k === 'bones') { p.mhp = Math.max(8, p.mhp - 7 * n); p.hp = Math.min(p.hp, p.mhp) }
+    const e = { nerves: 3, drain: -2 }[k]
+    if (e) { p.men = Math.max(3, p.men + e * n); p.en = Math.min(p.en, p.men) }
+  }
+  senses(m) { return this.mut('heat') > 0 && cheb(m, this.p) <= 6 * this.mut('heat') }
+
   fire(id) {
     const m = this.byId(id), p = this.p
     if (!m || !this.sees(m) || !this.clear(p, m)) { this.say('No clear shot.'); return false }
@@ -652,6 +913,10 @@ class Game {
     const p = this.p, g = GEAR[p.g]
     this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#9ff3ff' })
     this.provoke(m)
+    this.spark(p, m, 1)
+    const tank = this.L.feats.find(f => f.k === 'tank' && !f.open && cheb(f, m) <= 1)
+    if (tank && this.rnd() < .5) this.burst(tank, 1)
+    if (!(m.hp > 0) || this.S.over) return
     if (this.rnd() > this.odds(this.hitGun() - (cheb(m, p) > 6 ? 2 : 0), this.stats(m.k, this.L.danger).ev) && !m.asleep) { this.say(`Your shot misses the ${this.def(m).n}.`); return }
     this.hurt(m, this.roll(this.gunDmg() * mult * (m.asleep ? 1.5 : 1)), 'You shoot')
     if (g.stun && this.rnd() < g.stun && m.hp > 0 && !this.def(m).boss) m.stun = 2
@@ -684,14 +949,15 @@ class Game {
     const ac = m.weak ? s.ac * .6 : s.ac
     dmg = Math.max(1, dmg - Math.floor(this.rnd() * (ac + 1)))
     m.hp -= dmg
-    this.fx.push({ k: 'num', x: m.x, y: m.y, n: dmg, c: '#ffe9a8' })
+    const seen = byPal !== 2 || this.sees(m)
+    if (seen) this.fx.push({ k: 'num', x: m.x, y: m.y, n: dmg, c: '#ffe9a8' })
     if (m.hp > 0) { if (verb) this.say(`${verb} the ${d.n} for ${dmg}.`); return }
     this.L.mons.splice(this.L.mons.indexOf(m), 1)
-    this.fx.push({ k: 'die', x: m.x, y: m.y, tile: d.t })
+    if (seen) this.fx.push({ k: 'die', x: m.x, y: m.y, tile: d.t })
     this.S.stats.kills++
     if (m.follow || m.k === 'turret') { this.say(`${d.n === 'your turret' ? 'Your turret' : 'The ' + d.n} is destroyed.`, 'bad'); return }
     this.note(m, 'beat')
-    this.say(`${byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
+    this.say(`${byPal === 2 ? 'The bad air finishes' : byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
     if (d.boss) this.say('The docking ring goes quiet. The shuttle is yours.', 'time')
     if (m.native) {
       if (MON[m.k].disp === 'f') { this.L.pool -= s.xp; this.say('There is no credit for killing a friend.', 'bad') }
@@ -700,6 +966,7 @@ class Game {
   }
 
   noise(r) {
+    if (this.gas('thin', this.p) >= 1) return   // no air, no sound
     for (const m of this.L.mons) {
       if (m.disp !== 'h' || m.aware) continue
       const d = cheb(m, this.p)
@@ -792,13 +1059,15 @@ class Game {
       this.fx.push({ k: 'boom', x: m.x, y: m.y }); this.noise(14)
       for (const o of this.L.mons.filter(o => cheb(o, m) <= 1)) { if (o.follow) continue; this.provoke(o); this.hurt(o, 9 + this.roll(8 + this.L.danger * 3.2), 'The blast hits') }
       if (cheb(p, m) <= 1) this.wound(4 + this.int(6), 'your own frag charge')
+      if (!S.over) { this.ignite(m.x, m.y, 1); for (const f of this.L.feats) if (f.k === 'tank' && !f.open && cheb(f, m) <= 1) this.burst(f, 1) }
     }
     if (k === 'cloak') { p.cloak = 16; for (const o of this.L.mons) if (o.disp === 'h') { o.aware = false; o.lost = 0 }; this.say('You fade out.', 'good') }
-    if (k === 'scan') {
-      const L = this.L
-      for (let i = 0; i < L.g.length; i++) if (L.g[i] !== T.WALL && L.g[i] !== T.VOID) { L.seen[i] = 1; for (const [dx, dy] of DIRS) { const n = i + dx + dy * L.w; if (n >= 0 && n < L.g.length) L.seen[n] = 1 } }
-      L.scan = S.time + 60
-      this.say('The level draws itself on your visor.', 'good')
+    if (k === 'scan') { this.reveal(); this.say('The level draws itself on your visor.', 'good') }
+    if (k === 'purge') {
+      const bad = Object.keys(p.mut).filter(q => !MUTATIONS[q].up).pop()
+      p.rad = 0
+      if (bad) this.shift(bad, -1)
+      this.say(bad ? `Bitter, but it works. ${MUTATIONS[bad].n} fades.` : 'Bitter, but it works. Your radiation is gone.', 'good')
     }
     if (k === 'ration') {
       this.note(m, 'calm')
@@ -843,6 +1112,22 @@ class Game {
       else { this.notice(m); this.say(`The ${this.def(m).n} shakes it off.`, 'bad') }
     }
     if (this.S.cls === 'ghost') { this.blink(6); p.cloak = Math.max(p.cloak, 4); for (const o of this.L.mons) if (o.disp === 'h' && cheb(o, p) > 1) o.aware = false }
+    return this.end()
+  }
+
+  // The second ability: what each class does to the air.
+  breathe(id) {
+    const p = this.p, ab = this.cls.air, m = id ? this.byId(id) : null, c = this.S.cls
+    if (p.en < ab.c) { this.say(`${ab.n} needs ${ab.c} energy.`); return false }
+    if (ab.target && (!m || !this.sees(m) || !this.clear(p, m))) { this.say('Pick a target in clear sight first.'); return false }
+    if (!this.begin()) return false
+    p.en -= ab.c
+    this.L.mine = this.S.time
+    if (ab.target) { this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#e8e2c8' }); if (m.disp !== 'h') this.provoke(m) }
+    if (c === 'marine') { this.release('fuel', m.x, m.y, 26); for (const [dx, dy] of DIRS) if (AIRY[this.tile(m.x + dx, m.y + dy)]) this.release('fuel', m.x + dx, m.y + dy, 2); this.say('The canister bursts. One shot will light it.', 'good') }
+    if (c === 'engineer') { this.release('o2', p.x, p.y, 45); this.say('You open the line. The air turns sharp and clean.', 'good') }
+    if (c === 'xeno') { this.release('co2', m.x, m.y, 42); this.say(`The flask breaks over the ${this.def(m).n}.${this.breathes(m) ? '' : ' It does not breathe.'}`, this.breathes(m) ? 'good' : 'bad') }
+    if (c === 'ghost') { p.seal = 8; this.release('thin', p.x, p.y, 60); this.say('The room empties of air. Nothing makes a sound.', 'good') }
     return this.end()
   }
 
@@ -908,15 +1193,25 @@ class Game {
       if (at === 'd2') { this.enter('d1', 'next'); return this.after(5) }
       if (at === 'hub') { this.enter('d2', 'next'); return this.after(5) }
       if (at === 'dock') { this.enter('hub', 'hatch'); return this.after(5) }
-      if (at.endsWith(':1')) { this.enter('hub', 'gate'); this.say('The gate lets you go. Kestrel again.', 'time'); return this.after(5) }
-      if (this.L.taken) { this.settle(this.L); this.enter('hub', 'gate'); this.say(`The rift drops you back on Kestrel with the ${ERAS[S.parts[S.parts.length - 1]].part}.`, 'time'); return this.after(5) }
+      if (at.endsWith(':1')) { this.enter('hub', 'gate'); this.dose(5); this.say('The gate lets you go. Kestrel again.', 'time'); return this.after(5) }
+      if (this.L.taken) { this.settle(this.L); this.enter('hub', 'gate'); this.dose(5); this.say(`The rift drops you back on Kestrel with the ${ERAS[S.parts[S.parts.length - 1]].part}.`, 'time'); return this.after(5) }
       this.enter(this.era() + ':1', 'next'); return this.after(5)
+    }
+    if (f.k === 'term') return this.hack(arg)
+    if (f.k === 'tank') {
+      if (f.open || !this.begin()) return false
+      f.open = 1
+      this.L.mine = S.time
+      this.release(f.gas, f.x, f.y, 50)
+      this.say(`You open the valve. ${GASES[f.gas].d}`, 'item')
+      return this.end()
     }
     if (f.k === 'gate') {
       if (!arg || !ERAS[arg] || S.parts.includes(arg)) return false
       this.settle(this.L)
       if (!S.visited.includes(arg)) S.visited.push(arg)
       this.enter(arg + ':1', '<')
+      this.dose(5)
       this.say(`${ERAS[arg].when}. ${ERAS[arg].d}`, 'time')
       return this.after(5)
     }
@@ -982,6 +1277,7 @@ class Game {
     this.past = []
     this.look()
     this.say('Time snaps back. Something noticed the seam.', 'time')
+    this.dose(8)
     if (old.mod.echo) { this.L.echo = 1; this.L.echoAt = old.time + 25 }
     this.fx.push({ k: 'rewind' })
     return true
@@ -1019,9 +1315,13 @@ class Game {
     if (p.slow > 0) p.slow = Math.max(0, p.slow - cost)
     if (p.poison > 0) { p.poison = Math.max(0, p.poison - cost); if (p.hp > 1) this.wound(1 + Math.floor(this.L.danger / 4), 'venom') }
     if (p.burn > 0) { p.burn = Math.max(0, p.burn - cost); this.wound(1 + Math.floor(this.L.danger / 3.5), 'burns') }
+    if (p.seal > 0) p.seal = Math.max(0, p.seal - cost)
     if (S.over) return true
     this.dist = null
     this.look()
+    this.drift(cost)
+    for (const f of this.L.feats) if (f.k === 'leak' && cheb(f, p) <= 2 && this.clear(f, p)) this.dose((cheb(f, p) <= 1 ? 1.5 : .8) * cost)
+    if (S.over) return true
     for (const m of this.L.mons.slice()) {
       if (S.over) break
       if (m.hp <= 0) continue
@@ -1030,7 +1330,7 @@ class Game {
       while (m.e >= 1 && m.hp > 0 && !S.over) { m.e -= 1; this.think(m) }
     }
     if (S.over) return true
-    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * this.S.mod.regen * (1 + .3 * this.perk('medic'))))
+    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * this.S.mod.regen * (1 + .3 * this.perk('medic') + .3 * this.mut('clot')) * .8 ** this.mut('slow')))
     if (p.hp >= p.mhp * .8) { S.rep.ok = { t: Math.floor(S.time), n: this.L.n }; S.rep.since = {} }
     p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')))
     const L = this.L
@@ -1131,7 +1431,7 @@ class Game {
       const g = cheb(f, m), s = this.stats(m.k, this.L.danger)
       if (g <= 1 || (d.rng && g <= d.rng && this.clear(m, f))) {
         if (g > 1) this.fx.push({ k: 'shot', x: m.x, y: m.y, tx: f.x, ty: f.y, c: d.col })
-        if (this.rnd() < this.odds(s.acc, this.stats(f.k, this.L.danger).ev)) { f.asleep = false; f.aware = true; this.hurt(f, this.roll(s.dmg), 0, 1) }
+        if (this.rnd() < this.odds(s.acc, this.stats(f.k, this.L.danger).ev)) { f.asleep = false; f.aware = true; if (g > 1) this.spark(m, f); if (f.hp > 0) this.hurt(f, this.roll(s.dmg), 0, 1) }
         return
       }
       if (!d.fixed && g <= 7) return this.toward(m, f)
@@ -1155,7 +1455,8 @@ class Game {
   spit(m) {
     const d = this.def(m), s = this.stats(m.k, this.L.danger)
     this.fx.push({ k: 'shot', x: m.x, y: m.y, tx: this.p.x, ty: this.p.y, c: d.col })
-    this.land(m, d, s, s.dmg * .8, 'shoots')
+    this.spark(m, this.p)
+    if (!this.S.over && m.hp > 0) this.land(m, d, s, s.dmg * .8, 'shoots')
   }
   land(m, d, s, max, verb) {
     const name = /^(the|your) /.test(d.n) ? d.n[0].toUpperCase() + d.n.slice(1) : 'The ' + d.n
@@ -1167,10 +1468,10 @@ class Game {
     if (d.hit && this.rnd() < .35) {
       if (d.hit === 'slow') p.slow = Math.max(p.slow, 4)
       if (d.hit === 'poison') p.poison = Math.min(10, p.poison + 4)
-      if (d.hit === 'burn') p.burn = Math.max(p.burn, 3)
+      if (d.hit === 'burn') { p.burn = Math.max(p.burn, 3); this.ignite(p.x, p.y) }
       if (d.hit === 'drain') p.en = Math.max(0, p.en - 2)
     }
-    this.wound(n, /^(the|your) /.test(d.n) ? d.n : (/^[aeiou]/.test(d.n) ? 'an ' : 'a ') + d.n, m)
+    if (!this.S.over) this.wound(n, /^(the|your) /.test(d.n) ? d.n : (/^[aeiou]/.test(d.n) ? 'an ' : 'a ') + d.n, m)
   }
 
   // -- moving creatures
@@ -1231,9 +1532,14 @@ class Game {
   nearest() { return this.threats().sort((a, b) => cheb(a, this.p) - cheb(b, this.p))[0] || null }
 
   // First step of the shortest known path to the nearest cell that passes `want`.
-  route(want, unknown) {
+  // It keeps clear of bad air and radiation where it can, and walks past a leak if it must.
+  route(want, unknown) { return this.path(want, unknown, 2) || this.path(want, unknown, 1) || this.path(want, unknown, 0) }
+  foul(i) { const a = this.L.air; return !!(a && !this.safeAir() && ((a.co2 && a.co2[i] >= 1.5) || (a.thin && a.thin[i] >= 1.5))) }
+  path(want, unknown, care) {
     const L = this.L, p = this.p, from = p.y * L.w + p.x, prev = new Int32Array(L.w * L.h).fill(-2), q = [from]
     prev[from] = -1
+    const leaks = care > 1 ? L.feats.filter(f => (f.k === 'leak' || f.k === 'seep') && L.seen[f.y * L.w + f.x]) : [], air = care > 0 && !this.foul(from)
+    if (care > 0 && !leaks.length && !L.air) care = 0
     const blocked = new Set(L.mons.filter(m => (this.sees(m) || L.scan > this.S.time) && (this.def(m).huge || this.def(m).fixed || (this.def(m).terr && m.disp === 'n') || (this.def(m).role && !m.used && m.disp === 'f'))).map(m => m.y * L.w + m.x))
     for (let i = 0; i < q.length; i++) {
       const c = q[i]
@@ -1244,6 +1550,7 @@ class Game {
         if (x + dx < 0 || y + dy < 0 || x + dx >= L.w || y + dy >= L.h || prev[n] !== -2) continue
         if (!PASS[L.g[n]] || (!L.seen[n] && !unknown)) continue
         if (blocked.has(n) && !want(n)) continue
+        if (care && ((air && this.foul(n)) || leaks.some(f => cheb(f, { x: x + dx, y: y + dy }) <= 1))) continue
         prev[n] = c; q.push(n)
       }
     }
@@ -1256,8 +1563,9 @@ class Game {
   }
   exploreStep() {
     const L = this.L, loot = new Set(L.items.filter(i => L.seen[i.y * L.w + i.x]).map(i => i.y * L.w + i.x))
-    const r = this.route(c => loot.has(c) || this.frontier(c))
+    const want = c => loot.has(c) || this.frontier(c), clean = this.path(want, 0, 2) || this.path(want, 0, 1), r = clean || this.path(want, 0, 0)
     if (!r) return false
+    if (!clean && !this.threats().length) return this.wait()   // let the bad air clear first
     return this.move(r.x - this.p.x, r.y - this.p.y)
   }
   // Hurt, with nothing hunting you and time to spare. Rest never eats the last orbit.
@@ -1277,5 +1585,5 @@ class Game {
   save() { return JSON.stringify(this.S) }
 }
 
-globalThis.TO = { Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, readSeed, dailySeed, bare, FIXED_SEED, NAMES }
+globalThis.TO = { AIRY, Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, readSeed, dailySeed, bare, FIXED_SEED, NAMES }
 })()

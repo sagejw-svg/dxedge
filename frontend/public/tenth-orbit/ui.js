@@ -1,7 +1,7 @@
 // The Tenth Orbit: screen, sound and input. Rules live in engine.js.
 (() => {
 'use strict'
-const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, LOOKS, ART } = globalThis.TO_DATA
+const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, LOOKS, ART } = globalThis.TO_DATA
 const { Game, T, cheb, SIGHT, readSeed, dailySeed } = globalThis.TO
 const ATLAS = globalThis.TO_ATLAS
 const $ = q => document.querySelector(q)
@@ -54,6 +54,7 @@ function tone(f, to, len, type, vol, wait = 0) {
   } catch { /* no audio here */ }
 }
 const SFX = {
+  blaze: () => { tone(90, 30, .6, 'sawtooth', .14); tone(400, 60, .35, 'square', .04) }, beep: () => { tone(880, 880, .05, 'square', .03); tone(1175, 1175, .07, 'square', .03, .07) },
   hit: () => tone(190, 70, .08, 'square', .05), shot: () => tone(900, 160, .11, 'sawtooth', .035), ouch: () => tone(130, 48, .16, 'sawtooth', .08),
   die: () => tone(300, 40, .24, 'triangle', .1), pick: () => { tone(620, 640, .05, 'sine', .06); tone(930, 940, .08, 'sine', .06, .05) },
   'level-up': () => [440, 554, 659, 880].forEach((f, i) => tone(f, f, .16, 'triangle', .07, i * .08)), alert: () => tone(740, 990, .1, 'square', .03),
@@ -164,6 +165,7 @@ function did(ok) {
   if (!G) return
   for (const e of G.fx.splice(0)) addFx(e)
   learn()
+  if (G.news) { hint(G.news); G.news = null; fresh = true }
   if (ok) { hover = null; $('#tip').hidden = true; if (++saveIn % 15 === 0) save() }
   refresh()
   if (G.S.over) { stop(); if (!G.canRewind()) store.del('save'); setTimeout(over, 650) } else if (G.S.prompt) { stop(); gift() } else if (G.p.owed) { stop(); perk() }
@@ -175,7 +177,7 @@ function addFx(e) {
   if (e.k === 'level') { pos.clear(); snap(); save(); stop(); return }
   if (e.k === 'rewind') { rewindGlow = now; pos.clear(); snap(); return }
   if (e.k === 'flash') { flash = { c: e.c, t: now }; return }
-  if (['num', 'shot', 'die', 'hit', 'boom', 'blink', 'alert', 'lunge'].includes(e.k)) fx.push({ ...e, t: now + fx.filter(f => f.k === e.k && f.x === e.x && f.y === e.y && now - f.t < 80).length * 110 })
+  if (['num', 'shot', 'die', 'hit', 'boom', 'blaze', 'blink', 'alert', 'lunge'].includes(e.k)) fx.push({ ...e, t: now + fx.filter(f => f.k === e.k && f.x === e.x && f.y === e.y && now - f.t < 80).length * 110 })
 }
 
 function act(name, arg) {
@@ -193,6 +195,9 @@ function act(name, arg) {
   if (name === 'fight') return fight()
   if (name === 'fire') { if (p.g === 'none') return hint('You have no gun yet. There is one on Deck 2.'); if (!m) return hint('Nothing hostile in sight.'); return did(G.fire(m.id)) }
   if (name === 'ability') { if (G.cls.ab.target && !m) return hint('Nothing hostile in sight.'); return did(G.ability(m && m.id)) }
+  if (name === 'air') { if (G.cls.air.target && !m) return hint('Nothing hostile in sight.'); return did(G.breathe(m && m.id)) }
+  if (name === 'hack') return G.atVault() ? lock() : hint('There is no vault door beside you.')
+  if (name === 'close') return did(G.closeDoor())
   if (name === 'item') {
     let t = m
     if (arg === 'ration' && !(target && t && t.id === target)) t = G.L.mons.filter(o => G.sees(o) && G.def(o).life === 'beast' && !G.def(o).elite && !o.follow).sort((a, b) => (a.disp === 'h' ? 0 : 1) - (b.disp === 'h' ? 0 : 1) || cheb(a, p) - cheb(b, p))[0]
@@ -222,7 +227,7 @@ function fight() {
   did(G.travelStep(m.x, m.y))
 }
 function way() { const f = G.feat(G.p.x, G.p.y); return f && usable(f) ? f : goal() }
-function usable(f) { return !(f.k === 'start' || (f.k === 'node' && f.done) || (f.k === 'part' && G.L.taken) || (f.k === 'shuttle' && G.S.launch)) }
+function usable(f) { return !(f.k === 'start' || (f.k === 'node' && f.done) || (f.k === 'part' && G.L.taken) || (f.k === 'shuttle' && G.S.launch) || (f.k === 'tank' && f.open) || (f.k === 'term' && f.bad >= 2) || f.k === 'leak' || f.k === 'seep') }
 // Things under your feet that Onward should not trigger. Tapping yourself still does.
 function pointless(f) { return (f.k === 'back' && !G.L.taken) || (f.k === 'gate' && G.S.parts.length >= 3) }
 function goal() {
@@ -239,7 +244,7 @@ function onward() {
   if (f.x === G.p.x && f.y === G.p.y) return enter(f)
   run(() => G.travelStep(f.x, f.y))
 }
-function enter(f) { if (f.k === 'gate') return gate(); if (f.k === 'node') return moment(); did(G.interact()) }
+function enter(f) { if (f.k === 'gate') return gate(); if (f.k === 'node') return moment(); if (f.k === 'term') return terminal(); did(G.interact()) }
 
 // Repeat a step until something worth stopping for happens.
 function run(step, done, pace = () => 34) {
@@ -250,12 +255,14 @@ function run(step, done, pace = () => 34) {
   const tick = () => {
     auto = null
     if (!G) return
+    fresh = false
     const ok = step()
     did(ok)
+    if (fresh) return
     if (!ok) { if (done && !G.S.prompt && !G.S.over && !G.p.owed) done(); return }
-    const fresh = G.threats().filter(m => !seen.has(m.id))
-    if (fresh.length) { const d = G.def(fresh[0]); hint(`${d.n[0].toUpperCase() + d.n.slice(1)} ${fresh[0].asleep ? 'ahead, asleep' : fresh[0].aware ? 'has seen you' : 'in sight'}.`) }
-    if (fresh.length || G.S !== S || S.over || S.prompt || G.p.owed || S.at !== at || G.p.hp < hp - .01 || G.threats().some(m => m.aware)) return
+    const foes = G.threats().filter(m => !seen.has(m.id))
+    if (foes.length) { const d = G.def(foes[0]); hint(`${d.n[0].toUpperCase() + d.n.slice(1)} ${foes[0].asleep ? 'ahead, asleep' : foes[0].aware ? 'has seen you' : 'in sight'}.`) }
+    if (foes.length || G.S !== S || S.over || S.prompt || G.p.owed || S.at !== at || G.p.hp < hp - .01 || G.threats().some(m => m.aware)) return
     hp = G.p.hp
     auto = setTimeout(tick, pace())
   }
@@ -281,8 +288,11 @@ function refresh() {
   const st = [['Armor', G.ac()], ['Evade', G.ev()], ['Stealth', G.stealth().toFixed(1)], ['Melee', Math.round(G.meleeDmg())], ['Gun', p.g === 'none' ? 0 : Math.round(G.gunDmg())], ['Cells', p.items.cells || 0]]
   $('#stats').replaceChildren(...st.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))))
   $('#stats').append(...['w', 'g', 's'].map(q => el('div', { className: 'wide', textContent: p[q] === 'none' ? 'No gun yet' : `${G.letter(p[q])}) ${GEAR[p[q]].n}` })))
-  const state = [p.cloak > 0 && 'cloaked', p.slow > 0 && 'slowed', p.poison > 0 && 'poisoned', p.burn > 0 && 'burning'].filter(Boolean)
-  if (state.length) $('#stats').append(el('div', { className: 'wide', textContent: 'You are ' + state.join(', ') + '.' }))
+  const bad = !G.safeAir(), state = [p.cloak > 0 && 'Cloaked', p.slow > 0 && 'Slowed', p.poison > 0 && 'Poisoned', p.burn > 0 && 'Burning', p.seal > 0 && 'Holding your breath',
+    G.gas('fuel', p) >= 1 && 'In fuel gas', G.gas('co2', p) >= 2 && (bad ? 'Choking on CO2' : 'In CO2'), G.gas('thin', p) >= 2 && (bad ? 'No air' : 'In thin air'), G.gas('o2', p) >= 2 && 'In oxygen',
+    L.feats.some(f => f.k === 'leak' && cheb(f, p) <= 2 && G.clear(f, p)) && 'Taking radiation', p.rad >= 1 && `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}`].filter(Boolean)
+  $('#state').textContent = state.join(', ')
+  $('#state').classList.toggle('bad', state.some(t => ['Poisoned', 'Burning', 'Choking on CO2', 'No air', 'In fuel gas', 'Taking radiation'].includes(t)))
   const lvl = $('#lvl'); lvl.replaceChildren()
   if (L.pool) lvl.append(...(L.paid ? ['Level cleared, full credit taken.'] : ['Level XP: ', el('b', { textContent: L.got }), ` of ${L.pool}. The rest is yours when you get past them.`]))
   lvl.append(el('div', { textContent: `Parts: ${S.parts.length ? S.parts.map(e => ERAS[e].part).join(', ') : 'none yet'} (${S.parts.length} of 3)` }))
@@ -303,7 +313,7 @@ function mood(m) {
 }
 function buildActs() {
   const box = $('#acts'), ab = CLASSES[G.S.cls].ab
-  const list = [['explore', 'Explore', 'o'], ['go', 'Onward', '>'], ['back', 'Go back', '<'], ['fight', 'Attack', 'Tab'], ['fire', 'Shoot', 'f'], ['ability', ab.n, 'a'], ['rest', 'Rest', '5'], ['rewind', 'Rewind', 'z'], ['pack', 'Inventory', 'i'], ['map', 'Map', 'X']]
+  const list = [['explore', 'Explore', 'o'], ['go', 'Onward', '>'], ['back', 'Go back', '<'], ['hack', 'Hack the vault', ''], ['fight', 'Attack', 'Tab'], ['fire', 'Shoot', 'f'], ['ability', ab.n, 'a'], ['air', CLASSES[G.S.cls].air.n, 'a'], ['close', 'Close door', 'C'], ['rest', 'Rest', '5'], ['rewind', 'Rewind', 'z'], ['pack', 'Inventory', 'i'], ['map', 'Map', 'X']]
   box.replaceChildren(...list.map(([a, n, k]) => { const b = el('button', { onclick: () => { act(a); map.focus() } }, el('span', { textContent: n }), el('kbd', { textContent: k })); b.dataset.a = a; return b }))
   for (const [k, v] of Object.entries(ITEM)) if (v.key) { const b = el('button', { title: v.d, onclick: () => { act('item', k); map.focus() } }, icon(v.t), el('span', {}), el('kbd', { textContent: v.key })); b.dataset.i = k; b.setAttribute('aria-label', v.n); box.append(b) }
   box.append(el('button', { onclick: () => act('mute'), textContent: mute ? 'Sound off' : 'Sound on' }), el('button', { onclick: () => act('codex'), textContent: 'Codex' }), el('button', { onclick: () => act('help'), textContent: 'Help' }), el('button', { onclick: () => act('quit'), textContent: 'Save and quit' }))
@@ -314,10 +324,14 @@ function acts() {
   const set = (a, t, hot, off) => { const b = $(`#acts [data-a=${a}]`); b.children[0].textContent = t; b.classList.toggle('hot', !!hot); b.disabled = !!off }
   const f = G.feat(p.x, p.y), here = f && usable(f) && !pointless(f)
   $('#acts [data-a=back]').hidden = !(f && f.k === 'back' && !G.L.taken)
-  const verb = { next: G.era() ? 'Go deeper' : 'Take the lift', back: 'Enter the rift', gate: 'Use the gate', part: 'Take the part', node: 'Change the past', hatch: 'Open the hatch', shuttle: 'Launch' }
+  const verb = { next: G.era() ? 'Go deeper' : 'Take the lift', back: 'Enter the rift', gate: 'Use the gate', part: 'Take the part', term: 'Use the terminal', tank: 'Open the valve', node: 'Change the past', hatch: 'Open the hatch', shuttle: 'Launch' }
   set('go', here ? verb[f.k] : 'Onward', here || G.L.taken)
   set('fire', p.g === 'none' ? 'No gun' : `Shoot (${p.items.cells || 0})`, 0, p.g === 'none' || !p.items.cells)
   set('ability', G.cls.ab.n, 0, p.en < G.cls.ab.c)
+  set('air', G.cls.air.n, 0, p.en < G.cls.air.c)
+  const v = G.atVault()
+  $('#acts [data-a=hack]').hidden = !v || v.bad >= 2; $('#acts [data-a=hack]').classList.add('hot')
+  $('#acts [data-a=close]').hidden = !(G.L.air && [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([a, b]) => G.tile(p.x + a, p.y + b) === T.OPEN))
   set('rewind', `Rewind (${G.S.rewinds})`, p.hp < p.mhp * .3 && G.S.rewinds, !G.S.rewinds)
   const better = p.pack.some(k => { const g = GEAR[k], c = GEAR[p[g.slot]]; return g.slot === 's' ? g.ac > c.ac : g.dmg > c.dmg })
   set('pack', 'Inventory', better)
@@ -330,14 +344,14 @@ function plot(c, k) {
   g.fillStyle = '#0f0b19'; g.fillRect(0, 0, c.width, c.height)
   for (let i = 0; i < L.g.length; i++) {
     if (!L.seen[i] || L.g[i] === T.VOID) continue
-    g.fillStyle = [0, '#5b5075', '#c79a5b', '#8a7048', '#2f6fa8', '#c8452e', '#3f7a4c', '#6fc6d4', '#6a6180'][L.g[i]] || '#352c4a'
+    g.fillStyle = [0, '#5b5075', '#c79a5b', '#8a7048', '#2f6fa8', '#c8452e', '#3f7a4c', '#6fc6d4', '#6a6180', 0, '#ffd34a'][L.g[i]] || '#352c4a'
     if (L.g[i] === T.FLOOR && G.vis[i]) g.fillStyle = '#8478a6'
     g.fillRect(i % L.w * k, Math.floor(i / L.w) * k, k, k)
   }
   const dot = (o, col, r) => { g.fillStyle = col; g.fillRect(o.x * k - r, o.y * k - r, k + 2 * r, k + 2 * r) }
   for (const o of L.items) if (L.seen[o.y * L.w + o.x]) dot(o, '#c9a6ff', 0)
-  for (const f of L.feats) if (L.seen[f.y * L.w + f.x]) dot(f, '#9fe3d0', 1)
-  for (const m of L.mons) if (G.sees(m) || L.scan > G.S.time) dot(m, m.disp === 'h' ? '#ff7d5e' : m.disp === 'f' ? '#a5e29a' : '#cfc4a8', 0)
+  for (const f of L.feats) if (L.seen[f.y * L.w + f.x] && f.k !== 'seep' && !(f.k === 'tank' && f.open)) dot(f, f.k === 'leak' ? '#9dff5a' : f.k === 'term' ? '#6cc8f4' : f.k === 'tank' ? '#ffd34a' : '#9fe3d0', f.k === 'tank' ? 0 : 1)
+  for (const m of L.mons) if (G.sees(m) || L.scan > G.S.time || G.senses(m)) dot(m, m.disp === 'h' ? '#ff7d5e' : m.disp === 'f' ? '#a5e29a' : '#cfc4a8', 0)
   dot(G.p, '#fff', 1)
 }
 
@@ -353,6 +367,7 @@ addEventListener('resize', () => { if (!G) drawPoster() })
 const watch = new ResizeObserver(() => { if (G && $('#view').clientWidth) { resize(); draw() } })
 watch.observe($('#view'))
 
+let fresh = false   // something new came into view, so stop and look
 let raf = 0, last = 0
 function draw() { if (!raf) raf = requestAnimationFrame(frame) }
 function frame(now) {
@@ -390,6 +405,7 @@ function frame(now) {
       if (t === T.WATER) tile(cx, from(look === LOOKS.jungle ? ART.pool : ART.water, n + tick), px, py, s)
       if (t === T.LAVA) tile(cx, from(ART.lava, n + (tick >> 1)), px, py, s)
       if (t === T.TREE) tile(cx, from(look.tree, n), px, py, s)
+      if (t === T.VAULT) tile(cx, ART.vault, px, py, s)
       if (t === T.GLASS) { cx.fillStyle = 'rgba(7,5,13,.6)'; cx.fillRect(px, py, s, s); tile(cx, ART.glass, px, py, s) }
       if (t === T.BLOCK) tile(cx, from(look.block || LOOKS.station.block, n), px, py, s)
     }
@@ -397,10 +413,19 @@ function frame(now) {
   const vis = o => G.vis[o.y * L.w + o.x], known = o => L.seen[o.y * L.w + o.x]
   for (const f of L.feats) if (known(f)) feature(f, ox + f.x * s, oy + f.y * s, s, now)
   for (const it of L.items) if (known(it)) tile(cx, it.gear ? GEAR[it.gear].t : ITEM[it.k].t, ox + it.x * s + s * .1, oy + it.y * s + s * .1, s * .8)
+  // what is in the air, thicker where there is more of it
+  for (const k in L.air || {}) for (const i in L.air[k]) {
+    const x = i % L.w, y = Math.floor(i / L.w)
+    if (!G.vis[i] || x < x0 || x > x1 || y < y0 || y > y1) continue
+    cx.globalAlpha = Math.min(k === 'fuel' ? .55 : .6, .12 + L.air[k][i] * .07)
+    const w = calm ? 0 : Math.sin(now / 700 + x * 1.7 + y * 2.3) * s * .06
+    tile(cx, ART.air[k], ox + x * s + w - s * .1, oy + y * s - w - s * .1, s * 1.2)
+  }
+  cx.globalAlpha = 1
   // creatures slide between cells
   const drawAt = (id, o) => { let q = pos.get(id); if (!q || cheb(q, o) > 3) pos.set(id, q = { x: o.x, y: o.y }); q.x += (o.x - q.x) * Math.min(1, ease * 1.6); q.y += (o.y - q.y) * Math.min(1, ease * 1.6); return q }
   for (const m of L.mons) {
-    const scan = L.scan > G.S.time
+    const scan = L.scan > G.S.time || G.senses(m)
     if (!vis(m) && !scan) { pos.delete(m.id); continue }
     const q = drawAt(m.id, m), def = MON[m.k]
     let px = ox + q.x * s, py = oy + q.y * s
@@ -440,6 +465,10 @@ function feature(f, x, y, s, now) {
   if (f.k === 'back') { if (G.L.taken) { halo('#5aa8ff', 1.6); return tile(cx, ART.rift, x, y, s) } return tile(cx, G.era() ? ART.portal : ART.back, x, y, s) }
   if (f.k === 'next') { if (G.era()) { halo('#b48cff', 1.2); return tile(cx, ART.portal, x, y, s) } return tile(cx, ART.next, x, y, s) }
   if (f.k === 'node') { if (!f.done) halo('#ffe39a', 1.1); return tile(cx, ART.node, x, y, s) }
+  if (f.k === 'term') { const on = f.bad < 2; if (on) halo('#6cc8f4', .9); return tile(cx, on ? ART.term : ART.termOff, x, y, s) }
+  if (f.k === 'tank') return tile(cx, f.open ? ART.tank.open : ART.tank[f.gas], x, y, s)
+  if (f.k === 'leak') { halo('#9dff5a', 1.9); return tile(cx, ART.leak, x, y, s) }
+  if (f.k === 'seep') return tile(cx, ART.seep, x, y, s)
   if (f.k === 'part') { tile(cx, ART.dais, x, y, s); if (!G.L.taken) { halo(ERAS[G.era()].hue, 1.3); tile(cx, ERAS[G.era()].pt, x + s * .15, y - s * .12 + Math.sin(now / 500) * s * .05, s * .7) } return }
   if (f.k === 'hatch') return tile(cx, G.S.parts.length >= 3 ? ART.hatchOpen : ART.hatchShut, x, y, s)
   if (f.k === 'gate') {
@@ -478,6 +507,7 @@ function effects(ox, oy, s, now) {
     if (f.k === 'hit' && a < 130) { cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x - s * .3, y + s * .25); cx.lineTo(x - s * .3 + s * .6 * a / 130, y + s * .25 - s * .5 * a / 130); cx.stroke() }
     if (f.k === 'die' && a < 380) { cx.globalAlpha = 1 - a / 380; tile(cx, f.tile, x - s / 2, y - s / 2, s); for (let i = 0; i < 9; i++) { const q = i / 9 * 6.28; cx.fillStyle = '#ffb59c'; cx.fillRect(x + Math.cos(q) * a / 380 * s * .8, y + Math.sin(q) * a / 380 * s * .8, 4, 4) } cx.globalAlpha = 1 }
     if (f.k === 'boom' && a < 420) { const k = a / 420; cx.globalAlpha = 1 - k; cx.fillStyle = '#ffb066'; cx.beginPath(); cx.arc(x, y, s * 1.7 * Math.sqrt(k), 0, 7); cx.fill(); cx.fillStyle = '#fff3d0'; cx.beginPath(); cx.arc(x, y, s * (1 - k), 0, 7); cx.fill(); cx.globalAlpha = 1 }
+    if (f.k === 'blaze' && a < 620) { cx.globalAlpha = 1 - a / 620; for (const c of f.cells) { const X = c % G.L.w, Y = Math.floor(c / G.L.w); if (G.vis[c]) tile(cx, from(ART.fire, X * 3 + Y * 5 + Math.floor(a / 90)), ox + X * s - s * .1, oy + Y * s - s * .1, s * 1.2) } cx.globalAlpha = 1 }
     if (f.k === 'blink' && a < 340) { cx.strokeStyle = '#9fe3d0'; cx.lineWidth = 3; cx.globalAlpha = 1 - a / 340; for (const [bx, by, r] of [[x, y, 1 - a / 340], [ox + (f.tx + .5) * s, oy + (f.ty + .5) * s, a / 340]]) { cx.beginPath(); cx.arc(bx, by, s * .8 * Math.max(.01, r), 0, 7); cx.stroke() } cx.globalAlpha = 1 }
   }
 }
@@ -519,25 +549,33 @@ function tap(c) {
     if (cheb(m, p) <= 1) return did(G.move(m.x - p.x, m.y - p.y))
   }
   if (!L.seen[c.y * L.w + c.x]) return
+  if (L.g[c.y * L.w + c.x] === T.VAULT) return door()
   run(() => G.p.x === c.x && G.p.y === c.y ? false : G.travelStep(c.x, c.y))
 }
-const GROUND = ['Wall', 'Open ground', 'Closed door', 'Open door', 'Water. You cannot cross it.', 'Lava. You cannot cross it.', 'Something tall. It blocks your view.', 'Window', 'An obstacle', 'Open space']
+// Tapping a vault door walks up to it, and then hacks it.
+function door() { const v = G.L.vault; if (G.atVault()) return lock(); run(() => G.p.x === v.ox && G.p.y === v.oy ? false : G.travelStep(v.ox, v.oy)) }
+const GROUND = ['Wall', 'Open ground', 'Closed door', 'Open door', 'Water. You cannot cross it.', 'Lava. You cannot cross it.', 'Something tall. It blocks your view.', 'Window', 'An obstacle', 'Open space', 'Vault']
 function tip(e, touch) {
   const t = $('#tip'), L = G.L, c = hover, i = c.y * L.w + c.x
   if (c.x < 0 || c.y < 0 || c.x >= L.w || c.y >= L.h || !L.seen[i]) { if (!touch) { t.hidden = true; return } t.replaceChildren('You have not seen this spot yet.'); return put() }
   const m = G.mon(c.x, c.y), f = G.feat(c.x, c.y), it = L.items.find(o => o.x === c.x && o.y === c.y)
   t.replaceChildren()
+  const air = G.vis[i] && Object.keys(GASES).filter(k => G.gas(k, c) >= 1).map(k => el('div', { className: 'gas', textContent: `${GASES[k].n}: ${GASES[k].d}` })) || []
   if (c.x === G.p.x && c.y === G.p.y && touch && !f) t.append(el('b', { textContent: 'You' }), 'Tap here to wait a turn.')
   else if (m && G.sees(m)) {
     const d = G.def(m), st = G.stats(m.k, L.danger)
     const o = Math.round(100 * G.odds(G.hitMelee(), st.ev)), h = Math.round(100 * G.odds(st.acc, G.ev()))
     t.append(el('b', { className: m.disp, textContent: d.n }), el('div', { textContent: d.d }), el('em', { textContent: `${mood(m)}. ${MINDS[d.mind].n}: ${MINDS[d.mind].d} You hit it ${o}% of the time. It hits you ${h}%, for up to ${Math.round(st.dmg * 1.1)}.${d.terr && m.disp === 'n' ? ' Dislikes company within 2 tiles.' : ''}` }))
   } else if (f) {
-    const text = { back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Something here can go two ways. Either one changes the present, at a price.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'] }[f.k]
+    const text = { back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Something here can go two ways. Either one changes the present, at a price.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'],
+      term: ['Terminal', f.bad >= 2 ? 'Locked out.' : 'Stand on it to hack it. Two mistakes raise the alarm.'], leak: ['Radiation leak', `Doses you within 2 tiles. Every ${TUNE.mutateAt} points mutates you, for better or worse.`],
+      tank: f.open ? ['Empty tank', 'Nothing left in it.'] : [`${GASES[f.gas].n} tank`, `${GASES[f.gas].d} Stand on it to open the valve, or shoot at something beside it.`], seep: ['A seep', `${GASES[f.gas].n} leaks out of here every few turns.`] }[f.k]
     t.append(el('b', { textContent: text[0] }), text[1])
   } else if (it) t.append(el('b', { textContent: it.gear ? GEAR[it.gear].n : ITEM[it.k].n }), it.gear ? gearText(it.gear) : ITEM[it.k].d)
+  else if (L.g[i] === T.VAULT) t.append(el('b', { textContent: 'Vault door' }), L.vault.bad >= 2 ? 'Its lock has jammed. Only a terminal can open it now.' : `Stand beside it to hack the lock: ${Math.round(G.vaultOdds() * 100)}% a try. Two mistakes raise the alarm.`)
   else if (touch) t.append(el('b', { textContent: GROUND[L.g[i]] }))
-  else { t.hidden = true; return }
+  else if (!air.length) { t.hidden = true; return }
+  t.append(...air)
   put()
   function put() {
     t.hidden = false
@@ -566,7 +604,7 @@ const PAD = { Numpad8: [0, -1], Numpad2: [0, 1], Numpad4: [-1, 0], Numpad6: [1, 
 const KEYS = {
   o: 'explore', Tab: 'fight', v: 'fight', f: 'fire', p: 'fire', a: 'powers', z: 'rewind', q: 'q', r: 'r', V: 'V',
   5: 'rest', '.': 'wait', s: 'wait', '>': 'go', G: 'go', Enter: 'go', '<': 'back', i: 'pack', e: 'equip', w: 'equip', W: 'equip',
-  A: 'you', m: 'you', '@': 'you', '%': 'you', x: 'look', X: 'map', '\\': 'codex', _: 'log', S: 'quit', '?': 'help',
+  A: 'you', m: 'you', '@': 'you', '%': 'you', x: 'look', X: 'map', '\\': 'codex', C: 'close', _: 'log', S: 'quit', '?': 'help',
 }
 addEventListener('keydown', e => {
   if (!G || dlg.open || e.metaKey || e.altKey) return
@@ -585,6 +623,7 @@ addEventListener('keydown', e => {
     return
   }
   if (e.code === 'Numpad5') { e.preventDefault(); return act('rest') }
+  if (mv && G.tile(G.p.x + mv[0], G.p.y + mv[1]) === T.VAULT && (!mv[0] || !mv[1])) { e.preventDefault(); stop(); return lock() }
   if (mv) { e.preventDefault(); stop(); return e.shiftKey && e.key.length > 1 ? run(() => G.move(mv[0], mv[1])) : did(G.move(mv[0], mv[1])) }
   const big = { H: 'h', J: 'j', K: 'k', L: 'l', Y: 'y', U: 'u', B: 'b', N: 'n' }[e.key]
   if (big) { e.preventDefault(); const [a, b] = MOVES[big]; return run(() => G.move(a, b)) }
@@ -609,7 +648,7 @@ const btn = (t, fn, c) => el('button', { textContent: t, onclick: fn, className:
 
 function gearText(k) {
   const g = GEAR[k], cur = G.p[g.slot]
-  if (g.slot === 's') return `Armor ${g.ac}, evasion ${g.ev >= 0 ? '+' : ''}${g.ev}, stealth ×${g.st}. You wear ${GEAR[cur].n}: armor ${GEAR[cur].ac}.`
+  if (g.slot === 's') return `Armor ${g.ac}, evasion ${g.ev >= 0 ? '+' : ''}${g.ev}, stealth ×${g.st}${g.sealed ? ', sealed against bad air' : ''}. You wear ${GEAR[cur].n}: armor ${GEAR[cur].ac}.`
   const extra = (g.stab ? ' Deadly against anything unaware.' : '') + (g.stun ? ' Can stun.' : '')
   return `Damage ${g.dmg}, accuracy ${g.acc >= 0 ? '+' : ''}${g.acc}.${extra} You have ${GEAR[cur].n}: damage ${GEAR[cur].dmg}.`
 }
@@ -664,6 +703,23 @@ function moment() {
     el('div', { className: 'opts bends' }, ...q.picks.map((c, i) => el('button', { onclick: () => { dlg.close(); did(G.interact(i)); map.focus() } }, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), el('span', { className: 'h', textContent: c.down })))),
     el('div', { className: 'row' }, btn('Leave it as it was', shut)))
 }
+const odds = v => el('em', { textContent: `${Math.round(v * 100)}%` })
+function terminal() {
+  const f = G.feat(G.p.x, G.p.y), jobs = G.jobs()
+  if (!jobs.length) return hint('This terminal has nothing more to give you.')
+  show(false, el('h2', { textContent: 'Hack the terminal' }), el('p', { textContent: `Each try takes 3 turns, and being hit spoils it. ${f.bad ? 'You have made one mistake. Another raises the alarm and locks you out.' : 'The first mistake is a warning. The second raises the alarm and locks you out.'}` }),
+    el('div', { className: 'opts jobs' }, ...jobs.map(j => el('button', { onclick: () => { dlg.close(); hacked(() => G.hack(j.k)) } }, el('b', { textContent: j.n }), odds(j.odds), el('span', { textContent: j.d })))),
+    el('div', { className: 'row' }, btn('Leave it', shut)))
+}
+function lock() {
+  const v = G.atVault()
+  if (!v) return
+  if (v.bad >= 2) return hint('The lock has jammed. Only a terminal can open it now.')
+  show(false, el('h2', { textContent: 'Vault door' }), el('p', { textContent: `Three items are locked inside. Each try takes 3 turns, and being hit spoils it. ${v.bad ? 'You have made one mistake. Another jams the lock and raises the alarm.' : 'The first mistake is a warning. The second jams the lock and raises the alarm.'}` }),
+    el('div', { className: 'opts jobs' }, el('button', { onclick: () => { dlg.close(); hacked(() => G.crack()) } }, el('b', { textContent: 'Hack the lock' }), odds(G.vaultOdds()), el('span', { textContent: 'Your class, your level and the danger here set the odds.' }))),
+    el('div', { className: 'row' }, btn('Leave it', shut)))
+}
+function hacked(go) { SFX.beep(); did(go()); hint(G.S.log[G.S.log.length - 1].m); map.focus() }
 function pack() {
   const p = G.p, S = G.S
   const items = Object.keys(ITEM).filter(k => p.items[k] > 0).sort(byLetter)
@@ -681,7 +737,7 @@ function look(k) {
     const show1 = (o, q) => q === 'st' ? '×' + o.st : q === 'dmg' || q === 'ac' ? o[q] : signed(o[q])
     kids.push(el('table', { className: 'cmp' }, el('tr', {}, ...['', 'This', ...(worn(k) ? [] : [`${cur.n}`, 'Change'])].map(t => el('th', { textContent: t }))),
       ...stats.map(([n, q]) => { const v = gain(k, q); return el('tr', {}, el('td', { textContent: n }), el('td', { textContent: show1(g, q) }), ...(worn(k) ? [] : [el('td', { textContent: show1(cur, q) }), el('td', { textContent: v ? signed(v) : 'same', className: v > 0 ? 'f' : v < 0 ? 'h' : '' })])) })))
-    const extra = [g.stab && `Hits ${g.stab}× as hard against anything unaware.`, g.stun && `${Math.round(g.stun * 100)}% chance to stun on a hit.`, g.slot === 'g' && 'Each shot uses one power cell.', g.slot === 's' && !worn(k) && 'Changing suits takes two turns.'].filter(Boolean)
+    const extra = [g.stab && `Hits ${g.stab}× as hard against anything unaware.`, g.stun && `${Math.round(g.stun * 100)}% chance to stun on a hit.`, g.slot === 'g' && 'Each shot uses one power cell.', g.sealed && 'Sealed: bad air cannot hurt you, and radiation is a quarter weaker.', g.slot === 's' && !worn(k) && 'Changing suits takes two turns.'].filter(Boolean)
     if (extra.length) kids.push(el('p', { className: 'foot', textContent: extra.join(' ') }))
     if (!worn(k)) { const b = btn('Equip (e)', () => wear(k), 'go'); b.dataset.key = 'e'; row.push(b) }
   } else {
@@ -701,7 +757,7 @@ function useMenu(key) {
   show(false, el('h2', { textContent: USES[key][0] }), el('div', { className: 'inv' }, ...list.map(k => item(G.letter(k), icon(ITEM[k].t), `${G.p.items[k]} × ${ITEM[k].n}`, ITEM[k].d, 'long', () => { dlg.close(); map.focus(); act('item', k) }))), el('div', { className: 'row' }, btn('Cancel', shut)))
 }
 function powers() {
-  const ab = G.cls.ab, S = G.S, list = [[ab.n, `${ab.c} energy. ${ab.d}`, 'ability', G.p.en < ab.c], [`Rewind (${S.rewinds})`, `Take back your last ${TUNE.rewindTurns} turns.`, 'rewind', !S.rewinds]]
+  const { ab, air } = G.cls, S = G.S, list = [[ab.n, `${ab.c} energy. ${ab.d}`, 'ability', G.p.en < ab.c], [air.n, `${air.c} energy. ${air.d}`, 'air', G.p.en < air.c], [`Rewind (${S.rewinds})`, `Take back your last ${TUNE.rewindTurns} turns.`, 'rewind', !S.rewinds]]
   show(false, el('h2', { textContent: 'Use which ability?' }), el('div', { className: 'inv' }, ...list.map(([n, d, a, off], i) => { const b = item('abcdef'[i], el('span'), n, d, 'long', () => { dlg.close(); map.focus(); act(a) }); b.classList.add('power'); b.disabled = off; return b })), el('div', { className: 'row' }, btn('Cancel', shut)))
 }
 function chart() {
@@ -712,8 +768,10 @@ function chart() {
 }
 function history_() { show(false, el('h2', { textContent: 'Messages' }), el('ul', { className: 'lines' }, ...G.S.log.map(l => el('li', { textContent: l.m }))), el('div', { className: 'row' }, btn('Close', shut, 'go'))); dlg.scrollTop = dlg.scrollHeight }
 function aboutYou() {
-  const p = G.p, S = G.S, perks = Object.entries(p.perks), past = S.changes.map(changed)
-  return [el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...perks.map(([k, n]) => el('li', { textContent: `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}: ${PERKS[k].d}` }))),
+  const p = G.p, S = G.S, perks = Object.entries(p.perks), past = S.changes.map(changed), muts = Object.entries(p.mut)
+  return [el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `${G.cls.air.n}: ${G.cls.air.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...perks.map(([k, n]) => el('li', { textContent: `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}: ${PERKS[k].d}` }))),
+    el('h3', { textContent: 'Mutations' }), el('p', { textContent: `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}. Leaks, the Chronogate and rewinding all add to it. At ${TUNE.mutateAt} it changes you once and starts again.${muts.length ? '' : ' Nothing has changed yet.'}` }),
+    ...(muts.length ? [el('ul', { className: 'bent' }, ...muts.map(([k, n]) => el('li', {}, el('b', { textContent: MUTATIONS[k].n + (n > 1 ? ' ×' + n : '') }), el('span', { className: MUTATIONS[k].up ? 'f' : 'h', textContent: MUTATIONS[k].d }))))] : []),
     ...(past.length ? [el('h3', { textContent: 'What you changed' }), el('ul', { className: 'bent' }, ...past.map(c => el('li', {}, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), ...(c.down ? [el('span', { className: 'h', textContent: c.down })] : []))))] : [])]
 }
 function you() { show(false, el('h2', { textContent: `${G.cls.n}, level ${G.p.xl}` }), ...aboutYou(), el('div', { className: 'row' }, btn('Close', shut, 'go'))) }
@@ -724,7 +782,7 @@ function equipMenu() {
     el('div', { className: 'row' }, btn('Cancel', shut, spare ? '' : 'go')))
 }
 function help() {
-  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Run', 'shift and a direction'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or G'], ['Go back', '<'], ['Attack nearest', 'Tab or v'], ['Shoot nearest', 'f or p'], ['Attack that way', 'ctrl and an arrow'], ['Abilities', 'a'], ['Rewind', 'z'], ['Take a stim or cloak', 'q'], ['Run a device', 'r'], ['Use a gadget', 'V'], ['Rest', '5'], ['Wait a turn', 's or .'], ['Inventory', 'i'], ['Equip', 'e, w or W'], ['About you', 'A or @'], ['Look around', 'x'], ['Map', 'X'], ['Codex', '\\'], ['Messages', '_ or ctrl p'], ['Save and quit', 'S'], ['This list', '?']]
+  const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Run', 'shift and a direction'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or G'], ['Go back', '<'], ['Attack nearest', 'Tab or v'], ['Shoot nearest', 'f or p'], ['Attack that way', 'ctrl and an arrow'], ['Abilities', 'a'], ['Rewind', 'z'], ['Take a stim, cloak or iodine', 'q'], ['Run a device', 'r'], ['Use a gadget', 'V'], ['Rest', '5'], ['Wait a turn', 's or .'], ['Inventory', 'i'], ['Equip', 'e, w or W'], ['About you', 'A or @'], ['Close a door', 'C'], ['Look around', 'x'], ['Map', 'X'], ['Codex', '\\'], ['Messages', '_ or ctrl p'], ['Save and quit', 'S'], ['This list', '?']]
   show(false, el('h2', { textContent: 'How to play' }),
     el('ul', {}, ...[
       'Reach the Chronogate on Deck 3. Go into the past and bring back any three parts. Then open the docking hatch, reach the shuttle and stay beside it until it launches.',
@@ -733,6 +791,9 @@ function help() {
       'You earn XP for every creature on a level, whether you beat it or get past it. Whatever is left pays out when you leave the level by the way onward. Killing friends pays nothing.',
       'z means asleep, ? means it has not seen you. Striking first against either does extra damage.',
       'Glowing hourglasses are moments you can change. Every past has two, and each can go two ways. Whatever you choose, Kestrel gains something and pays for it.',
+      'Terminals can map the deck, open a vault, stand down machines or flood a room with gas. Vault doors can be hacked from beside them too. The odds are shown first, and a second mistake raises the alarm.',
+      'Gas spreads, and closed doors hold it in. Fuel gas burns when a shot crosses it. CO2 chokes whatever breathes. Oxygen heals you and feeds a fire. Sealed suits keep bad air out.',
+      'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it.',
       'Hover over anything to inspect it. On a touch screen, press and hold.',
       'Rewind takes back your last 8 turns, even your death, but an echo of you will come looking.',
     ].map(t => el('li', { textContent: t }))),

@@ -280,6 +280,75 @@ def drone():
     return p.done()
 
 
+# -- fittings
+def _terminal(lit):
+    p = Pad(); p.bar(5, 24, 22, 6, DARK); p.post(12, 19, 8, 6, STEEL); p.bar(3, 3, 26, 17, STEEL); p.box(5, 5, 22, 12, '#0b2430' if lit else '#1d1a26')
+    if lit:
+        for i, w in enumerate((13, 8, 16, 5)):
+            p.box(7, 6 + i * 3 - (i > 2), w, 1, '#9fe3d0' if i % 2 == 0 else BLUE[1])
+        p.box(22, 14, 3, 2, GOLD[1])
+    else:
+        p.d.line([(9, 14), (14, 8)], fill='#3d3650'); p.box(23, 14, 2, 2, RED[1])
+    p.box(7, 25, 18, 2, DARK[3])
+    for x in range(8, 25, 3):
+        p.box(x, 25, 2, 1, '#9fe3d0' if lit else DARK[0])
+    return p.done()
+
+
+def terminal(): return _terminal(1)
+def terminal_off(): return _terminal(0)
+
+
+def vault():
+    p = Pad(); p.box(0, 0, 32, 32, DARK[2]); p.bar(1, 1, 30, 30, DARK); p.box(3, 3, 26, 26, STEEL[2]); p.box(3, 3, 26, 1, STEEL[0]); p.box(3, 28, 26, 1, STEEL[3])
+    for x, y in ((5, 5), (25, 5), (5, 25), (25, 25)):
+        p.box(x, y, 2, 2, STEEL[0])
+    p.d.ellipse([6, 6, 25, 25], fill=STEEL[3]); p.d.ellipse([7, 7, 24, 24], fill=STEEL[1]); p.d.ellipse([10, 10, 21, 21], fill=DARK[2])
+    for a, b in (((15, 4), (16, 27)), ((4, 15), (27, 16))):
+        p.d.rectangle([a, b], fill=GOLD[1])
+    p.d.ellipse([12, 12, 19, 19], fill=GOLD[2]); p.d.ellipse([13, 13, 18, 18], fill=RED[1]); p.dots(RED[0], (14, 14), (15, 14))
+    return p.im
+
+
+def _tank(r, mark, opened=0):
+    p = Pad(); p.d.ellipse([7, 24, 24, 30], fill=r[3]); p.post(7, 9, 18, 18, r); p.d.ellipse([7, 5, 24, 13], fill=r[1]); p.d.ellipse([9, 6, 18, 10], fill=r[0])
+    p.box(7, 13, 18, 1, r[3]); p.box(7, 25, 18, 1, r[3]); p.box(14, 3, 4, 4, STEEL[2]); p.box(11, 2, 10, 2, RED[1] if not opened else STEEL[1])
+    if mark == 'flame':
+        p.poly([(16, 14), (20, 19), (19, 23), (13, 23), (12, 19)], '#ffffff'); p.poly([(16, 18), (18, 21), (16, 23), (14, 21)], r[2])
+    if mark == 'cross':
+        p.d.line([(12, 16), (19, 23)], fill='#ffffff', width=2); p.d.line([(19, 16), (12, 23)], fill='#ffffff', width=2)
+    if mark == 'ring':
+        p.d.ellipse([11, 15, 20, 24], outline='#ffffff', width=2)
+    return p.done()
+
+
+def tank_fuel(): return _tank(GOLD, 'flame')
+def tank_co2(): return _tank(DARK, 'cross')
+def tank_o2(): return _tank(BLUE, 'ring')
+def tank_open(): return _tank(STEEL, '', 1)
+
+
+def leak():
+    p = Pad(); p.poly([(3, 20), (9, 12), (15, 15), (21, 9), (29, 16), (26, 24), (17, 27), (8, 26)], DARK[3]); p.poly([(7, 20), (11, 15), (16, 18), (21, 13), (25, 17), (23, 22), (15, 24), (10, 23)], '#2c5a1c')
+    p.poly([(10, 20), (12, 17), (16, 20), (21, 16), (22, 19), (16, 22)], '#9dff5a'); p.d.line([(12, 19), (16, 21), (20, 18)], fill='#eeffd8')
+    p.box(4, 22, 5, 2, STEEL[2]); p.box(23, 22, 6, 2, STEEL[2])
+    p.d.ellipse([11, 1, 20, 10], fill=GOLD[1]); p.d.pieslice([12, 2, 19, 9], 240, 300, fill=INK); p.d.pieslice([12, 2, 19, 9], 0, 60, fill=INK); p.d.pieslice([12, 2, 19, 9], 120, 180, fill=INK); p.dots('#120e1a', (15, 5), (16, 5), (15, 6), (16, 6))
+    return p.done(shadow=False, glow='#9dff5a')
+
+
+def seep():
+    p = Pad(); p.d.line([(4, 22), (10, 19), (14, 23), (20, 18), (28, 21)], fill='#120e1a', width=3); p.d.line([(14, 23), (17, 28)], fill='#120e1a', width=2); p.d.line([(10, 19), (8, 14)], fill='#120e1a', width=2)
+    for x, y in ((9, 13), (16, 14), (22, 11)):
+        p.d.arc([x - 2, y - 6, x + 2, y], 90, 270, fill=WHITE[1]); p.d.arc([x - 2, y - 1, x + 2, y + 5], 270, 90, fill=WHITE[2])
+    return p.im
+
+
+def purge():
+    p = Pad(); p.post(9, 9, 14, 19, GOLD); p.bar(11, 4, 10, 5, WHITE); p.box(9, 14, 14, 9, WHITE[0]); p.box(9, 14, 14, 1, WHITE[2])
+    p.d.ellipse([12, 14, 19, 22], fill=GOLD[1]); p.d.pieslice([12, 14, 19, 22], 240, 300, fill=INK); p.d.pieslice([12, 14, 19, 22], 0, 60, fill=INK); p.d.pieslice([12, 14, 19, 22], 120, 180, fill=INK)
+    return p.done()
+
+
 def sprites():
     skip = {'sprites'}
     return {'own/' + n: f() for n, f in globals().items() if callable(f) and not n.startswith('_') and n not in skip and getattr(f, '__module__', '') == __name__ and not isinstance(f, type)}
