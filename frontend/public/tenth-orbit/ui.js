@@ -217,7 +217,7 @@ function begin(g) {
   $('#title').hidden = true; $('#game').hidden = false
   $('#log').replaceChildren()
   buildActs(); resize(); snap(); refresh(); map.focus(); tune(score())
-  hint('Tap or click a tile to walk there. Press o, or Explore, to heal up and look around.')
+  hint('Tap or click a tile to walk there. Press o, or Explore, to heal up and look around. Kestrel burns up after 10 orbits, and resting spends them.')
 }
 function save() { if (G && !G.S.over) store.set('save', G.S) }
 addEventListener('visibilitychange', () => { if (document.hidden) save() })
@@ -246,16 +246,34 @@ function addFx(e) {
   if (['num', 'shot', 'die', 'hit', 'boom', 'blaze', 'blink', 'alert', 'lunge'].includes(e.k)) fx.push({ ...e, t: now + fx.filter(f => f.k === e.k && f.x === e.x && f.y === e.y && now - f.t < 80).length * 110 })
 }
 
+// What a rest costs, in the words the clock uses.
+const price = t => `${Math.ceil(t)} ${Math.ceil(t) === 1 ? 'turn' : 'turns'} (${orbits(t)} orbit)`
+// Explore heals first. A short rest just happens and says its price. A long one, or any
+// rest with the clock low, asks first.
+function explore(to) {
+  const S = G.S, full = G.mendCost(), left = S.limit - S.time
+  if (to === undefined && G.canMend()) {
+    if (full >= TUNE.orbitTurns / 4 || left < 3 * TUNE.orbitTurns) return askRest(full, left)
+    hint(`Resting ${price(full)}, then exploring. Tap to stop.`)
+  }
+  const upto = to === undefined ? 1 : to
+  run(() => G.autoStep(upto), () => { const f = way(); hint(f ? 'Nothing left to explore. Press > or Onward to move on.' : 'Nothing left to explore here.') }, () => G.canMend(upto) ? 8 : 34)
+}
+function askRest(full, left) {
+  const p = G.p, part = G.mendCost(.6), go = to => () => { dlg.close(); map.focus(); explore(to) }
+  show(false, el('h2', { textContent: 'Rest first?' }), el('p', { textContent: `Healing fully will cost ${orbits(full)} orbit. You have ${orbits(left)} left. You also heal as you walk, just as fast.` }),
+    el('div', { className: 'opts big' }, opt(null, `Heal fully (${orbits(full)} orbit)`, `Wait ${Math.ceil(full)} turns here, then explore.`, go(1)),
+      ...(p.hp < p.mhp * .6 ? [opt(null, `Patch up to 60% (${orbits(part)} orbit)`, `Wait ${Math.ceil(part)} turns here, then explore.`, go(.6))] : []),
+      opt(null, 'Explore now', 'Spend nothing. You heal on the move.', go(0))),
+    el('div', { className: 'row' }, btn('Cancel', shut)))
+}
 function act(name, arg) {
   if (!G || dlg.open || G.S.over) return
   stop()
   if (throwing) { throwing = null; uninspect() }
   const p = G.p, m = aim()
-  if (name === 'explore') {
-    if (G.canMend()) hint('Resting until you are healed, then exploring.')
-    return run(() => G.autoStep(), () => { const f = way(); hint(f ? 'Nothing left to explore. Press > or Onward to move on.' : 'Nothing left to explore here.') }, () => G.canMend() ? 8 : 34)
-  }
-  if (name === 'rest') { if (G.threats().some(o => o.aware)) return hint('Not with something hunting you.'); const airy = () => G.gas('o2', p) >= 2; if (p.hp >= p.mhp && !(airy() && p.en < p.men)) return hint(p.en < p.men ? 'You are healed. Explore new ground to get your energy back.' : 'You are already rested.'); let n = 0; return run(() => (p.hp >= p.mhp && !(airy() && p.en < p.men)) || n++ > 60 ? false : G.wait()) }
+  if (name === 'explore') return explore()
+  if (name === 'rest') { if (G.threats().some(o => o.aware)) return hint('Not with something hunting you.'); const airy = () => G.gas('o2', p) >= 2; if (p.hp >= p.mhp && !(airy() && p.en < p.men)) return hint(p.en < p.men ? 'You are healed. Explore new ground to get your energy back.' : 'You are already rested.'); if (p.hp < p.mhp) hint(`Resting ${price(G.mendCost())}. Tap or press a key to stop.`); let n = 0; return run(() => (p.hp >= p.mhp && !(airy() && p.en < p.men)) || n++ > 220 ? false : G.wait('rest')) }
   if (name === 'wait') { hint('You skip a turn.'); return did(G.wait()) }
   if (name === 'rig') return operate()
   if (name === 'go') return onward()
@@ -428,7 +446,7 @@ function about(b) {
 // The same for the panel: the clock, the bars and each number.
 function panel(b) {
   const p = G.p, S = G.S, left = Math.max(0, S.limit - S.time)
-  if (b.id === 'clock') return ['Orbits', `Your clock. Kestrel burns up when the last orbit ends, and one orbit is ${TUNE.orbitTurns} turns. Everything spends it: walking, resting, and the time you are away in the past. Launch the shuttle before it runs out. You have ${Math.ceil(left)} turns left.`]
+  if (b.id === 'clock') return ['Orbits', `Your clock. Kestrel burns up when the last orbit ends, and one orbit is ${TUNE.orbitTurns} turns. Everything spends it: walking, resting, and the time you are away in the past. A full heal from near death costs almost half an orbit. Launch the shuttle before it runs out. You have ${Math.ceil(left)} turns left.`]
   if (b.id === 'lvl') return ['Level XP and parts', 'Each level holds a set amount of XP. You earn it by killing creatures or by getting past them: leave the level and everything still alive pays in full. Any three parts from the past will fly the shuttle.']
   if (b.matches('.hp')) return ['Health', 'You die at zero. It comes back slowly by itself, so rest (5) when nothing is hunting you. Stims and oxygen bring it back faster.']
   if (b.matches('.en')) return ['Energy', 'Pays for your abilities (a). It comes back mostly from seeing new ground, and only slowly from waiting. Dynamos and oxygen refill it.']
@@ -1026,6 +1044,7 @@ function help() {
       'Glowing hourglasses are moments you can change. Every past has two, and each can go two ways. Whatever you choose, Kestrel gains something and pays for it.',
       'Terminals can map the deck, open a vault, stand down machines or flood a room with gas. Vault doors can be hacked from beside them too. The odds are shown first, and a second mistake raises the alarm.',
       'The big machines on Kestrel work. Dynamos recharge you, coolant lines freeze your enemies, life support heals you, and storm conduits strike what hunts you. Each kind works once on each deck.',
+      'Kestrel burns up after 10 orbits. Resting spends them. A full heal from near death costs almost half an orbit, and you heal just as fast on the move. Explore asks before a long rest.',
       'Energy comes back as you see new ground. Waiting barely restores it, though oxygen and dynamos help.',
       'Gas spreads, and closed doors hold it in. Fuel gas burns when a shot crosses it. CO2 chokes whatever breathes. Oxygen heals you and feeds a fire. Sealed suits keep bad air out.',
       'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it and undoes one mutation at random. A rare gene serum undoes only the bad ones.',
@@ -1118,7 +1137,7 @@ function report(h, fresh) {
     if (turn) kids.push(el('h3', { textContent: 'Turning point' }), el('p', { textContent: turn }))
     if (hurt.length) kids.push(el('h3', { textContent: 'Where your health went' }), meters([...hurt.slice(0, 5).map(([n, v]) => [cap(n), v]), ...(hurt.length > 5 ? [['Everything else', hurt.slice(5).reduce((a, b) => a + b[1], 0)]] : [])], 'var(--hp)', v => Math.round(v)))
     kids.push(el('h3', { textContent: 'Where your orbits went' }), meters(most(r.place).filter((q, i) => !i || q[1] >= 20).slice(0, 8), 'var(--time)', orbits))
-    if (r.idle >= 20) kids.push(el('p', { className: 'foot', textContent: `${orbits(r.idle)} of those orbits went on resting or waiting.` }))
+    if (r.idle >= 20) { const w = r.why || {}, parts = [[w.heal, 'healing before exploring'], [w.rest, 'resting with 5'], [w.air, 'waiting for bad air to clear'], [r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0), 'skipping turns']].filter(q => q[0] >= 20).map(([t, n]) => `${orbits(t)} ${n}`); kids.push(el('p', { className: 'foot', textContent: `${orbits(r.idle)} of those orbits went on standing still${r.why && parts.length ? ': ' + parts.join(', ') : ''}.` })) }
     if (marks.length) kids.push(el('h3', { textContent: 'Key moments' }), el('ul', { className: 'lines' }, ...marks.map(m => el('li', {}, el('time', { textContent: `${orbits(h.limit - m.t)} orbits left` }), m.m))))
     kids.push(el('h3', { textContent: 'Last moments' }), el('ul', { className: 'lines' }, ...h.last.map(m => el('li', { textContent: m }))))
   } else kids.push(el('p', { textContent: `Full reports are kept for your last ${REPORTS} runs.` }))
