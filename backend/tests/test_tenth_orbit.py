@@ -260,3 +260,17 @@ def test_an_account_from_before_recovery_codes_still_works(client):
     client.cookies.clear()
     to._fails.clear()
     assert recover(client, fresh, name="Old").status_code == 200
+
+
+def test_the_boss_mode_has_its_own_list(client):
+    signup(client)
+    assert client.post("/api/tenth-orbit/runs", json=run(rid="a" * 32, k="won", parts=["kestrel", "pale", "tomb"]), headers=H).status_code == 200
+    assert client.post("/api/tenth-orbit/runs", json=run(rid="b" * 32, mode="warrant", parts=["tomb"]), headers=H).status_code == 200
+    escape = client.get("/api/tenth-orbit/runs").json()
+    assert (escape["all"], escape["wins"], [r["mode"] for r in escape["runs"]]) == (1, 1, ["shifting"])
+    boss = client.get("/api/tenth-orbit/runs?mode=warrant").json()
+    assert (boss["all"], boss["wins"], [r["mode"] for r in boss["runs"]]) == (1, 0, ["warrant"])
+    assert client.get("/api/tenth-orbit/runs?mode=warrant&name=Ada").json()["runs"][0]["parts"] == 1
+    assert client.get("/api/tenth-orbit/players").json()["players"][0]["runs"] == 1
+    assert client.get("/api/tenth-orbit/players?mode=warrant").json()["players"][0] == {"name": "Ada", "runs": 1, "wins": 0, "parts": 1, "xl": 4}
+    assert client.get("/api/tenth-orbit/runs?mode=nope").status_code == 422

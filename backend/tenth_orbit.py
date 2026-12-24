@@ -72,7 +72,7 @@ LOCK_WINDOW = 15 * 60        # ... within this many seconds locks it for the res
 ORIGINS = {"https://dxedge.net", "https://www.dxedge.net", "http://localhost:5173", "http://localhost:3000"}
 
 CLASSES = {"marine", "engineer", "xeno", "ghost"}
-MODES = {"fixed", "shifting", "daily"}
+MODES = {"fixed", "shifting", "daily", "warrant"}   # warrant is the boss mode, listed and counted apart
 ENDS = {"won", "dead", "burn"}
 ERAS = {"kestrel", "ochre", "pale", "tomb", "verdant", "cinder"}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,19}$")
@@ -553,31 +553,39 @@ def _row(r) -> dict:
             "place": r["place"], "xl": r["xl"], "parts": r["parts"], "turns": r["turns"], "kills": r["kills"]}
 
 
+def _kind(mode: Optional[str]) -> str:
+    """The run board has two lists: the escape game (the default) and the boss mode. A fixed piece of SQL, never the caller's text."""
+    if mode not in (None, "escape", "warrant"):
+        raise HTTPException(422, "No such list.")
+    return "r.mode = 'warrant'" if mode == "warrant" else "r.mode != 'warrant'"
+
+
 @router.get("/runs")
-def list_runs(request: Request, name: Optional[str] = None, limit: int = 50):
+def list_runs(request: Request, name: Optional[str] = None, limit: int = 50, mode: Optional[str] = None):
     _limit(read_limiter, request)
     limit = max(1, min(100, limit))
-    sql = "SELECT r.*, u.name name FROM to_runs r LEFT JOIN to_users u ON u.id = r.user_id"
+    kind = _kind(mode)
+    sql = "SELECT r.*, u.name name FROM to_runs r LEFT JOIN to_users u ON u.id = r.user_id WHERE " + kind
     args: tuple = ()
     if name is not None:
         if not NAME_RE.match(name):
             raise HTTPException(422, "No such player.")
-        sql += " WHERE u.name_key = ?"
+        sql += " AND u.name_key = ?"
         args = (name.lower(),)
     with _db() as conn:
         rows = conn.execute(sql + " ORDER BY r.at DESC, r.id DESC LIMIT ?", args + (limit,)).fetchall()
-        total = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(k = 'won'), 0) w FROM to_runs").fetchone()
+        total = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(k = 'won'), 0) w FROM to_runs r WHERE " + kind).fetchone()
     return {"runs": [_row(r) for r in rows], "all": total["c"], "wins": total["w"]}
 
 
 @router.get("/players")
-def players(request: Request, limit: int = 25):
+def players(request: Request, limit: int = 25, mode: Optional[str] = None):
     _limit(read_limiter, request)
     limit = max(1, min(100, limit))
     with _db() as conn:
         rows = conn.execute(
             "SELECT u.name, COUNT(*) runs, SUM(r.k = 'won') wins, MAX(r.parts) parts, MAX(r.xl) xl FROM to_runs r JOIN to_users u ON u.id = r.user_id "
-            "GROUP BY u.id ORDER BY wins DESC, parts DESC, xl DESC, runs ASC LIMIT ?", (limit,)).fetchall()
+            "WHERE " + _kind(mode) + " GROUP BY u.id ORDER BY wins DESC, parts DESC, xl DESC, runs ASC LIMIT ?", (limit,)).fetchall()
     return {"players": [dict(r) for r in rows]}
 
 

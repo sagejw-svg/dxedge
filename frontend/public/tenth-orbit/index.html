@@ -23,11 +23,12 @@
       <button id="resume" class="go" hidden>Continue your run</button>
       <h2 id="who-h">Who are you?</h2>
       <div id="classes" role="radiogroup" aria-labelledby="who-h"></div>
-      <h2 id="mode-h">Which timeline?</h2>
+      <h2 id="mode-h">Which run?</h2>
       <div id="modes" role="radiogroup" aria-labelledby="mode-h">
         <button role="radio" data-mode="fixed"><b>Fixed</b><span>Every level, creature and item is the same every run, for everyone.</span></button>
         <button role="radio" data-mode="shifting"><b>Shifting</b><span>The moons are generated fresh each run. The station never changes.</span></button>
         <button role="radio" data-mode="daily"><b>Daily</b><span id="daily-d"></span></button>
+        <button role="radio" data-mode="warrant"><b>Warrant</b><span>The boss mode. Three acts, three things to bring down, and no orbit clock.</span></button>
       </div>
       <label id="seed-l" hidden>Seed <input id="seed" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for a new one"></label>
       <div class="starts"><button id="start" class="go">Start a run</button><button id="how">How to play</button></div>
@@ -45,6 +46,7 @@
     <div id="place"><b></b><span></span><i id="goal"></i><em id="state"></em></div>
     <div id="tip" hidden></div>
     <div id="hint" hidden></div>
+    <div id="boss" hidden><b></b><i><u></u></i></div>
   </div>
   <aside id="side">
     <div id="clock"><div id="ticks"></div><span id="clock-t"></span></div>
@@ -68,6 +70,7 @@
 <script src="data.js"></script>
 <script src="atlas.js"></script>
 <script src="engine.js"></script>
+<script src="warrant.js"></script>
 <script src="ui.js"></script>
 <script src="/lib/stat.js"></script>
 </body>
