@@ -85,3 +85,53 @@ def test_only_the_newest_backups_are_kept(data, monkeypatch):
 def test_a_missing_database_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_db, "DATA", tmp_path)
     assert backup_db.main([]) == 1
+
+
+@pytest.fixture
+def big(data, monkeypatch):
+    """A database that does not fit, with one bulk table."""
+    conn = sqlite3.connect(data / "dxedge.db")
+    conn.execute("CREATE TABLE spots (id INTEGER PRIMARY KEY, call TEXT)")
+    conn.execute("CREATE INDEX idx_users_name ON to_users(name)")
+    conn.executemany("INSERT INTO spots (call) VALUES (?)", [(f"K{i}",) for i in range(300)])
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(backup_db, "_fits", lambda db, dest: False)
+    monkeypatch.setattr(backup_db, "BULK_ROWS", 100)
+    return data
+
+
+def test_a_database_too_big_to_copy_keeps_everything_but_its_bulk_tables(big, capsys):
+    assert backup_db.main([]) == 0
+    out = capsys.readouterr().out
+    assert "Left out: spots (about 300 rows)" in out and "Kept: to_users" in out
+    f = next((big / "backups").glob("dxedge-essentials-*.db.gz"))
+    assert backup_db.verify(f) == {"to_users": 50}
+    assert f.stat().st_mode & 0o077 == 0
+
+
+def test_restoring_essentials_puts_those_tables_back_and_leaves_the_rest(big, capsys):
+    assert backup_db.main([]) == 0
+    name = next((big / "backups").glob("*.db.gz")).name
+    conn = sqlite3.connect(big / "dxedge.db")
+    conn.execute("DELETE FROM to_users WHERE id > 5")
+    conn.execute("INSERT INTO spots (call) VALUES ('NEW')")
+    conn.commit()
+    conn.close()
+    assert backup_db.main(["restore", name]) == 2
+    assert backup_db.main(["restore", name, "--yes"]) == 0
+    conn = sqlite3.connect(big / "dxedge.db")
+    assert conn.execute("SELECT COUNT(*) FROM to_users").fetchone()[0] == 50
+    assert conn.execute("SELECT COUNT(*) FROM spots").fetchone()[0] == 301           # the bulk table was not touched
+    old = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE name LIKE 'to_users_before_restore_%'")]
+    assert len(old) == 1 and conn.execute(f'SELECT COUNT(*) FROM "{old[0]}"').fetchone()[0] == 5
+    assert conn.execute("SELECT tbl_name FROM sqlite_master WHERE name = 'idx_users_name'").fetchone()[0] == "to_users"   # still indexed
+    conn.close()
+
+
+def test_restoring_essentials_with_no_database_left_makes_one(big):
+    assert backup_db.main([]) == 0
+    name = next((big / "backups").glob("*.db.gz")).name
+    (big / "dxedge.db").unlink()
+    assert backup_db.main(["restore", name, "--yes"]) == 0
+    assert sqlite3.connect(big / "dxedge.db").execute("SELECT COUNT(*) FROM to_users").fetchone()[0] == 50

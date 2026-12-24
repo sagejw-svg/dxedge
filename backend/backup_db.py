@@ -15,6 +15,13 @@ unpacked to a scratch database, checked with SQLite's integrity check, and its
 tables are compared with the live ones. A backup that fails that is deleted
 and the run exits non-zero.
 
+A database too large to copy whole in the free disk space is backed up without
+its bulk tables: any table with more than BULK_ROWS rows is left out and named
+in the output. On this site those are the radio spot feeds, which refill by
+themselves. Everything else (accounts, runs, subscriptions, settings) is kept.
+Such a backup is named NAME-essentials-TIME.db.gz, and a restore of it puts
+its tables back into the live database and leaves the others alone.
+
 The files hold password hashes and any email addresses players gave, so they
 are written owner-only.
 """
@@ -31,6 +38,7 @@ from pathlib import Path
 
 DATA = Path(os.environ.get("DXEDGE_DATA_DIR", "/data"))
 KEEP = 14   # newest backups kept for each database
+BULK_ROWS = 1_000_000   # in a database too big to copy whole, tables past this are left out
 
 
 def _dest() -> Path:
@@ -72,36 +80,78 @@ def verify(packed: Path, live: dict[str, int] | None = None) -> dict[str, int]:
     return got
 
 
-def backup_one(db: Path) -> Path:
+def _fits(db: Path, dest: Path) -> bool:
+    wal = db.with_name(db.name + "-wal")
+    size = db.stat().st_size + (wal.stat().st_size if wal.exists() else 0)
+    return shutil.disk_usage(dest).free >= size * 2 + (64 << 20)
+
+
+def _copy_whole(db: Path, raw: Path) -> list[str]:
+    # SQLite's own online backup: a consistent copy while the site writes.
+    src = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=60)
+    dst = sqlite3.connect(str(raw))
+    try:
+        src.backup(dst, pages=2000, sleep=0.02)
+    finally:
+        dst.close()
+        src.close()
+    return []
+
+
+def _copy_essentials(db: Path, raw: Path) -> list[str]:
+    """Every table but the bulk ones, read in one transaction so they agree with each other."""
+    out = sqlite3.connect(f"file:{raw}", uri=True, isolation_level=None)
+    left_out = []
+    try:
+        out.execute("ATTACH DATABASE ? AS live", (f"file:{db}?mode=ro",))
+        out.execute("BEGIN")
+        tables = out.execute("SELECT name, sql FROM live.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+        kept = []
+        for name, sql in tables:
+            try:
+                rows = out.execute(f'SELECT MAX(rowid) FROM live."{name}"').fetchone()[0] or 0
+            except sqlite3.OperationalError:   # a table without rowids
+                rows = out.execute(f'SELECT COUNT(*) FROM live."{name}"').fetchone()[0]
+            if rows > BULK_ROWS:
+                left_out.append(f"{name} (about {rows} rows)")
+                continue
+            out.execute(sql)
+            out.execute(f'INSERT INTO main."{name}" SELECT * FROM live."{name}"')
+            kept.append(name)
+        marks = ",".join("?" * len(kept))
+        for (sql,) in out.execute(f"SELECT sql FROM live.sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name IN ({marks})", kept).fetchall():
+            out.execute(sql)
+        out.execute("COMMIT")
+        out.execute("DETACH DATABASE live")
+    finally:
+        out.close()
+    return left_out
+
+
+def backup_one(db: Path) -> tuple[Path, list[str]]:
     dest = _dest()
-    need = db.stat().st_size * 2 + (64 << 20)
-    free = shutil.disk_usage(dest).free
-    if free < need:
-        raise OSError(f"not enough free disk: {free >> 20} MB free, {need >> 20} MB wanted")
+    whole = _fits(db, dest)
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
     raw = dest / f".{db.stem}-{stamp}.tmp"
-    packed = dest / f"{db.stem}-{stamp}.db.gz"
+    packed = dest / f"{db.stem}-{'' if whole else 'essentials-'}{stamp}.db.gz"
     try:
-        # SQLite's own online backup: a consistent copy while the site writes.
-        src = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=60)
-        dst = sqlite3.connect(str(raw))
-        try:
-            src.backup(dst, pages=2000, sleep=0.02)
-        finally:
-            dst.close()
-            src.close()
+        left_out = _copy_whole(db, raw) if whole else _copy_essentials(db, raw)
+        if shutil.disk_usage(dest).free < raw.stat().st_size + (64 << 20):
+            raise OSError("not enough free disk to compress the backup")
         fd = os.open(packed, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as f, gzip.GzipFile(fileobj=f, mode="wb", compresslevel=6) as z, open(raw, "rb") as r:
             shutil.copyfileobj(r, z, 1 << 20)
-        verify(packed, _tables(db))
+        # Compare with what the scratch copy holds, which is what was meant to be kept.
+        verify(packed, _tables(raw))
     except Exception:
         packed.unlink(missing_ok=True)
         raise
     finally:
         raw.unlink(missing_ok=True)
-    for old in sorted(dest.glob(f"{db.stem}-*.db.gz"))[:-KEEP]:
-        old.unlink()
-    return packed
+    for kind in ("[0-9]*", "essentials-*"):
+        for old in sorted(dest.glob(f"{db.stem}-{kind}.db.gz"))[:-KEEP]:
+            old.unlink()
+    return packed, left_out
 
 
 def run() -> int:
@@ -112,9 +162,11 @@ def run() -> int:
         return 1
     for db in dbs:
         try:
-            out = backup_one(db)
+            out, left_out = backup_one(db)
             tables = verify(out)
             print(f"backup ok: {out.name} {out.stat().st_size >> 10} KB, restore tested, {len(tables)} tables, {sum(tables.values())} rows")
+            if left_out:
+                print(f"  {db.name} is too large to copy whole in the free disk space. Kept: {', '.join(tables)}. Left out: {', '.join(left_out)}")
         except Exception as e:   # one bad database must not stop the others
             bad += 1
             print(f"backup FAILED: {db.name}: {e}")
@@ -122,18 +174,49 @@ def run() -> int:
 
 
 def restore(packed: Path, yes: bool) -> int:
-    """Put a backup back in place of the live database. The backend must be stopped."""
-    name = packed.name.rsplit("-", 2)[0] + ".db"
-    live = DATA / name
+    """Put a backup back. The backend must be stopped."""
+    stem, partial = packed.name.rsplit("-", 2)[0], False
+    if stem.endswith("-essentials"):
+        stem, partial = stem[: -len("-essentials")], True
+    live = DATA / f"{stem}.db"
     tables = verify(packed)
     if not yes:
-        print(f"would replace {live} with {packed.name} ({sum(tables.values())} rows). Add --yes, with the backend stopped.")
+        how = f"put {len(tables)} tables back into" if partial and live.exists() else "replace"
+        print(f"would {how} {live} from {packed.name} ({sum(tables.values())} rows). Add --yes, with the backend stopped.")
         return 2
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    if partial and live.exists():
+        # The live database keeps its bulk tables. Each table in the backup replaces the live one.
+        with tempfile.TemporaryDirectory(dir=packed.parent) as tmp:
+            src = Path(tmp) / "restored.db"
+            with gzip.open(packed, "rb") as g, open(src, "wb") as dst:
+                shutil.copyfileobj(g, dst, 1 << 20)
+            conn = sqlite3.connect(str(live), isolation_level=None, timeout=60)
+            try:
+                conn.execute("ATTACH DATABASE ? AS bak", (str(src),))
+                conn.execute("BEGIN IMMEDIATE")
+                for name, sql in conn.execute("SELECT name, sql FROM bak.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                    cols = ", ".join(f'"{r[1]}"' for r in conn.execute(f'PRAGMA bak.table_info("{name}")'))
+                    if conn.execute("SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone():
+                        # The live table keeps its shape and indexes. Its rows are set aside, then replaced.
+                        conn.execute(f'CREATE TABLE main."{name}_before_restore_{stamp.replace("-", "_")}" AS SELECT * FROM main."{name}"')
+                        conn.execute(f'DELETE FROM main."{name}"')
+                    else:
+                        conn.execute(sql)
+                        for (index,) in conn.execute("SELECT sql FROM bak.sqlite_master WHERE type = 'index' AND sql IS NOT NULL AND tbl_name = ?", (name,)).fetchall():
+                            conn.execute(index)
+                    conn.execute(f'INSERT INTO main."{name}" ({cols}) SELECT {cols} FROM bak."{name}"')
+                conn.execute("COMMIT")
+                conn.execute("DETACH DATABASE bak")
+            finally:
+                conn.close()
+        print(f"restored {len(tables)} tables into {live} from {packed.name}. The old ones are kept as NAME_before_restore_{stamp.replace('-', '_')}; drop them once the site looks right.")
+        return 0
     if live.exists():
-        aside = live.with_name(f"{live.name}.before-restore-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}")
+        aside = live.with_name(f"{live.name}.before-restore-{stamp}")
         shutil.move(live, aside)
         print(f"kept the old database as {aside.name}")
-    for extra in (f"{name}-wal", f"{name}-shm"):
+    for extra in (f"{live.name}-wal", f"{live.name}-shm"):
         (DATA / extra).unlink(missing_ok=True)
     with gzip.open(packed, "rb") as src, open(live, "wb") as dst:
         shutil.copyfileobj(src, dst, 1 << 20)
