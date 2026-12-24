@@ -102,7 +102,7 @@ export function playWarrant(game, opt = {}) {
       }
       if (s.cls === 'ghost' && hp < .45 && p.en >= 4) { game.ability(); continue }
       const boom = foes.find(m => cheb(m, p) > 1 && game.clear(p, m) && (game.def(m).elite || foes.filter(o => cheb(o, m) <= 1).length >= 2))
-      if (boom && p.items.nade) { game.use('nade', boom.id); continue }
+      if (boom && p.items.nade && game.use('nade', boom.id)) continue
       if (s.cls === 'engineer' && p.en >= 4 && load > p.hp * .2 && !L.mons.some(m => m.k === 'turret')) { if (game.ability()) continue }
       if (s.cls === 'xeno' && p.en >= 4) {
         const c = hot.filter(m => !game.def(m).elite && ['beast', 'person'].includes(game.def(m).life) && game.clear(p, m))[0]
@@ -132,6 +132,8 @@ export function playWarrant(game, opt = {}) {
     if (!foes.length) {
       const up = p.pack.find(k => val(k) > val(p[GEAR[k].slot]) + 1)
       if (up) { game.equip(up); continue }
+      const junk = p.g !== 'none' && p.pack.find(k => val(k) <= val(p[GEAR[k].slot]))
+      if (junk && game.salvage(junk)) continue
       if (hp < .4 && p.items.stim > 1) { game.use('stim'); continue }
       if (hp < 1 && (calm || hp < .4) && game.canMend()) { game.wait('heal'); continue }
     }

@@ -470,3 +470,34 @@ test('opening a door takes a turn of its own', () => {
   assert.deepEqual([g.p.x, g.p.y], [d.x, d.y], 'you have not moved yet'); assert.equal(g.tile(d.x + d.dx, d.y + d.dy), T.OPEN); assert.ok(g.S.time > t)
   assert.ok(g.move(d.dx, d.dy)); assert.deepEqual([g.p.x, g.p.y], [d.x + d.dx, d.y + d.dy])
 })
+
+test('spare gear can be salvaged for power cells, and worn gear cannot', () => {
+  const g = start(), p = g.p
+  p.pack.push('cutlass'); const cells = p.items.cells || 0, t = g.S.time
+  assert.ok(!g.salvage(p.w), 'not what is in your hand'); assert.ok(!g.salvage('plasma'), 'not what you do not have')
+  assert.ok(g.salvage('cutlass'))
+  assert.equal(p.items.cells, cells + TUNE.salvage); assert.ok(!p.pack.includes('cutlass')); assert.ok(g.S.time > t, 'it takes a turn')
+  assert.ok(!g.salvage('cutlass'))
+})
+
+test('you choose where a frag charge goes, and a long throw can land a tile off', () => {
+  const field = (seed) => { const g = start({ dice: seed }), L = g.L; L.mons.length = 0; L.g.fill(T.FLOOR); L.feats.length = 0; L.items.length = 0; Object.assign(g.p, { x: 4, y: 4 }); g.p.items.nade = 1; g.look(); return g }
+  const g = field(9)
+  assert.equal(g.scatter(5, 4), 0); assert.ok(Math.abs(g.scatter(10, 4) - 5 * TUNE.scatter) < 1e-9); assert.ok(g.scatter(12, 4) <= .4)
+  assert.ok(!g.lob('nade', 40, 40)); assert.equal(g.p.items.nade, 1)
+  // An empty tile is a fine place to aim.
+  const m = g.make('mummy', 8, 4), hp = m.hp; g.look()
+  assert.ok(g.lob('nade', 7, 4)); assert.equal(g.p.items.nade, 0); assert.ok(m.hp < hp || !g.L.mons.includes(m), 'the blast reaches the next tile')
+  // Next to you it always lands where you aim, and catches you too.
+  const near = field(3), was = near.p.hp; near.lob('nade', 5, 4); assert.ok(near.p.hp < was)
+  // Over many long throws some land wide, most do not, and never more than a tile off.
+  let wide = 0
+  for (let i = 0; i < 200; i++) {
+    const q = field(100 + i); q.lob('nade', 10, 4)
+    const boom = q.fx.find(f => f.k === 'boom'); assert.ok(cheb(boom, { x: 10, y: 4 }) <= 1)
+    wide += cheb(boom, { x: 10, y: 4 })
+  }
+  assert.ok(wide > 30 && wide < 90, `about 25% of 6 tile throws go wide, got ${wide} of 200`)
+  // Thrown at a creature, it is the same throw at its tile.
+  const old = field(5), t = old.make('mummy', 6, 4); old.look(); assert.ok(old.use('nade', t.id)); assert.equal(old.p.items.nade, 0)
+})

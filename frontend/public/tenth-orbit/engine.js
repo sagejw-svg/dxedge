@@ -1203,9 +1203,9 @@ class Game {
     const p = this.p
     if (it.gear) {
       const g = GEAR[it.gear]
-      if (p.pack.includes(it.gear) || [p.w, p.g, p.s].includes(it.gear)) { p.items.cells = (p.items.cells || 0) + 4; this.say(`Spare ${g.n}, stripped for 4 power cells.`); return }
+      if (p.pack.includes(it.gear) || [p.w, p.g, p.s].includes(it.gear)) { p.items.cells = (p.items.cells || 0) + TUNE.salvage; this.say(`Spare ${g.n}, stripped for ${TUNE.salvage} power cells.`); return }
       p.pack.push(it.gear)
-      this.say(`${this.letter(it.gear)} - ${g.n}. Press e to equip it.`, 'item')
+      this.say(`${this.letter(it.gear)} - ${g.n}. Press e to equip it, or salvage it from your inventory.`, 'item')
     } else if (it.k === 'chrono') { this.S.rewinds++; this.say('A chrono cell. One more rewind.', 'time') }
     else { p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`${this.letter(it.k)} - ${ITEM[it.k].n}${p.items[it.k] > 1 ? `, you now have ${p.items[it.k]}` : ''}.`, 'item') }
   }
@@ -1225,13 +1225,24 @@ class Game {
     return this.end()
   }
 
+  // Break a piece of spare gear down for power cells. It takes a turn, and the gear is gone for good.
+  salvage(k) {
+    const p = this.p, i = p.pack.indexOf(k)
+    if (i < 0 || !GEAR[k] || !this.begin()) return false
+    p.pack.splice(i, 1)
+    p.items.cells = (p.items.cells || 0) + TUNE.salvage
+    this.letter('cells'); this.count('used', 'gear salvaged')
+    this.say(`You break the ${GEAR[k].n} down for ${TUNE.salvage} power cells.`, 'item')
+    return this.end()
+  }
+
   use(k, id) {
     const p = this.p, S = this.S
     if (!(p.items[k] > 0) || k === 'cells') return false
     let m = id ? this.byId(id) : null
     if (ITEM[k].target && (!m || !this.sees(m))) { this.say('Pick a target in sight first.'); return false }
     if (k === 'ration' && (this.def(m).life !== 'beast' || this.def(m).elite || m.follow || cheb(m, p) > 5)) { this.say(m.follow ? 'It is already with you.' : 'It is not interested, or too far away.'); return false }
-    if (k === 'nade' && !this.clear(p, m)) { this.say('No clear throw.'); return false }
+    if (k === 'nade') { if (!m || !this.sees(m)) { this.say('Pick a target in sight first.'); return false } return this.lob('nade', m.x, m.y) }   // at a creature: the same throw as at its tile
     if (k === 'purge' && !(p.rad >= 1) && !Object.keys(p.mut).length) { this.say('You have no radiation or mutations to clear.'); return false }
     if (k === 'serum' && !Object.keys(p.mut).some(q => !MUTATIONS[q].up)) { this.say('You have no bad mutations to undo.'); return false }
     if (ITEM[k].place) return false   // thrown at a spot: see lob()
@@ -1242,12 +1253,6 @@ class Game {
     if (k === 'stasis') {
       for (const o of this.L.mons) if (this.sees(o) && !o.follow) o.stun = this.def(o).boss ? 2 : 5
       this.say('The air sets like glass. Everything but you stops.', 'time'); this.fx.push({ k: 'flash', c: '#7fd8ff' })
-    }
-    if (k === 'nade') {
-      this.fx.push({ k: 'boom', x: m.x, y: m.y }); this.noise(14)
-      for (const o of this.L.mons.filter(o => cheb(o, m) <= 1)) { if (o.follow) continue; this.provoke(o); this.hurt(o, 9 + this.roll(8 + this.L.danger * 3.2), 'The blast hits') }
-      if (cheb(p, m) <= 1) this.wound(4 + this.int(6), 'your own frag charge')
-      if (!S.over) { this.ignite(m.x, m.y, 1); for (const f of this.L.feats) if (f.k === 'tank' && !f.open && cheb(f, m) <= 1) this.burst(f, 1) }
     }
     if (k === 'cloak') { p.cloak = 16; for (const o of this.L.mons) if (o.disp === 'h') { o.aware = false; o.lost = 0 }; this.say('You fade out.', 'good') }
     if (k === 'scan') { this.reveal(); this.say('The level draws itself on your visor.', 'good') }
@@ -1269,14 +1274,27 @@ class Game {
     return this.end()
   }
   // Throw something at a spot instead of a creature.
-  canLob(x, y) { return cheb({ x, y }, this.p) <= SIGHT && this.sees({ x, y }) && PASS[this.tile(x, y)] && this.tile(x, y) !== T.DOOR && this.clear(this.p, { x, y }) }
+  canLob(x, y, k) { return cheb({ x, y }, this.p) <= SIGHT && this.sees({ x, y }) && PASS[this.tile(x, y)] && (k === 'nade' || this.tile(x, y) !== T.DOOR) && this.clear(this.p, { x, y }) }   // a noisemaker will not sit in a doorway, a frag charge does not care
+  // The chance that a throw to this tile lands one tile off. Next to you it never does.
+  scatter(x, y) { return Math.min(.4, Math.max(0, cheb({ x, y }, this.p) - 1) * TUNE.scatter) }
   lob(k, x, y) {
     const p = this.p, L = this.L
-    if (!(p.items[k] > 0) || !this.canLob(x, y)) { this.say('You cannot throw it there.'); return false }
+    if (!(p.items[k] > 0) || !this.canLob(x, y, k)) { this.say('You cannot throw it there.'); return false }
     if (!this.begin()) return false
     p.items[k]--; this.count('used', ITEM[k].n)
+    // You choose the spot. Whether it lands there is another matter: the longer the throw, the likelier it ends a tile off.
+    const wide = this.rnd() < this.scatter(x, y), near = wide ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map(([a, b]) => ({ x: x + a, y: y + b })).filter(c => PASS[this.tile(c.x, c.y)] && this.tile(c.x, c.y) !== T.DOOR && this.clear({ x, y }, c)) : []
+    if (near.length) { ({ x, y } = this.pick(near)); this.say(`The ${ITEM[k].n} bounces wide.`, 'bad') }
+    this.fx.push({ k: 'shot', s: 'throw', x: p.x, y: p.y, tx: x, ty: y, c: k === 'nade' ? '#ff9a4d' : '#ffd34a' })
+    if (k === 'nade') {
+      const at = { x, y }
+      this.fx.push({ k: 'boom', x, y }); this.noise(14)
+      for (const o of L.mons.filter(o => cheb(o, at) <= 1)) { if (o.follow) continue; this.provoke(o); this.hurt(o, 9 + this.roll(8 + L.danger * 3.2), 'The blast hits') }
+      if (cheb(p, at) <= 1) this.wound(4 + this.int(6), 'your own frag charge')
+      if (!this.S.over) { this.ignite(x, y, 1); for (const f of L.feats) if (f.k === 'tank' && !f.open && cheb(f, at) <= 1) this.burst(f, 1) }
+      return this.end()
+    }
     L.lure = { x, y, until: this.S.time + 8 }
-    this.fx.push({ k: 'shot', s: 'throw', x: p.x, y: p.y, tx: x, ty: y, c: '#ffd34a' })
     let n = 0
     for (const m of L.mons) if (this.lured(m)) { m.asleep = false; m.aware = false; m.lost = 0; m.irk = Math.max(m.irk, 0); n += this.sees(m) }
     this.say(n ? 'It lands shrieking, and heads turn toward it.' : 'It lands shrieking.', 'good')

@@ -662,7 +662,7 @@ function frame(now) {
     for (const o of [0, .5]) { const k = calm ? .5 : (now / 900 + o) % 1; cx.globalAlpha = 1 - k; cx.beginPath(); cx.arc(qx + s / 2, qy + s / 2, s * (.4 + k * 1.6), 0, 7); cx.stroke() }
     cx.globalAlpha = 1
   }
-  if (hover && (throwing || L.seen[hover.y * L.w + hover.x])) { cx.strokeStyle = throwing ? (G.canLob(hover.x, hover.y) ? '#9fe3d0' : '#ff6a4d') : '#fff9'; cx.lineWidth = 1.5; cx.strokeRect(ox + hover.x * s + 1, oy + hover.y * s + 1, s - 2, s - 2) }
+  if (hover && (throwing || L.seen[hover.y * L.w + hover.x])) { cx.strokeStyle = throwing ? (G.canLob(hover.x, hover.y, throwing) ? '#9fe3d0' : '#ff6a4d') : '#fff9'; cx.lineWidth = 1.5; cx.strokeRect(ox + hover.x * s + 1, oy + hover.y * s + 1, s - 2, s - 2) }
   effects(ox, oy, s, now)
   if (rewindGlow && now - rewindGlow < 700) { const k = 1 - (now - rewindGlow) / 700; cx.fillStyle = `rgba(159,227,208,${k * .45})`; for (let i = 0; i < H; i += 7) cx.fillRect((Math.random() - .5) * 40 * k, i, W, 3) }
   if (flash) { const k = 1 - (now - flash.t) / 480; if (k <= 0) flash = null; else { cx.globalAlpha = k * .4; cx.fillStyle = flash.c; cx.fillRect(0, 0, W, H); cx.globalAlpha = 1 } }
@@ -827,11 +827,16 @@ function aimThrow(k) {
   throwing = k
   const m = aim()
   cursor = hover = m ? { x: m.x, y: m.y } : { x: G.p.x, y: G.p.y }
-  hint(`Tap where to throw the ${ITEM[k].n}, or move the cursor and press Enter. Tap yourself or press Escape to keep it.`); draw()
+  aimHint(); draw()
+}
+// While you aim, the hint gives the odds for the tile under the cursor.
+function aimHint() {
+  const k = throwing, c = cursor, ok = c && !(c.x === G.p.x && c.y === G.p.y) && G.canLob(c.x, c.y, throwing), miss = ok ? Math.round(G.scatter(c.x, c.y) * 100) : 0
+  hint(`Tap where to throw the ${ITEM[k].n}, or move the cursor and press Enter. ${ok ? (miss ? `Here it has a ${miss}% chance to land a tile off.` : 'This close it lands where you aim.') : 'The farther the throw, the more likely it lands a tile off.'} Tap yourself or press Escape to keep it.`)
 }
 function throwAt(c) {
   if (c.x === G.p.x && c.y === G.p.y) { throwing = null; uninspect(); return hint('You put it away.') }
-  if (!G.canLob(c.x, c.y)) return hint('You cannot throw it there. Pick open ground you can see, within 8 tiles.')
+  if (!G.canLob(c.x, c.y, throwing)) return hint('You cannot throw it there. Pick open ground you can see, within 8 tiles.')
   const k = throwing
   throwing = null; uninspect(); $('#hint').hidden = true; did(G.lob(k, c.x, c.y))
 }
@@ -868,7 +873,7 @@ addEventListener('keydown', e => {
   if (cursor) {
     e.preventDefault()
     if (throwing) {
-      if (mv) { const c = { x: cursor.x + mv[0], y: cursor.y + mv[1] }; if (cheb(c, G.p) <= SIGHT) cursor = hover = c; return draw() }
+      if (mv) { const c = { x: cursor.x + mv[0], y: cursor.y + mv[1] }; if (cheb(c, G.p) <= SIGHT) cursor = hover = c; aimHint(); return draw() }
       if (e.key === 'Enter' || e.key === '.') return throwAt(cursor)
       if (e.key === 'Escape') { throwing = null; uninspect(); hint('You put it away.') }
       return
@@ -965,7 +970,7 @@ function scene(k) {   // a small view of the place, made of its own tiles
 function gate() {
   const S = G.S, list = Object.entries(ERAS)
   show(false, el('h2', { textContent: 'When do you want to go?' }),
-    el('p', { textContent: `Any three parts will fly the shuttle. You have ${S.parts.length}. Every part you bring back makes the next past more dangerous, and time passes here while you are gone. Each past has its own conditions this run. The difficulty shown is a rough guess for you as you are now.` }),
+    el('p', { textContent: `Any three parts will fly the shuttle. You have ${S.parts.length}${S.parts.length ? ': ' + S.parts.map(k => ERAS[k].part.toLowerCase()).join(', ') : ''}. Every part you bring back makes the next past more dangerous, and time passes here while you are gone. Each past has its own conditions this run. The difficulty shown is a rough guess for you as you are now.` }),
     el('div', { className: 'opts eras' }, ...list.map(([k, e]) => {
       const done = S.parts.includes(k)
       const b = opt(scene(k), e.n, done ? `You have the ${e.part}. This door is closed.` : `${e.d} Holds the ${e.part}.${S.visited.includes(k) ? ' You have been here.' : ''}`, () => { dlg.close(); did(G.interact(k)); map.focus() }, el('em', { textContent: e.when }))
@@ -973,6 +978,8 @@ function gate() {
       if (!done) b.querySelector('em').append(el('i', { className: 'risk r' + lv, textContent: ['Easier', 'Moderate', 'Hard', 'Brutal'][lv] }))
       if (!done && (!built || built.cond)) b.append(el('span', { className: 'cond' }, el('strong', { textContent: G.condName(k) + '. ' }), el('i', { className: 'f', textContent: c.up + ' ' }), el('i', { className: 'h', textContent: c.down })))
       if (!done && !built) for (const f of Object.keys(KIN)) { const v = G.regard(f, k); if (v) b.append(el('span', { className: 'cond' }, el('strong', { textContent: KIN[f].n + ' remember you. ' }), el('i', { className: v > 0 ? 'f' : 'h', textContent: v > 0 ? 'You will be welcome.' : 'You will not be welcome.' }))) }
+      // A past you have finished says so in words, not only by being dimmed.
+      if (done) { b.querySelector('em').append(el('i', { className: 'mark', textContent: '✓ Complete' })); b.classList.add('done') }
       b.disabled = done
       return b
     })), el('div', { className: 'row' }, btn('Not yet', shut)))
@@ -1039,7 +1046,11 @@ function look(k) {
       ...stats.map(([n, q]) => { const v = gain(k, q); return el('tr', {}, el('td', { textContent: n }), el('td', { textContent: show1(g, q) }), ...(worn(k) ? [] : [el('td', { textContent: show1(cur, q) }), el('td', { textContent: v ? signed(v) : 'same', className: v > 0 ? 'f' : v < 0 ? 'h' : '' })])) })))
     const extra = [g.stab && `Hits ${g.stab}× as hard against anything unaware.`, g.stun && `${Math.round(g.stun * 100)}% chance to stun on a hit.`, g.slot === 'g' && 'Each shot uses one power cell.', g.sealed && 'Sealed: bad air cannot hurt you, and radiation is a quarter weaker.', g.slot === 's' && !worn(k) && 'Changing suits takes two turns.'].filter(Boolean)
     if (extra.length) kids.push(el('p', { className: 'foot', textContent: extra.join(' ') }))
-    if (!worn(k)) { const b = btn('Equip (e)', () => wear(k), 'go'); b.dataset.key = 'e'; row.push(b) }
+    if (!worn(k)) {
+      const b = btn('Equip (e)', () => wear(k), 'go'); b.dataset.key = 'e'; row.push(b)
+      const sv = btn(`Salvage for ${TUNE.salvage} power cells (s)`, () => { dlg.close(); did(G.salvage(k)); map.focus() }); sv.dataset.key = 's'; row.push(sv)
+      kids.push(el('p', { className: 'foot', textContent: `Gear you will not use can be salvaged for ${TUNE.salvage} power cells. It takes a turn and cannot be undone.` }))
+    }
   } else {
     kids.push(el('p', { className: 'foot', textContent: d.d }))
     if (d.key) { const b = btn(`${USES[d.key][1][0].toUpperCase()}${USES[d.key][1].slice(1)} (${d.key})`, () => { dlg.close(); map.focus(); act('item', k) }, 'go'); b.dataset.key = d.key; row.push(b); if (d.place) kids.push(el('p', { textContent: 'You choose the spot next.' })); if (d.target) kids.push(el('p', { textContent: 'It goes to the creature you have targeted, or the nearest one that fits.' })) }
@@ -1121,6 +1132,7 @@ function help() {
       'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it and undoes one mutation at random. A rare gene serum undoes only the bad ones.',
       'Each run gives every past its own condition, with a gain and a risk. The Chronogate shows them before you choose.',
       'Three lines run through history: the makers, the old herd and the settlers. Help or harm them in one past and their descendants greet you by it in every later one. Your page (A) shows where you stand.',
+      `Spare gear can be salvaged: open it in your inventory and press s. Each piece gives ${TUNE.salvage} power cells, takes a turn, and is gone for good.`,
       'A noisemaker pulls hostile creatures to wherever you throw it. Land it by something territorial and let them sort it out.',
       'Hover over anything to inspect it, buttons included. On a touch screen, press and hold.',
       'Sound effects are on and music is off to begin with. Settings has a switch and a volume for each.',
@@ -1155,7 +1167,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-24.9'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-24.10'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {

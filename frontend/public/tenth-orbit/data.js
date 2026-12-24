@@ -6,6 +6,8 @@
 // Balance numbers. test/tenth-orbit-sim.mjs plays full runs against these.
 const TUNE = {
   orbits: 10,          // Kestrel burns up when the last orbit ends
+  scatter: .05,        // a thrown item's chance, per tile of distance, to land one tile off
+  salvage: 2,          // power cells from breaking down one piece of spare gear, the same as a duplicate find gives
   fixedSeed: 1019,     // the one world everybody shares in the fixed timeline
   orbitTurns: 400,
   rewindTurns: 8,      // how far one rewind reaches back
@@ -121,7 +123,7 @@ const ITEM = {
   stim:    { n: 'stim', t: 'own/stim', w: 26, key: 'q', d: 'Heals about half your health.' },
   blink:   { n: 'translocator', t: 'own/translocator', w: 12, key: 'r', d: 'Jumps you to the safest spot in sight.' },
   stasis:  { n: 'stasis charge', t: 'own/stasis', w: 10, key: 'V', d: 'Freezes every other creature in view for 5 turns.' },
-  nade:    { n: 'frag charge', t: 'own/frag', w: 13, key: 'V', target: 1, d: 'Heavy damage to a target and everything beside it.' },
+  nade:    { n: 'frag charge', t: 'own/frag', w: 13, key: 'V', place: 1, d: 'Throw it up to 8 tiles. Heavy damage to that spot and everything beside it, you included. The farther the throw, the more likely it lands a tile off.' },
   cloak:   { n: 'cloak cell', t: 'own/cloak', w: 10, key: 'q', d: 'Unseen for 16 turns. Attacking ends it.' },
   scan:    { n: 'scanner pulse', t: 'own/scanner', w: 8, key: 'r', d: 'Maps the level and shows every creature on it.' },
   ration:  { n: 'ration', t: 'own/ration', w: 9, key: 'V', target: 1, d: 'Calms a hostile beast. A calm beast will follow you.' },
@@ -129,7 +131,7 @@ const ITEM = {
   cells:   { n: 'power cells', t: 'own/cells', w: 22, d: 'Ammunition for guns.' },
   purge:   { n: 'iodine', t: 'own/purge', w: 0, key: 'q', d: 'Clears your radiation and undoes one mutation at random, good or bad.' },
   serum:   { n: 'gene serum', t: 'own/serum', w: 0, key: 'q', d: 'Rare. Undoes every bad mutation and leaves the good ones alone.' },
-  lure:    { n: 'noisemaker', t: 'own/lure', w: 0, key: 'V', place: 1, d: 'Throw it up to 8 tiles. It draws hostile creatures to it for 8 turns, and territorial ones there will turn on them.' },
+  lure:    { n: 'noisemaker', t: 'own/lure', w: 0, key: 'V', place: 1, d: 'Throw it up to 8 tiles. It draws hostile creatures to it for 8 turns, and territorial ones there will turn on them. A long throw can land a tile off.' },
 }
 
 const CLASSES = {
