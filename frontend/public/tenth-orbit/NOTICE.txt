@@ -30,12 +30,10 @@ https://kenney.nl/assets, released under CC0 1.0. Trimmed, levelled and
 converted to mp3.
 
 Music
-The station track, "2075", was generated for this game with ElevenLabs Music
-(elevenlabs.io) on a paid plan. It is not CC0: it is used here under the
-ElevenLabs terms and is not offered for reuse.
-
-The other tracks are from OpenGameArt entries offered under CC0 1.0. Trimmed,
-levelled, looped and converted to mp3.
+From OpenGameArt entries offered under CC0 1.0. Trimmed, levelled, looped and
+converted to mp3.
+Station: "Ganymede" by congusbongus
+  https://opengameart.org/content/ganymede
 Kestrel: "New Factory" from T&T free cyberpunk pack 2 by tricksntraps
   https://opengameart.org/content/t-t-free-cyberpunk-pack-2
 Ochre Colony: "Currents" from T&T free cyberpunk pack by tricksntraps

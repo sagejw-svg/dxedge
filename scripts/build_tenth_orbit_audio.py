@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Builds frontend/public/tenth-orbit/audio/ from CC0 packs, plus one commissioned track.
+"""Builds frontend/public/tenth-orbit/audio/ from CC0 packs. Nothing here is synthesised.
 
   build_tenth_orbit_audio.py KENNEY_DIR MUSIC_DIR
 
 KENNEY_DIR  clones of github.com/Boyquotes/kenney-{sci-fi-sounds,digital-audio,rpg-audio,
             impact-sounds}-for-godot, copies of Kenney's packs with his CC0 licence
 MUSIC_DIR   the files named in MUSIC, from github.com/zuujis-cc0/opengameart-music-N,
-            a copy of the OpenGameArt entries whose licence is CC0, and
-            tenth_orbit_2075.mp3, the station track, which was generated for this game
-            with ElevenLabs Music and is not CC0 (see NOTICE.txt)
+            a copy of the OpenGameArt entries whose licence is CC0
 
 Everything becomes mp3, which every phone plays. Effects are mono and trimmed. Each
 track has its end faded into its own beginning, so it loops without a seam.
@@ -39,7 +37,7 @@ SFX = {
 }
 MUSIC = {  # track: (source file, where the loop starts, how long it runs), in seconds. No length means to the end.
            # A fourth number is that track's own loudness: the quiet one stays quiet.
-    'station': ('tenth_orbit_2075.mp3', 0, None), 'dock': ('metal_boss_song_0.mp3', 22.98, 122.73),
+    'station': ('ganymede_0.ogg', 0, None, -23), 'dock': ('metal_boss_song_0.mp3', 22.98, 122.73),
     'kestrel': ('new_factory_129bpm_0.ogg', 0, 110.7), 'ochre': ('Currents.ogg', 47.36, 123.24),
     'pale': ('EasternArcticDubstep.MP3', 61.1, 115.64), 'tomb': ('Caves.ogg', 63.91, 123),
     'verdant': ('forest_2_0.ogg', 0, None, -25), 'cinder': ('untitled_metal_track.mp3', 6.29, 134.4),
