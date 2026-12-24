@@ -31,7 +31,7 @@
       </div>
       <label id="seed-l" hidden>Seed <input id="seed" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for a new one"></label>
       <div class="starts"><button id="start" class="go">Start a run</button><button id="how">How to play</button></div>
-      <div class="starts more"><button id="codex">Codex</button><button id="runs">Past runs</button></div>
+      <div class="starts more"><button id="codex">Codex</button><button id="runs">Past runs</button><button id="settings">Settings</button></div>
       <p id="record"></p>
     </section>
   </div>
@@ -41,12 +41,12 @@
 <main id="game" hidden>
   <div id="view">
     <canvas id="map" tabindex="0" aria-label="Map"></canvas>
-    <div id="place"><b></b><span></span><em id="state"></em></div>
+    <div id="place"><b></b><span></span><i id="goal"></i><em id="state"></em></div>
     <div id="tip" hidden></div>
     <div id="hint" hidden></div>
   </div>
   <aside id="side">
-    <div id="clock" title="Time left before Kestrel burns up"><div id="ticks"></div><span id="clock-t"></span></div>
+    <div id="clock"><div id="ticks"></div><span id="clock-t"></span></div>
     <div id="bars">
       <div class="bar hp"><i></i><span></span></div>
       <div class="bar en"><i></i><span></span></div>
@@ -59,6 +59,7 @@
   </aside>
   <div id="log" role="log" aria-live="polite"></div>
   <nav id="acts" aria-label="Actions"></nav>
+  <div id="btn-tip" role="tooltip" hidden></div>
 </main>
 
 <dialog id="dlg"><div id="dlg-b"></div></dialog>

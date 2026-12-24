@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Builds frontend/public/tenth-orbit/audio/ from CC0 packs. Nothing here is synthesised.
+"""Builds frontend/public/tenth-orbit/audio/ from CC0 packs, plus one commissioned track.
 
   build_tenth_orbit_audio.py KENNEY_DIR MUSIC_DIR
 
 KENNEY_DIR  clones of github.com/Boyquotes/kenney-{sci-fi-sounds,digital-audio,rpg-audio,
             impact-sounds}-for-godot, copies of Kenney's packs with his CC0 licence
 MUSIC_DIR   the files named in MUSIC, from github.com/zuujis-cc0/opengameart-music-N,
-            a copy of the OpenGameArt entries whose licence is CC0
+            a copy of the OpenGameArt entries whose licence is CC0, and
+            tenth_orbit_2075.mp3, the station track, which was generated for this game
+            with ElevenLabs Music and is not CC0 (see NOTICE.txt)
 
 Everything becomes mp3, which every phone plays. Effects are mono and trimmed. Each
 track has its end faded into its own beginning, so it loops without a seam.
@@ -35,12 +37,15 @@ SFX = {
     'flash': (1.6, -19, ['force_field_000']),
     'throw': (.5, -22, ['cloth_2']),
 }
-MUSIC = {  # track: source file
-    'station': 'sunless.2_0.ogg', 'kestrel': 'Final_Captains_Log.mp3', 'ochre': 'desert_loop_0.mp3',
-    'pale': 'freezer_0.ogg', 'tomb': 'lost_2.ogg', 'verdant': 'forest_2_0.ogg', 'cinder': 'caverns_0.ogg',
+MUSIC = {  # track: (source file, where the loop starts, how long it runs), in seconds. No length means to the end.
+           # A fourth number is that track's own loudness: the quiet one stays quiet.
+    'station': ('tenth_orbit_2075.mp3', 0, None), 'dock': ('metal_boss_song_0.mp3', 22.98, 122.73),
+    'kestrel': ('new_factory_129bpm_0.ogg', 0, 110.7), 'ochre': ('Currents.ogg', 47.36, 123.24),
+    'pale': ('EasternArcticDubstep.MP3', 61.1, 115.64), 'tomb': ('Caves.ogg', 63.91, 123),
+    'verdant': ('forest_2_0.ogg', 0, None, -25), 'cinder': ('untitled_metal_track.mp3', 6.29, 134.4),
 }
 CROSS = 3   # seconds of the end laid over the beginning
-LOUD = -25  # LUFS, well under the effects
+LOUD = -21  # LUFS, under the effects
 
 
 def run(*args):
@@ -67,15 +72,17 @@ def main(kenney, music):
             src = one(kenney, f + '.ogg')
             cut = f'silenceremove=start_periods=1:start_threshold=-50dB,atrim=0:{keep},afade=t=out:st={keep * .7}:d={keep * .3},'
             run('-i', src, '-map_metadata', '-1', '-af', f'{cut}volume={loud - level(src, cut)}dB,alimiter=limit=.9', '-ac', 1, '-ar', 44100, '-b:a', '64k', OUT / f'{name}{i or ""}.mp3')
-    for name, f in MUSIC.items():
+    for name, (f, start, keep, *own) in MUSIC.items():
         src = one(music, f)
-        gain = LOUD - level(src)
-        length = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(src)], capture_output=True, text=True, check=True).stdout)
+        whole = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(src)], capture_output=True, text=True, check=True).stdout)
+        length = min(keep or whole, whole - start)
+        part = f'atrim={start}:{start + length},asetpts=PTS-STARTPTS,'
+        gain = (own[0] if own else LOUD) - level(src, part)
         end = length - CROSS
-        ready = f'volume={gain}dB,aformat=channel_layouts=stereo,aresample=44100'
+        ready = f'{part}volume={gain}dB,aformat=channel_layouts=stereo,aresample=44100'
         graph = (f'[0:a]{ready},atrim={end},asetpts=PTS-STARTPTS[tail];[1:a]{ready},atrim=0:{end}[head];'
                  f'[tail][head]acrossfade=d={CROSS - .05}:c1=qsin:c2=qsin,alimiter=limit=.9[o]')
-        run('-i', src, '-i', src, '-filter_complex', graph, '-map', '[o]', '-map_metadata', '-1', '-b:a', '64k', OUT / f'music-{name}.mp3')
+        run('-i', src, '-i', src, '-filter_complex', graph, '-map', '[o]', '-map_metadata', '-1', '-b:a', '96k', OUT / f'music-{name}.mp3')
     print(sum(p.stat().st_size for p in OUT.glob('*.mp3')), 'bytes in', len(list(OUT.glob('*.mp3'))), 'files')
 
 

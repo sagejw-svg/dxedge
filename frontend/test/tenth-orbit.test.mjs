@@ -5,7 +5,7 @@ import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
 const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
-const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS } = globalThis.TO_DATA
+const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS, AGES, KIN } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
 
@@ -116,7 +116,7 @@ test('every past has two reachable moments, and every choice gives and takes', (
     for (let t = 0; t < 300 && !(g.p.x === n.x && g.p.y === n.y); t++) assert.ok(g.travelStep(n.x, n.y))
     assert.ok(g.interact(i)); assert.deepEqual(g.S.changes, [`${key}:${i}`])
     const again = new Game({ save: g.save() })
-    for (const q of [g, again]) { q.enter('hub', 'gate'); q.S.parts = ['a', 'b', 'c']; q.enter('dock', '<'); assert.equal(q.S.mod.hub.length + q.S.mod.dock.length, 0) }
+    for (const q of [g, again]) { q.S.deeds = {}; q.enter('hub', 'gate'); q.S.parts = ['a', 'b', 'c']; q.enter('dock', '<'); assert.equal(q.S.mod.hub.length + q.S.mod.dock.length, 0) }
     const plain = start({ seed }); plain.S.parts = ['a', 'b', 'c']; plain.enter('dock', '<')
     const count = q => q.L.mons.filter(m => m.disp === 'h').length
     assert.equal(count(g) - count(plain), (c.e.dock || []).length - (c.e.fewer || 0), key + i)
@@ -355,6 +355,38 @@ test('a noisemaker pulls hostile creatures off you', () => {
   for (let i = 0; i < 12; i++) g.wait(); assert.ok(!g.lured(m), 'it wears off')
 })
 
+test('a line remembers you only in later pasts, and greets you by it', () => {
+  for (const K of Object.values(KIN)) {
+    for (const [e, list] of Object.entries(K.line)) { assert.ok(AGES.includes(e)); for (const k of list) assert.ok(MON[k] && MON[k].disp !== 'h', k) }
+    for (const e of Object.keys(K.heir)) { assert.ok(K.line[e] && K.hi[e] && K.lo[e] && MON[K.heavy[e]], e); assert.ok(AGES.some(a => K.line[a] && AGES.indexOf(a) < AGES.indexOf(e))) }
+  }
+  for (const [f, K] of Object.entries(KIN)) for (const era of Object.keys(K.heir)) {
+    const before = AGES.find(e => K.line[e]), keys = era === 'dock' ? ['dock'] : [era + ':1', era + ':2']
+    const visit = (n, key) => { const g = start(); g.condition = () => null; g.S.deeds = n ? { [f]: { [before]: n } } : undefined; g.enter(key, '<'); return g }
+    for (const key of keys) {
+      const plain = visit(0, key), good = visit(3, key), bad = visit(-3, key), mine = (g, d) => g.L.mons.filter(m => K.line[era].includes(m.k) && m.disp === d).length
+      assert.equal(shape(visit(1, key)), shape(plain), 'one small deed is not enough')
+      assert.deepEqual(good.L.g, plain.L.g); assert.equal(plain.L.kin, undefined)
+      assert.equal(mine(good, 'h') + mine(good, 'n'), 0); assert.equal(mine(bad, 'f'), 0)
+      assert.equal(good.L.mons.length - plain.L.mons.length, key.endsWith(':2') ? 0 : 1, key); assert.equal(bad.L.mons.length - plain.L.mons.length, key.endsWith(':1') ? 0 : 2, key)
+      assert.ok(good.S.log.some(l => l.m === K.hi[era])); assert.ok(bad.S.log.some(l => l.m === K.lo[era]))
+      assert.equal(new Game({ save: bad.save() }).L.kin[f], -1)
+    }
+  }
+  const g = start(); g.S.deeds = { people: { kestrel: 3 } }
+  assert.equal(g.regard('people', 'ochre'), 0, 'the past cannot remember the future'); assert.equal(g.regard('people', 'dock'), 1)
+})
+
+test('talking is a kindness, killing is a wrong, and a creature that starts it is fair game', () => {
+  const at = () => { const g = start(); g.condition = () => null; g.enter('verdant:1', '<'); g.L.mons.length = 0; g.S.deeds = {}; return g }
+  const near = g => g.near(g.p.x, g.p.y, 1), sum = g => g.standing('herd', 'pale')
+  let g = at(), s = near(g); g.talk(g.make('quokka', s.x, s.y)); assert.equal(sum(g), 1)
+  g = at(); s = near(g); let m = g.make('turtle', s.x, s.y, { native: 1 }); g.provoke(m); assert.equal(sum(g), -1); g.hurt(m, 9999); assert.equal(sum(g), -3)
+  g = at(); s = near(g); m = g.make('hornet', s.x, s.y, { native: 1, disp: 'h' }); g.hurt(m, 9999); assert.equal(sum(g), 0)
+  g = at(); s = near(g); m = g.make('lizard', s.x, s.y, { native: 1 }); g.hurt(m, 9999); assert.deepEqual(g.S.deeds, {})
+  g.p.items.ration = 1; g.look(); s = near(g); m = g.make('turtle', s.x, s.y); g.look(); assert.ok(g.use('ration', m.id)); assert.equal(sum(g), 1)
+})
+
 test('a run saved before any of this still loads and plays', () => {
   const g = start(), old = JSON.parse(g.save()); delete old.p.rad; delete old.p.mut; delete old.p.seal
   for (const L of Object.values(old.levels)) L.feats = L.feats.filter(f => !['term', 'tank', 'leak', 'seep'].includes(f.k))
@@ -367,4 +399,52 @@ test('whole runs finish without getting stuck', async () => {
     const r = playRun(new Game({ mode: i ? 'shifting' : 'fixed', cls, seed: 40 + i, dice: i }), { route: i })
     assert.ok(['won', 'dead', 'burn'].includes(r.k), JSON.stringify(r))
   }
+})
+
+test('the machines on Kestrel work once each on a deck, and say what they are', () => {
+  const g = start({ cls: 'engineer' }), L = g.L, kinds = new Set()
+  g.L.mons = []
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const r = g.rig(x, y); if (r) { assert.ok(r.n && r.d, 'every machine has a name and a use'); kinds.add(r.k) } }
+  assert.ok(kinds.has('power'), 'deck 1 has a dynamo')
+  const at = k => { for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) { const r = g.rig(x, y), s = r && r.k === k && g.near(x, y, 1); if (s && cheb(s, r) <= 1) { g.p.x = s.x; g.p.y = s.y; g.look(); return r } } }
+  at('power'); g.p.en = 1; const cells = g.p.items.cells || 0
+  assert.ok(g.rigs().some(r => r.k === 'power' && !r.spent))
+  assert.ok(g.operate('power')); assert.equal(g.p.en, g.p.men); assert.equal(g.p.items.cells, cells + 4)
+  assert.ok(g.rigs().find(r => r.k === 'power').spent, 'it is drained'); g.p.en = 1; assert.equal(g.operate('power'), false, 'once per deck')
+  if (at('cold')) {
+    assert.equal(g.operate('cold'), false, 'nothing to freeze, so it is not wasted'); assert.ok(!g.rigs().find(r => r.k === 'cold').spent)
+    const s = g.near(g.p.x, g.p.y, 3), m = g.make('clone', s.x, s.y); g.look()
+    if (g.sees(m)) { assert.ok(g.operate('cold')); assert.ok(m.stun > 0, 'it freezes') }
+  }
+})
+
+test('energy comes back from new ground far more than from waiting', () => {
+  const g = start({ cls: 'engineer' }); g.L.mons = []; g.p.hp = g.p.mhp = 500
+  g.p.en = 0; for (let i = 0; i < 40; i++) g.wait()
+  const still = g.p.en
+  assert.ok(still < g.p.men * .15, 'waiting 40 turns restores little')
+  g.p.en = 0; for (let i = 0; i < 40; i++) g.exploreStep()
+  assert.ok(g.p.en > still * 3, `exploring restores more: ${g.p.en} against ${still}`)
+  const seen = g.L.seen.slice(), en = g.p.en; g.reveal(); g.look()
+  assert.ok(g.p.en - en < 1, 'a map from a terminal is not exploring')
+})
+
+test('every past has a rough difficulty, and it rises with each part you hold', () => {
+  const g = start(), now = Object.keys(ERAS).map(k => g.risk(k))
+  for (const v of now) assert.ok(v > 0 && Number.isFinite(v))
+  assert.ok(g.risk('kestrel') < g.risk('cinder'), 'yesterday is gentler than the molten moon')
+  g.S.parts.push('pale'); assert.ok(g.risk('cinder') > now[5])
+})
+
+test('a turret that fires through your square can hit you', () => {
+  const g = start({ cls: 'engineer' }); g.L.mons = []
+  // a clear row of five: turret, you, gap, gap, foe
+  const L = g.L; let row = null
+  for (let y = 0; y < L.h && !row; y++) for (let x = 0; x + 4 < L.w && !row; x++) if ([0, 1, 2, 3, 4].every(i => PASS[g.tile(x + i, y)] && !g.feat(x + i, y))) row = { x, y }
+  g.p.x = row.x + 1; g.p.y = row.y
+  const t = g.make('turret', row.x, row.y, { disp: 'f', aware: true }), foe = g.make('clone', row.x + 4, row.y, { aware: true }); g.look()
+  assert.ok(g.between(t, foe)); assert.ok(!g.between(foe, { x: row.x + 4, y: row.y }))
+  const hp = g.p.hp, fhp = foe.hp; g.rnd = () => 0; g.ally(t)
+  assert.ok(g.p.hp < hp, 'the shot finds you'); assert.equal(foe.hp, fhp)
+  g.p.y = row.y; g.p.x = row.x + 1; const hp2 = g.p.hp; g.rnd = () => .9; g.ally(t); assert.equal(g.p.hp, hp2, 'most shots pass')
 })
