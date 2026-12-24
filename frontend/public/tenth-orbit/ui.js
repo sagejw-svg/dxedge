@@ -1086,7 +1086,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-24.6'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-24.7'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {
@@ -1266,7 +1266,7 @@ function field(label, props, note) {
   l.input = i
   return l
 }
-function form(head, intro, fields, go, action, back) {
+function form(head, intro, fields, go, action, back, more) {
   const say = el('p', { className: 'say' }), b = el('button', { textContent: go, className: 'go', type: 'submit' })
   say.setAttribute('role', 'status')
   const f = el('form', { className: 'form', onsubmit: async e => {
@@ -1274,14 +1274,14 @@ function form(head, intro, fields, go, action, back) {
     if (b.disabled) return
     b.disabled = true; say.textContent = 'One moment.'
     try { await action(...fields.map(q => q.input.value)) } catch (err) { say.textContent = err.message; b.disabled = false }
-  } }, ...fields, say, el('div', { className: 'row' }, b, el('button', { textContent: 'Back', type: 'button', onclick: back })))
+  } }, ...fields, say, el('div', { className: 'row' }, b, el('button', { textContent: 'Back', type: 'button', onclick: back }), ...(more ? [el('button', { textContent: more[0], type: 'button', onclick: more[1] })] : [])))
   show(false, el('h2', { textContent: head }), ...intro.map(t => el('p', { textContent: t })), f)
   dlg.oncancel = e => { e.preventDefault(); back() }
   fields[0].input.focus()
 }
 const F = {
   name: () => field('Username', { name: 'username', autocomplete: 'username', maxLength: 20, required: true, autocapitalize: 'off', spellcheck: false }, '3 to 20 letters, digits, - or _. Everyone can see it.'),
-  pw: (label, fresh) => field(label, { type: 'password', name: fresh ? 'new-password' : 'password', autocomplete: fresh ? 'new-password' : 'current-password', minLength: fresh ? 10 : 1, maxLength: 128, required: true }, fresh ? 'At least 10 characters. Use one you use nowhere else. There is no reset by email, so keep it somewhere safe.' : ''),
+  pw: (label, fresh) => field(label, { type: 'password', name: fresh ? 'new-password' : 'password', autocomplete: fresh ? 'new-password' : 'current-password', minLength: fresh ? 10 : 1, maxLength: 128, required: true }, fresh ? 'At least 10 characters. Use one you use nowhere else. There is no reset by email: if you lose it, your recovery code is the way back in.' : ''),
   email: () => field(conf.email_required ? 'Email' : 'Email (optional)', { type: 'email', name: 'email', autocomplete: 'email', maxLength: 254, required: !!conf.email_required }, 'Only the person who runs this site can see it, and only to help you back in if you lose your password. It is never shown to players and never put in a run log. You can remove it at any time.'),
 }
 function account(note) {
@@ -1298,16 +1298,35 @@ function account(note) {
       opt(null, 'Your runs', 'The runs kept under your name.', () => board(me.name)),
       opt(null, 'Change password', 'Every other device is logged out.', password),
       opt(null, me.email ? 'Change or remove email' : 'Add an email address', me.email ? 'An address is on file. It is private.' : 'Optional. It is private.', email),
+      opt(null, me.recovery ? 'New recovery code' : 'Get a recovery code', me.recovery ? 'Replaces the one you have. Use this if you lost it or someone saw it.' : 'You do not have one yet. It lets you set a new password if you lose yours.', recovery),
       opt(null, 'Log out', 'On this device only.', async () => { try { await api('/logout', {}) } catch { /* the cookie may already be gone */ } signed_in(null); account('You are logged out.') }),
       opt(null, 'Delete account', 'Removes your account and every run kept under it.', remove)),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 function signup() {
   const f = [F.name(), F.pw('Password', true), F.email()]
-  form('Create an account', ['Pick a name for the run board.'], f, 'Create account', async (name, password, mail) => { const d = await api('/signup', { name: name.trim(), password, email: mail.trim() || null }); signed_in(d.user); account('Your account is ready.') }, () => account())
+  form('Create an account', ['Pick a name for the run board.'], f, 'Create account', async (name, password, mail) => { const d = await api('/signup', { name: name.trim(), password, email: mail.trim() || null }); signed_in(d.user); keep(d.recovery_code, 'Your account is ready.') }, () => account())
 }
 function login() {
-  form('Log in', [], [F.name(), F.pw('Password')], 'Log in', async (name, password) => { const d = await api('/login', { name: name.trim(), password }); signed_in(d.user); send(); account('You are logged in.') }, () => account())
+  form('Log in', [], [F.name(), F.pw('Password')], 'Log in', async (name, password) => { const d = await api('/login', { name: name.trim(), password }); signed_in(d.user); send(); account('You are logged in.') }, () => account(), ['Forgot password', forgot])
+}
+// The recovery code is shown once, here, and never again. The server keeps only its hash.
+function keep(code, note) {
+  const say = el('p', { className: 'say' }), box = el('output', { className: 'code', textContent: code, tabIndex: 0 })
+  say.setAttribute('role', 'status')
+  show(true, el('h2', { textContent: 'Save your recovery code' }), el('p', { textContent: note }), box,
+    el('p', { textContent: 'If you ever lose your password, this code and your username let you set a new one. It is shown only this once, and it works one time: using it gives you a new code. Write it down or keep it in a password manager. Anyone who has it can take over the account.' }), say,
+    el('div', { className: 'row' }, btn('Copy code', async () => { try { await navigator.clipboard.writeText(code); say.textContent = 'Code copied.' } catch { getSelection().selectAllChildren(box); say.textContent = 'Select the code and copy it.' } }, 'go'),
+      btn('Download as a file', () => { const a = el('a', { href: URL.createObjectURL(new Blob([`The Tenth Orbit, https://dxedge.net/tenth-orbit/\nUsername: ${me ? me.name : ''}\nRecovery code: ${code}\n\nThis code and the username set a new password. It works once.\n`], { type: 'text/plain' })), download: 'tenth-orbit-recovery-code.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); say.textContent = 'Saved to your downloads.' }),
+      btn('I have saved it', () => account())))
+}
+function forgot() {
+  form('Forgot password', ['Type your username, the recovery code you saved when you made the account, and a new password. Without the code, the person who runs this site can reset the account for you.'],
+    [F.name(), field('Recovery code', { name: 'recovery-code', autocomplete: 'off', maxLength: 40, required: true, autocapitalize: 'characters', spellcheck: false }, 'Four groups of five. Dashes and capitals do not matter.'), F.pw('New password', true)], 'Set new password',
+    async (name, code, new_password) => { const d = await api('/recover', { name: name.trim(), code, new_password }); signed_in(d.user); send(); keep(d.recovery_code, 'Your password is changed, and every other device is logged out. Your old code is used up. This is your new one.') }, login)
+}
+function recovery() {
+  form(me.recovery ? 'New recovery code' : 'Get a recovery code', [me.recovery ? 'The code you have now stops working.' : 'A recovery code lets you set a new password if you lose yours.'], [F.pw('Your password')], 'Show my new code', async password => { const d = await api('/account/recovery', { password }); me.recovery = true; keep(d.recovery_code, 'This is your recovery code.') }, () => account())
 }
 function password() {
   form('Change password', ['Every other device is logged out.'], [F.pw('Current password'), F.pw('New password', true)], 'Change password', async (password, new_password) => { await api('/account/password', { password, new_password }); account('Your password is changed.') }, () => account())

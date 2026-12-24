@@ -26,8 +26,11 @@ Controls:
   - Nothing here trusts a run. The game runs in the player's browser, so a
     run can be made up. The board is for fun, not for prizes.
 
-There is no password reset by email: the site cannot send mail. An operator
-can reset or remove an account from the server:
+There is no password reset by email: the site cannot send mail. Instead each
+account has one recovery code, shown once at sign-up. It sets a new password,
+and is replaced each time it is used. Only its SHA-256 is stored, which is
+enough for a random code of 100 bits. An operator can also reset or remove an
+account from the server:
     docker compose exec backend python3 tenth_orbit.py reset-password NAME
     docker compose exec backend python3 tenth_orbit.py delete NAME
 """
@@ -141,6 +144,8 @@ def _db():
                 CREATE INDEX IF NOT EXISTS idx_to_runs_at ON to_runs(at DESC);
                 CREATE INDEX IF NOT EXISTS idx_to_runs_user ON to_runs(user_id, at DESC);
             """)
+            if "recovery" not in {r["name"] for r in conn.execute("PRAGMA table_info(to_users)")}:
+                conn.execute("ALTER TABLE to_users ADD COLUMN recovery TEXT")
             _ready = True
     return conn
 
@@ -185,6 +190,21 @@ def _password_ok(password: str, name: str) -> Optional[str]:
     if len(set(password)) < 5 or password.isdigit() or (len(password) % 2 == 0 and password[:half] == password[half:]):
         return "That password is too easy to guess."
     return None
+
+
+# ---- recovery codes
+_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # no 0 O 1 I L U: easy to read back
+
+
+def new_recovery_code() -> str:
+    """Twenty characters in four groups, about 98 bits."""
+    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(20))
+    return "-".join(raw[i:i + 5] for i in range(0, 20, 5))
+
+
+def _code_hash(code: str) -> str:
+    # However it was typed: any case, with or without the dashes and spaces.
+    return hashlib.sha256(re.sub(r"[^A-Z0-9]", "", code.upper()).encode()).hexdigest()
 
 
 # ---- requests
@@ -262,7 +282,7 @@ def _failed(key: str):
 
 
 def _me(user) -> dict:
-    return {"name": user["name"], "email": bool(user["email"]), "since": user["created_at"]}
+    return {"name": user["name"], "email": bool(user["email"]), "since": user["created_at"], "recovery": bool(user["recovery"])}
 
 
 class Strict(BaseModel):
@@ -288,6 +308,12 @@ class NewPassword(Strict):
 class NewEmail(Strict):
     password: str = Field(max_length=200)
     email: Optional[str] = Field(default=None, max_length=254)
+
+
+class Recover(Strict):
+    name: str = Field(max_length=40)
+    code: str = Field(max_length=60)
+    new_password: str = Field(max_length=200)
 
 
 class Confirm(Strict):
@@ -354,18 +380,20 @@ async def signup(request: Request, response: Response):
         raise HTTPException(422, bad)
     email = _email(body.email)
     pw = hash_password(body.password)
+    code = new_recovery_code()
     with _db() as conn:
         if conn.execute("SELECT COUNT(*) c FROM to_users").fetchone()["c"] >= MAX_ACCOUNTS:
             raise HTTPException(503, "Sign-ups are closed for now.")
         try:
-            cur = conn.execute("INSERT INTO to_users (name, name_key, pw, email, created_at, last_login) VALUES (?, ?, ?, ?, ?, ?)",
-                               (name, name.lower(), pw, email, _now(), _now()))
+            cur = conn.execute("INSERT INTO to_users (name, name_key, pw, email, created_at, last_login, recovery) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (name, name.lower(), pw, email, _now(), _now(), _code_hash(code)))
         except database.sqlite3.IntegrityError:
             raise HTTPException(409, "That username is taken.")
         _start_session(conn, response, cur.lastrowid)
         user = conn.execute("SELECT * FROM to_users WHERE id = ?", (cur.lastrowid,)).fetchone()
     logger.info("tenth-orbit: account created")
-    return {"user": {**_me(user), "runs": 0, "wins": 0}}
+    # The only time this code is ever sent. The server keeps its hash.
+    return {"user": {**_me(user), "runs": 0, "wins": 0}, "recovery_code": code}
 
 
 @router.post("/login")
@@ -386,6 +414,40 @@ async def login(request: Request, response: Response):
         _start_session(conn, response, user["id"])
         runs = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(k = 'won'), 0) w FROM to_runs WHERE user_id = ?", (user["id"],)).fetchone()
     return {"user": {**_me(user), "runs": runs["c"], "wins": runs["w"]}}
+
+
+@router.post("/recover")
+async def recover(request: Request, response: Response):
+    """A lost password: the recovery code sets a new one, once."""
+    body = await _body(request, Recover)
+    _limit(login_limiter, request)
+    key = body.name.strip().lower()[:40]
+    if _locked(key):
+        raise HTTPException(429, "Too many wrong tries for that username. Wait 15 minutes.")
+    with _db() as conn:
+        user = conn.execute("SELECT * FROM to_users WHERE name_key = ?", (key,)).fetchone()
+    stored = (user["recovery"] if user else None) or "0" * 64
+    good = hmac.compare_digest(_code_hash(body.code), stored) and bool(user) and bool(user["recovery"])
+    if not good:
+        _failed(key)
+        raise HTTPException(401, "Wrong username or recovery code.")
+    bad = _password_ok(body.new_password, user["name"])
+    if bad:
+        raise HTTPException(422, bad)
+    code = new_recovery_code()
+    pw = hash_password(body.new_password)
+    with _db() as conn:
+        # Only if the code is still the one that was checked, so it works once.
+        done = conn.execute("UPDATE to_users SET pw = ?, recovery = ?, last_login = ? WHERE id = ? AND recovery = ?",
+                            (pw, _code_hash(code), _now(), user["id"], user["recovery"])).rowcount
+        if not done:
+            raise HTTPException(401, "Wrong username or recovery code.")
+        conn.execute("DELETE FROM to_sessions WHERE user_id = ?", (user["id"],))
+        _start_session(conn, response, user["id"])
+        user = conn.execute("SELECT * FROM to_users WHERE id = ?", (user["id"],)).fetchone()
+        runs = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(k = 'won'), 0) w FROM to_runs WHERE user_id = ?", (user["id"],)).fetchone()
+    logger.info("tenth-orbit: password reset with a recovery code")
+    return {"user": {**_me(user), "runs": runs["c"], "wins": runs["w"]}, "recovery_code": code}
 
 
 @router.post("/logout")
@@ -425,6 +487,18 @@ async def change_password(request: Request, response: Response):
         conn.execute("DELETE FROM to_sessions WHERE user_id = ?", (user["id"],))   # every device signs in again
         _start_session(conn, response, user["id"])
     return {"ok": True}
+
+
+@router.post("/account/recovery")
+async def change_recovery(request: Request):
+    """A fresh recovery code, for an account made before codes existed or a code that was lost or seen."""
+    body = await _body(request, Confirm)
+    _limit(secret_limiter, request)
+    code = new_recovery_code()
+    with _db() as conn:
+        user = _confirmed(request, conn, body.password)
+        conn.execute("UPDATE to_users SET recovery = ? WHERE id = ?", (_code_hash(code), user["id"]))
+    return {"recovery_code": code}
 
 
 @router.post("/account/email")
@@ -535,7 +609,7 @@ def _admin(argv: list[str]) -> int:
             print("deleted, with its runs")
             return 0
         temp = secrets.token_urlsafe(12)
-        conn.execute("UPDATE to_users SET pw = ? WHERE id = ?", (hash_password(temp), user["id"]))
+        conn.execute("UPDATE to_users SET pw = ?, recovery = NULL WHERE id = ?", (hash_password(temp), user["id"]))
         conn.execute("DELETE FROM to_sessions WHERE user_id = ?", (user["id"],))
         print(f"temporary password for {user['name']}: {temp}")
         return 0
