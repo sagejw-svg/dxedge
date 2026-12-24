@@ -895,6 +895,9 @@ function show(must, ...kids) {
   dlg.oncancel = e => { if (must) e.preventDefault() }
   if (!dlg.open) dlg.showModal()
   dlg.scrollTop = 0
+  // Swapping one screen for another removes the button that had focus, and the keys go nowhere.
+  // Put focus on the screen's own action if it has one (Equip, Take), or on its first choice.
+  if (!dlg.contains(document.activeElement) || document.activeElement === dlg) { const b = dlg.querySelector('.row button.go[data-key]:not([disabled])') || dlg.querySelector('button:not([disabled])'); if (b) b.focus({ preventScroll: true }) }
 }
 function shut() { dlg.close(); if (G) { map.focus(); refresh() } }
 dlg.addEventListener('close', () => { explain(); if (G) draw() })
@@ -1152,7 +1155,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-24.8'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-24.9'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {
