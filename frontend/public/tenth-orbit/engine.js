@@ -832,8 +832,9 @@ class Game {
       m.x = p.x; m.y = p.y   // squeeze past
       if (d.terr) m.irk += 1
     } else if (!PASS[t]) return this.cancel()
+    // Opening a door is its own turn. You step through on the next one.
+    if (t === T.DOOR) { this.L.g[y * this.L.w + x] = T.OPEN; this.noise(3); return this.end() }
     p.x = x; p.y = y
-    if (t === T.DOOR) { this.L.g[y * this.L.w + x] = T.OPEN; this.noise(3) }
     this.pickup()
     return this.end()
   }

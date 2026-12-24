@@ -1046,6 +1046,7 @@ function help() {
       'The big machines on Kestrel work. Dynamos recharge you, coolant lines freeze your enemies, life support heals you, and storm conduits strike what hunts you. Each kind works once on each deck.',
       'Kestrel burns up after 10 orbits. Resting spends them. A full heal from near death costs almost half an orbit, and you heal just as fast on the move. Explore asks before a long rest.',
       'Energy comes back as you see new ground. Waiting barely restores it, though oxygen and dynamos help.',
+      'Opening a door takes a turn. You step through on the next one, so anything beside you gets a swing first.',
       'Gas spreads, and closed doors hold it in. Fuel gas burns when a shot crosses it. CO2 chokes whatever breathes. Oxygen heals you and feeds a fire. Sealed suits keep bad air out.',
       'Radiation comes from leaks, the Chronogate and rewinding. Enough of it mutates you, and half of all mutations help. Iodine clears it and undoes one mutation at random. A rare gene serum undoes only the bad ones.',
       'Each run gives every past its own condition, with a gain and a risk. The Chronogate shows them before you choose.',
