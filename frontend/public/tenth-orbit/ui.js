@@ -2,7 +2,10 @@
 (() => {
 'use strict'
 const { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, AGES, KIN, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, RIGS, LOOKS, ART } = globalThis.TO_DATA
-const { Game, T, cheb, SIGHT, readSeed, dailySeed } = globalThis.TO
+const { T, cheb, SIGHT, readSeed, dailySeed, the } = globalThis.TO
+const WAR = globalThis.TO.WARRANT || null   // the boss mode's tables. Missing only if a stale page loaded without warrant.js.
+const open = globalThis.TO.open || (o => new globalThis.TO.Game(o))
+const isW = h => h.mode === 'warrant'
 const ATLAS = globalThis.TO_ATLAS
 const $ = q => document.querySelector(q)
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k !== null && k !== undefined)); return e }
@@ -183,31 +186,33 @@ function title() {
   $('#seed').value = ''
   const best = store.get('history', []).filter(h => h.daily === today()).sort(rank)[0]
   $('#daily-d').textContent = `One new map a day, the same for everyone.${best ? ` Your best today: ${outcome(best).toLowerCase()}.` : ''}`
-  $('#record').textContent = r.runs ? `Your record: ${r.wins} escape${r.wins === 1 ? '' : 's'} in ${r.runs} run${r.runs === 1 ? '' : 's'}. About one run in ten is meant to make it.` : 'About one run in ten is meant to make it out.'
+  const rw = store.get('record-w', { runs: 0, wins: 0 })
+  $('#record').textContent = (rw.runs ? `Warrant: all three served in ${rw.wins} of ${rw.runs} run${rw.runs === 1 ? '' : 's'}. Escape: ` : '') + (r.runs ? `Your record: ${r.wins} escape${r.wins === 1 ? '' : 's'} in ${r.runs} run${r.runs === 1 ? '' : 's'}. About one run in ten is meant to make it.` : (rw.runs ? 'about one run in ten is meant to make it out.' : 'About one run in ten is meant to make it out.'))
   drawPoster()
 }
 function marks() {
   for (const b of document.querySelectorAll('#classes button')) b.setAttribute('aria-checked', b.dataset.cls === cls)
   for (const b of document.querySelectorAll('#modes button')) b.setAttribute('aria-checked', b.dataset.mode === mode)
-  $('#seed-l').hidden = mode !== 'shifting'
+  $('#seed-l').hidden = mode !== 'shifting' && mode !== 'warrant'
 }
 for (const b of document.querySelectorAll('#modes button')) b.onclick = () => { mode = b.dataset.mode; store.set('mode', mode); marks() }
 $('#start').onclick = () => {
+  if (mode === 'warrant' && !WAR) return location.reload()   // an old copy of the page: fetch the new one
   const n = () => crypto.getRandomValues(new Uint32Array(1))[0], typed = $('#seed').value.trim(), day = mode === 'daily' ? today() : null
   store.del('save')
   if (location.hash) history.replaceState(null, '', location.pathname)
-  begin(new Game({ mode: mode === 'fixed' ? 'fixed' : 'shifting', cls, daily: day, seed: day ? dailySeed(day) : typed ? readSeed(typed) : n() % 1e9 + 1, dice: n() }))
+  begin(open({ mode: mode === 'fixed' || mode === 'warrant' ? mode : 'shifting', cls, daily: day, seed: day ? dailySeed(day) : typed ? readSeed(typed) : n() % 1e9 + 1, dice: n() }))
 }
 // The daily map turns over at midnight Pacific, for everyone at once.
 function today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format() }
-function useSeed(seed) { mode = 'shifting'; marks(); $('#seed').value = seed }
+function useSeed(seed, m = 'shifting') { mode = m; marks(); $('#seed').value = seed }
 // A shared link ends in #seed=123.
 function linked() { const m = /^#seed=(.+)$/.exec(location.hash); if (m && !G) { try { useSeed(decodeURIComponent(m[1]).slice(0, 40)) } catch { /* a mangled link: ignore it */ } } }
 addEventListener('hashchange', linked)
 $('#codex').onclick = () => codex()
 $('#runs').onclick = () => runs()
 $('#resume').onclick = () => {
-  try { begin(new Game({ save: JSON.stringify(store.get('save', null)) })) } catch { store.del('save'); title() }
+  try { begin(open({ save: JSON.stringify(store.get('save', null)) })) } catch { store.del('save'); title() }
 }
 $('#how').onclick = help
 $('#settings').onclick = settings
@@ -217,7 +222,8 @@ function begin(g) {
   $('#title').hidden = true; $('#game').hidden = false
   $('#log').replaceChildren()
   buildActs(); resize(); snap(); refresh(); map.focus(); tune(score())
-  hint('Tap or click a tile to walk there. Press o, or Explore, to heal up and look around. Kestrel burns up after 10 orbits, and resting spends them.')
+  hint(G.S.w ? 'Three warrants: two levels, then a boss, three times. There is no orbit clock here, but the alert rises the longer you stay on a level.' : 'Tap or click a tile to walk there. Press o, or Explore, to heal up and look around. Kestrel burns up after 10 orbits, and resting spends them.')
+  if (G.S.prompt || G.p.owed) did()   // a choice was waiting when the run was saved
 }
 function save() { if (G && !G.S.over) store.set('save', G.S) }
 addEventListener('visibilitychange', () => { if (document.hidden) save() })
@@ -234,7 +240,7 @@ function did(ok) {
   if (G.news) { hint(G.news); G.news = null; fresh = true }
   if (ok) { hover = null; $('#tip').hidden = true; if (++saveIn % 15 === 0) save() }
   refresh()
-  if (G.S.over) { stop(); if (!G.canRewind()) store.del('save'); setTimeout(over, 650) } else if (G.S.prompt) { stop(); gift() } else if (G.p.owed) { stop(); perk() }
+  if (G.S.over) { stop(); if (!G.canRewind()) store.del('save'); setTimeout(over, 650) } else if (G.S.prompt) { stop(); ({ route, trophy })[G.S.prompt.k] ? ({ route, trophy })[G.S.prompt.k]() : gift() } else if (G.p.owed) { stop(); perk() }
 }
 function addFx(e) {
   const now = performance.now()
@@ -247,14 +253,14 @@ function addFx(e) {
 }
 
 // What a rest costs, in the words the clock uses.
-const price = t => `${Math.ceil(t)} ${Math.ceil(t) === 1 ? 'turn' : 'turns'} (${orbits(t)} orbit)`
+const price = t => `${Math.ceil(t)} ${Math.ceil(t) === 1 ? 'turn' : 'turns'}` + (G.S.w ? '' : ` (${orbits(t)} orbit)`)
 // Explore heals first. A short rest just happens and says its price. A long one, or any
 // rest with the clock low, asks first.
 function explore(to) {
   const S = G.S, full = G.mendCost(), left = S.limit - S.time
   if (to === undefined && G.canMend()) {
-    if (full >= TUNE.orbitTurns / 4 || left < 3 * TUNE.orbitTurns) return askRest(full, left)
-    hint(`Resting ${price(full)}, then exploring. Tap to stop.`)
+    if (!S.w && (full >= TUNE.orbitTurns / 4 || left < 3 * TUNE.orbitTurns)) return askRest(full, left)
+    hint(`Resting ${price(full)}, then exploring.${S.w && isFinite(G.calm()) ? ' The alert keeps rising.' : ''} Tap to stop.`)
   }
   const upto = to === undefined ? 1 : to
   run(() => G.autoStep(upto), () => { const f = way(); hint(f ? 'Nothing left to explore. Press > or Onward to move on.' : 'Nothing left to explore here.') }, () => G.canMend(upto) ? 8 : 34)
@@ -314,7 +320,7 @@ function fight() {
   did(G.travelStep(m.x, m.y))
 }
 function way() { const f = G.feat(G.p.x, G.p.y); return f && usable(f) ? f : goal() }
-function usable(f) { return !(f.k === 'start' || (f.k === 'node' && f.done) || (f.k === 'part' && G.L.taken) || (f.k === 'shuttle' && G.S.launch) || (f.k === 'tank' && f.open) || (f.k === 'term' && f.bad >= 2) || f.k === 'leak' || f.k === 'seep') }
+function usable(f) { return !(f.k === 'start' || (f.k === 'node' && f.done) || (f.k === 'part' && G.L.taken) || (f.k === 'shuttle' && G.S.launch) || (f.k === 'tank' && f.open) || (f.k === 'grave' && (f.done || !G.boss)) || (f.k === 'term' && f.bad >= 2) || f.k === 'leak' || f.k === 'seep') }
 // Things under your feet that Onward should not trigger. Tapping yourself still does.
 function pointless(f) { return (f.k === 'back' && !G.L.taken) || (f.k === 'gate' && G.S.parts.length >= 3) }
 function goal() {
@@ -327,6 +333,7 @@ function onward() {
   const here = G.feat(G.p.x, G.p.y)
   if (here && usable(here) && !pointless(here)) return enter(here)
   const f = goal()
+  if (!f && G.S.w && G.boss) return hint(`The way out opens when ${the(G.def(G.boss))} is down.`)
   if (!f) { hint('Looking for the way onward.'); return run(() => { const q = goal(); return q ? (q.x === G.p.x && q.y === G.p.y ? false : G.travelStep(q.x, q.y)) : G.exploreStep() }, () => { if (!goal()) hint('No way onward found yet. Something may be in the way.') }) }
   if (f.x === G.p.x && f.y === G.p.y) return enter(f)
   run(() => G.travelStep(f.x, f.y))
@@ -362,11 +369,13 @@ function refresh() {
   if (!G) return
   const S = G.S, p = G.p, L = G.L
   $('#goal').textContent = 'Goal: ' + G.goal(); $('#place b').textContent = L.n; $('#place span').textContent = L.sub + (L.cond ? `. ${G.condName(G.era(), L.cond)}` : '')
+  if (S.w) alarm(); else {
   const total = Math.round(S.limit / TUNE.orbitTurns), ticks = $('#ticks')
   if (ticks.children.length !== total) ticks.replaceChildren(...Array.from({ length: total }, () => el('i')))
   ;[...ticks.children].forEach((t, i) => t.style.setProperty('--f', Math.max(0, Math.min(100, ((i + 1) * TUNE.orbitTurns - S.time) / TUNE.orbitTurns * 100)) + '%'))
   const left = Math.max(0, S.limit - S.time)
   $('#clock-t').textContent = S.launch ? `Launch in ${S.launch}` : `${(left / TUNE.orbitTurns).toFixed(1)} orbits left`
+  }
   const bar = (q, v, m, t) => { $(q + ' i').style.width = Math.max(0, Math.min(100, v / m * 100)) + '%'; $(q + ' span').textContent = t }
   bar('.hp', p.hp, p.mhp, `Health ${Math.ceil(p.hp)}/${p.mhp}`)
   bar('.en', p.en, p.men, `Energy ${Math.floor(p.en)}/${p.men}`)
@@ -375,23 +384,37 @@ function refresh() {
   const st = [['Armor', G.ac()], ['Evade', G.ev()], ['Stealth', G.stealth().toFixed(1)], ['Melee', Math.round(G.meleeDmg())], ['Gun', p.g === 'none' ? 0 : Math.round(G.gunDmg())], ['Cells', p.items.cells || 0]]
   $('#stats').replaceChildren(...st.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))))
   $('#stats').append(...['w', 'g', 's'].map(q => el('div', { className: 'wide', textContent: p[q] === 'none' ? 'No gun yet' : `${G.letter(p[q])}) ${GEAR[p[q]].n}` })))
-  const bad = !G.safeAir(), state = [p.cloak > 0 && 'Cloaked', p.slow > 0 && 'Slowed', p.poison > 0 && 'Poisoned', p.burn > 0 && 'Burning', p.seal > 0 && 'Holding your breath',
+  const bad = !G.safeAir(), state = [S.w && G.warned().has(p.y * L.w + p.x) && 'On a marked square', S.w && G.burning(p) && 'Standing in fire', p.cloak > 0 && 'Cloaked', p.slow > 0 && 'Slowed', p.poison > 0 && 'Poisoned', p.burn > 0 && 'Burning', p.seal > 0 && 'Holding your breath',
     G.gas('fuel', p) >= 1 && 'In fuel gas', G.gas('co2', p) >= 2 && (bad ? 'Choking on CO2' : 'In CO2'), G.gas('thin', p) >= 2 && (bad ? 'No air' : 'In thin air'), G.gas('o2', p) >= 2 && 'In oxygen',
     L.feats.some(f => f.k === 'leak' && cheb(f, p) <= 2 && G.clear(f, p)) && 'Taking radiation', L.raid && !L.taken && `Raid in ${Math.max(0, Math.ceil(L.raid - S.time))} turns`, L.cond === 'raid' && !L.raid && !L.taken && G.era() && !S.levels[G.era() + ':2'] && 'Raid clock: 150 turns, starting on the next level', p.rad >= 1 && `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}`].filter(Boolean)
   $('#state').textContent = state.join(', ')
-  $('#state').classList.toggle('bad', state.some(t => ['Poisoned', 'Burning', 'Choking on CO2', 'No air', 'In fuel gas', 'Taking radiation'].includes(t)))
+  $('#state').classList.toggle('bad', state.some(t => ['On a marked square', 'Standing in fire', 'Poisoned', 'Burning', 'Choking on CO2', 'No air', 'In fuel gas', 'Taking radiation'].includes(t)))
   const lvl = $('#lvl'); lvl.replaceChildren()
   if (L.pool) lvl.append(...(L.paid ? ['Level cleared, full credit taken.'] : ['Level XP: ', el('b', { textContent: L.got }), ` of ${L.pool}. The rest is yours when you get past them.`]))
-  lvl.append(el('div', { textContent: `Parts: ${S.parts.length ? S.parts.map(e => ERAS[e].part).join(', ') : 'none yet'} (${S.parts.length} of 3)` }))
+  lvl.append(el('div', { textContent: S.w ? `Warrants served: ${S.parts.length} of 3.${S.w.tro.length ? ` Trophies: ${S.w.tro.map(k => WAR.TROPHY[k].n).join(', ')}.` : ''}` : `Parts: ${S.parts.length ? S.parts.map(e => ERAS[e].part).join(', ') : 'none yet'} (${S.parts.length} of 3)` }))
   const list = L.mons.filter(m => G.sees(m)).sort((a, b) => 'hfn'.indexOf(a.disp) - 'hfn'.indexOf(b.disp) || cheb(a, p) - cheb(b, p)).slice(0, 9)
   $('#near').replaceChildren(...list.map(m => {
-    const b = el('button', { onclick: () => { target = target === m.id ? 0 : m.id; refresh() }, className: m.id === target ? 'on' : '' }, icon(MON[m.k].t), el('span', { className: m.disp, textContent: MON[m.k].n }), el('small', { textContent: mood(m) }))
+    const b = el('button', { onclick: () => { target = target === m.id ? 0 : m.id; refresh() }, className: m.id === target ? 'on' : '' }, icon(MON[m.k].t), el('span', { className: m.disp, textContent: G.def(m).n }), el('small', { textContent: mood(m) }))
     return b
   }))
   const log = $('#log'), newest = S.log
   log.replaceChildren(...newest.slice(-40).map(l => el('p', { className: l.k + (l.t < S.time - 3 ? ' old' : ''), textContent: l.m })))
   log.scrollTop = log.scrollHeight
+  const boss = S.w && G.boss, bar_ = $('#boss')
+  bar_.hidden = !boss; $('#view').classList.toggle('boss', !!boss)
+  if (boss) {
+    const d = G.def(boss), ph = boss.ph || 0
+    bar_.children[0].textContent = `${cap(d.n)}${boss.stun > 0 ? ' (stunned)' : ''}`; bar_.querySelector('u').style.width = Math.max(0, boss.hp / boss.mhp * 100) + '%'
+    bar_.dataset.name = d.n; bar_.dataset.tip = `${WAR.BOSS[boss.k].brief} Health ${Math.max(0, Math.ceil(boss.hp))} of ${boss.mhp}. It changes its ways at two thirds and at one third, the notches on the bar${ph ? `, and has done so ${ph === 1 ? 'once' : 'twice'}` : ''}. Freezing or stunning it cancels whatever it has marked.`
+  }
   acts(); mini(); draw()
+}
+// The boss mode has an alert in place of the orbit clock.
+function alarm() {
+  const w = G.S.w, max = WAR.WT.alertMax, ticks = $('#ticks'), n = G.calm()
+  if (ticks.children.length !== max) ticks.replaceChildren(...Array.from({ length: max }, () => el('i')))
+  ;[...ticks.children].forEach((t, i) => t.style.setProperty('--f', (i < w.alert ? 100 : i === w.alert ? G.heat() * 100 : 0) + '%'))
+  $('#clock-t').textContent = `Alert ${w.alert} of ${max}, ${isFinite(n) ? (w.alert >= max ? 'patrol in ' : 'rises in ') + Math.ceil(n) : 'holding'}`
 }
 function mood(m) {
   const hurt = m.hp < m.mhp ? `, ${Math.max(1, Math.round(m.hp / m.mhp * 100))}% health` : ''
@@ -411,7 +434,7 @@ function acts() {
   const set = (a, t, hot, off) => { const b = $(`#acts [data-a=${a}]`); b.children[0].textContent = t; b.classList.toggle('hot', !!hot); b.setAttribute('aria-disabled', !!off) }
   const f = G.feat(p.x, p.y), here = f && usable(f) && !pointless(f)
   $('#acts [data-a=back]').hidden = !(f && f.k === 'back' && !G.L.taken)
-  const verb = { next: G.era() ? 'Go deeper' : 'Take the lift', back: 'Enter the rift', gate: 'Use the gate', part: 'Take the part', term: 'Use the terminal', tank: 'Open the valve', node: 'Change the past', hatch: 'Open the hatch', shuttle: 'Launch' }
+  const verb = { grave: 'Break the seal', next: G.S.w ? 'Go onward' : G.era() ? 'Go deeper' : 'Take the lift', back: 'Enter the rift', gate: 'Use the gate', part: 'Take the part', term: 'Use the terminal', tank: 'Open the valve', node: 'Change the past', hatch: 'Open the hatch', shuttle: 'Launch' }
   set('go', here ? verb[f.k] : 'Onward', here || G.L.taken)
   set('fire', p.g === 'none' ? 'No gun' : `Shoot (${p.items.cells || 0})`, 0, p.g === 'none' || !p.items.cells)
   set('ability', G.cls.ab.n, 0, p.en < G.cls.ab.c)
@@ -432,11 +455,11 @@ function about(b) {
   if (i) return [`${ITEM[i].n} × ${p.items[i] || 0}`, ITEM[i].d, k]
   const f = G.feat(p.x, p.y), here = f && usable(f) && !pointless(f), { ab, air } = G.cls
   const d = {
-    explore: 'Heals you up if nothing is near, then walks to the nearest place you have not seen. Exploring is optional: it finds gear and supplies and recharges your energy, but the clock keeps running. Stops when something appears.',
+    explore: `Heals you up if nothing is near, then walks to the nearest place you have not seen. Exploring is optional: it finds gear and supplies and recharges your energy, but ${G.S.w ? 'the alert keeps rising' : 'the clock keeps running'}. Stops when something appears.`,
     go: here ? 'Uses what you are standing on.' : 'Walks to your goal, looking for it first if you have not seen it yet. Uses it if you are standing on it.', back: 'Returns the way you came.',
     hack: 'Tries the lock on the vault door beside you. The odds are shown first.', fight: 'Hits the nearest hostile creature, or walks toward it if it is out of reach.',
     fire: p.g === 'none' ? 'You have no gun yet. There is one on Deck 2.' : `Shoots your target, or the nearest hostile creature. Uses one cell. You have ${p.items.cells || 0}.`,
-    ability: `${ab.c} energy. ${ab.d}`, air: `${air.c} energy. ${air.d}`, close: 'Shuts the open door beside you, which holds gas in or out.', rest: 'Waits until you are healed, or something finds you. Orbits keep passing. Energy comes back mostly from exploring.',
+    ability: `${ab.c} energy. ${ab.d}`, air: `${air.c} energy. ${air.d}`, close: 'Shuts the open door beside you, which holds gas in or out.', rest: `Waits until you are healed, or something finds you. ${G.S.w ? 'The alert keeps rising, except in a boss room.' : 'Orbits keep passing.'} Energy comes back mostly from exploring.`,
     wait: 'Lets one turn pass where you stand.', rig: 'Draws on the machinery beside you. Each kind works once on each deck.',
     rewind: `Takes back your last ${TUNE.rewindTurns} turns, even your death. You have ${G.S.rewinds}. An echo of you will come looking.`, pack: 'Your gear and supplies. Lit up when something in your pack is better than what you have on.',
     map: 'The whole level so far. Pick a place on it to walk there.', settings: 'Volume for music and sound effects, and screen shake.', codex: 'What you have learned about every creature you have met.', help: 'How to play, and every key.', quit: 'Saves this run and goes back to the title. You can continue it later.',
@@ -446,6 +469,8 @@ function about(b) {
 // The same for the panel: the clock, the bars and each number.
 function panel(b) {
   const p = G.p, S = G.S, left = Math.max(0, S.limit - S.time)
+  if (b.id === 'clock' && S.w) return ['Alert', `This mode has no orbit clock. Instead, staying on a level raises the alert: ${WAR.WT.grace} quiet turns, then a step every ${WAR.WT.alertTurns}. Each step brings a patrol in behind you, puts more hostiles on every level after this one and more guards beside the next boss. It tops out at ${WAR.WT.alertMax}, and serving a warrant takes two steps off. It does not rise in a boss room.${isFinite(G.calm()) ? ` Next step in ${Math.ceil(G.calm())} turns.` : ''}`]
+  if (b.id === 'lvl' && S.w) return ['Level XP, warrants and trophies', 'Each level holds a set amount of XP. You earn it by killing creatures or by getting past them: leave the level and everything still alive pays in full. Serve all three warrants to win. Each one served lets you keep one trophy for the rest of the run.' + S.w.tro.map(k => ` ${WAR.TROPHY[k].n}: ${WAR.TROPHY[k].d}`).join('')]
   if (b.id === 'clock') return ['Orbits', `Your clock. Kestrel burns up when the last orbit ends, and one orbit is ${TUNE.orbitTurns} turns. Everything spends it: walking, resting, and the time you are away in the past. A full heal from near death costs almost half an orbit. Launch the shuttle before it runs out. You have ${Math.ceil(left)} turns left.`]
   if (b.id === 'lvl') return ['Level XP and parts', 'Each level holds a set amount of XP. You earn it by killing creatures or by getting past them: leave the level and everything still alive pays in full. Any three parts from the past will fly the shuttle.']
   if (b.matches('.hp')) return ['Health', 'You die at zero. It comes back slowly by itself, so rest (5) when nothing is hunting you. Stims and oxygen bring it back faster.']
@@ -466,7 +491,7 @@ function explain(b) {
   t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.offsetWidth / 2, innerWidth - t.offsetWidth - 8)) + 'px'
   t.style.top = (r.top - t.offsetHeight - 8 < 8 ? Math.min(innerHeight - t.offsetHeight - 8, r.bottom + 8) : r.top - t.offsetHeight - 8) + 'px'
 }
-for (const [bar, pick] of [[$('#acts'), '#acts button'], [dlg, '.inv button[data-tip]'], [$('#side'), '#clock, #bars .bar, #stats div, #lvl']]) {
+for (const [bar, pick] of [[$('#acts'), '#acts button'], [dlg, '.inv button[data-tip]'], [$('#side'), '#clock, #bars .bar, #stats div, #lvl'], [$('#boss'), '#boss']]) {
   const over = e => G && e.target.closest(pick)
   let hold = null, held = false, from = null
   const drop = () => { clearTimeout(hold); hold = null }
@@ -489,7 +514,7 @@ for (const [bar, pick] of [[$('#acts'), '#acts button'], [dlg, '.inv button[data
   // Lifting a finger that was asking a question should not also press the button.
   bar.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault() } }, true)
 }
-addEventListener('pointerdown', e => { if (!e.target.closest('#acts button, .inv button[data-tip], #clock, #bars .bar, #stats div, #lvl')) explain() }, true)
+addEventListener('pointerdown', e => { if (!e.target.closest('#acts button, .inv button[data-tip], #clock, #bars .bar, #stats div, #lvl, #boss')) explain() }, true)
 function settings() {
   const row = (name, note, on, flip, now, slide) => {
     const say = el('output', { textContent: now === undefined ? '' : now + '%' }), box = el('input', { type: 'checkbox', checked: on, onchange: () => flip(box.checked) }), id = 'set-' + name.split(' ')[0].toLowerCase()
@@ -582,6 +607,15 @@ function frame(now) {
   }
   const vis = o => G.vis[o.y * L.w + o.x], known = o => L.seen[o.y * L.w + o.x]
   for (const f of L.feats) if (known(f)) feature(f, ox + f.x * s, oy + f.y * s, s, now)
+  // burning ground, and the squares a boss has marked, with the moves left before they are hit
+  if (L.fire) for (const i in L.fire) if (L.fire[i] > G.S.time && G.vis[i]) tile(cx, from(ART.fire, (i % 7) + Math.floor(now / 140)), ox + (i % L.w) * s, oy + Math.floor(i / L.w) * s, s)
+  if (L.tele && L.tele.length) for (const [i, t] of G.warned()) {
+    if (!L.seen[i]) continue
+    const px = ox + (i % L.w) * s, py = oy + Math.floor(i / L.w) * s, beat = calm ? .5 : .5 + Math.sin(now / (t.left <= 1 ? 90 : 220)) * .5
+    cx.fillStyle = `rgba(255,${t.left <= 1 ? 60 : 150},40,${.2 + beat * .22})`; cx.fillRect(px + 1, py + 1, s - 2, s - 2)
+    cx.strokeStyle = t.left <= 1 ? '#ff5a3a' : '#ffb35a'; cx.lineWidth = 2; cx.strokeRect(px + 2, py + 2, s - 4, s - 4)
+    label(String(t.left), px + s / 2, py + s * .66, '#fff', s * .46)
+  }
   for (const it of L.items) if (known(it)) tile(cx, it.gear ? GEAR[it.gear].t : ITEM[it.k].t, ox + it.x * s + s * .1, oy + it.y * s + s * .1, s * .8)
   // what is in the air, thicker where there is more of it
   for (const k in L.air || {}) for (const i in L.air[k]) {
@@ -597,7 +631,7 @@ function frame(now) {
   for (const m of L.mons) {
     const scan = L.scan > G.S.time || G.senses(m)
     if (!vis(m) && !scan) { pos.delete(m.id); continue }
-    const q = drawAt(m.id, m), def = MON[m.k]
+    const q = drawAt(m.id, m), def = G.def(m)
     let px = ox + q.x * s, py = oy + q.y * s
     const l = fx.find(f => f.k === 'lunge' && f.id === m.id && now - f.t < 150)
     if (l) { const k = Math.sin((now - l.t) / 150 * Math.PI) * .4; px += (l.x - m.x) * s * k; py += (l.y - m.y) * s * k }
@@ -646,6 +680,7 @@ function feature(f, x, y, s, now) {
   if (f.k === 'tank') return tile(cx, f.open ? ART.tank.open : ART.tank[f.gas], x, y, s)
   if (f.k === 'leak') { halo('#9dff5a', 1.9); return tile(cx, ART.leak, x, y, s) }
   if (f.k === 'seep') return tile(cx, ART.seep, x, y, s)
+  if (f.k === 'grave') { const live = !f.done && G.boss; if (live && G.warned().has(f.y * G.L.w + f.x)) halo('#ffe066', 1.2); cx.globalAlpha = live ? 1 : .4; tile(cx, 'dngn/vaults/necropolis_gravestone_0', x, y, s); cx.globalAlpha = 1; return }
   if (f.k === 'part') { tile(cx, ART.dais, x, y, s); if (!G.L.taken) { halo(ERAS[G.era()].hue, 1.3); tile(cx, ERAS[G.era()].pt, x + s * .15, y - s * .12 + Math.sin(now / 500) * s * .05, s * .7) } return }
   if (f.k === 'hatch') return tile(cx, G.S.parts.length >= 3 ? ART.hatchOpen : ART.hatchShut, x, y, s)
   if (f.k === 'gate') {
@@ -753,13 +788,19 @@ function tip(e, touch) {
   const m = G.mon(c.x, c.y), f = G.feat(c.x, c.y), it = L.items.find(o => o.x === c.x && o.y === c.y)
   t.replaceChildren()
   const air = G.vis[i] && Object.keys(GASES).filter(k => G.gas(k, c) >= 1).map(k => el('div', { className: 'gas', textContent: `${GASES[k].n}: ${GASES[k].d}` })) || []
+  if (G.S.w) {
+    const w = G.warned().get(i)
+    if (w) air.unshift(el('div', { className: 'gas', textContent: `${WAR.MARK[w.k].n}, in ${w.left} ${w.left === 1 ? 'move' : 'moves'}: ${WAR.MARK[w.k].d}` }))
+    if (G.vis[i] && G.burning(c)) air.unshift(el('div', { className: 'gas', textContent: 'Burning ground: hurts anything that ends its turn here. It goes out in a few turns.' }))
+  }
   if (c.x === G.p.x && c.y === G.p.y && touch && !f) t.append(el('b', { textContent: 'You' }), 'Tap here to wait a turn.')
   else if (m && G.sees(m)) {
     const d = G.def(m), st = G.stats(m.k, L.danger)
     const o = Math.round(100 * G.odds(G.hitMelee(), st.ev)), h = Math.round(100 * G.odds(st.acc, G.ev()))
-    t.append(el('b', { className: m.disp, textContent: d.n }), el('div', { textContent: d.d }), el('em', { textContent: `${mood(m)}. ${MINDS[d.mind].n}: ${MINDS[d.mind].d} You hit it ${o}% of the time. It hits you ${h}%, for up to ${Math.round(st.dmg * 1.1)}.${d.terr && m.disp === 'n' ? ' Dislikes company within 2 tiles.' : ''}` }), ...(G.lineOf(m) ? [el('em', { textContent: ` One of ${KIN[G.lineOf(m)].n.toLowerCase()}.` })] : []))
+    t.append(el('b', { className: m.disp, textContent: d.n }), el('div', { textContent: d.d }), el('em', { textContent: `${mood(m)}. ${MINDS[d.mind].n}: ${MINDS[d.mind].d} You hit it ${o}% of the time. It hits you ${h}%, for up to ${Math.round(st.dmg * 1.1)}.${d.terr && m.disp === 'n' ? ' Dislikes company within 2 tiles.' : ''}${m.boss ? ' ' + WAR.BOSS[m.k].brief : ''}` }), ...(G.lineOf(m) ? [el('em', { textContent: ` One of ${KIN[G.lineOf(m)].n.toLowerCase()}.` })] : []))
   } else if (f) {
-    const text = { back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Something here can go two ways. Either one changes the present, at a price.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'],
+    const text = { grave: f.done ? ['A sealed grave', 'You broke its seal. Nothing will climb out of it.'] : G.boss ? ['A grave', 'The Buried King can raise one of the shrouded dead from it. Stand on it and break the seal to close it for good.'] : ['A grave', 'Quiet now. There is nothing to do here.'],
+      back: L.taken ? ['The rift', 'Takes you and the part back to Kestrel.'] : ['The way back', 'Leads where you came from.'], next: ['The way onward', 'Leaving pays full XP for everything still alive here.'], gate: ['The Chronogate', 'Six places in the past. Pick one.'], hatch: ['Docking hatch', 'Opens with three parts.'], node: ['A loose moment', f.done ? 'You have already changed this.' : 'Something here can go two ways. Either one changes the present, at a price.'], part: ['The part you came for', 'Taking it wakes the level.'], shuttle: ['The shuttle', 'Fit the parts, then stay within two tiles until it launches.'], start: ['Sealed stairs', 'Nothing down there any more.'],
       term: ['Terminal', f.bad >= 2 ? 'Locked out.' : 'Stand on it to hack it. Two mistakes raise the alarm.'], leak: ['Radiation leak', `Doses you within 2 tiles. Every ${TUNE.mutateAt} points mutates you, for better or worse.`],
       tank: f.open ? ['Empty tank', 'Nothing left in it.'] : [`${GASES[f.gas].n} tank`, `${GASES[f.gas].d} Stand on it to open the valve, or shoot at something beside it.`], seep: ['A seep', `${GASES[f.gas].n} leaks out of here every few turns.`] }[f.k]
     t.append(el('b', { textContent: text[0] }), text[1])
@@ -893,6 +934,20 @@ function gift() {
   const q = G.S.prompt
   show(true, el('h2', { textContent: `The ${q.who} offers you one thing` }), el('p', { textContent: 'Take your pick.' }), el('div', { className: 'opts' }, ...q.opts.map((o, i) => opt(icon(o.gear ? GEAR[o.gear].t : ITEM[o.k].t), o.gear ? GEAR[o.gear].n : `${o.n > 1 ? o.n + ' × ' : ''}${ITEM[o.k].n}`, o.gear ? gearText(o.gear) : ITEM[o.k].d, () => { G.choose(i); dlg.close(); did(true); map.focus() }))))
 }
+function route() {
+  const q = G.S.prompt, pick = i => () => { G.choose(i); dlg.close(); did(true); map.focus() }
+  show(true, el('h2', { textContent: `${G.routeText(q.opts[0]).place}: choose a door` }), el('p', { textContent: 'Each door leads to a different level, and you only see one of them. What is behind it is shown, and so is anything unusual about the level.' }),
+    el('div', { className: 'opts big' }, ...q.opts.map((o, i) => {
+      const t = G.routeText(o), b = opt(null, t.n, t.d, pick(i))
+      b.append(t.cond ? el('span', { className: 'cond' }, el('strong', { textContent: t.cond.n + '. ' }), el('i', { className: 'f', textContent: t.cond.up + ' ' }), el('i', { className: 'h', textContent: t.cond.down })) : el('span', { className: 'cond', textContent: 'No special conditions.' }))
+      return b
+    })))
+}
+function trophy() {
+  const q = G.S.prompt, d = WAR.BOSS[q.boss].def
+  show(true, el('h2', { textContent: 'The warrant is served' }), el('p', { textContent: `Take one thing from ${the(d)}. It stays with you for the rest of this run.` }),
+    el('div', { className: 'opts' }, ...q.opts.map((k, i) => opt(icon(d.t), WAR.TROPHY[k].n, WAR.TROPHY[k].d, () => { G.choose(i); dlg.close(); did(true); map.focus() }))))
+}
 function perk() {
   show(true, el('h2', { textContent: `Level ${G.p.xl}` }), el('p', { textContent: 'Choose what you have learned.' }), el('div', { className: 'opts' }, ...G.perkChoices().map(k => opt(null, PERKS[k].n, PERKS[k].d, () => { G.takePerk(k); dlg.close(); did(true); map.focus() }))))
 }
@@ -1020,6 +1075,7 @@ function kinNews(f) {
 function aboutYou() {
   const p = G.p, S = G.S, perks = Object.entries(p.perks), past = S.changes.map(changed), muts = Object.entries(p.mut)
   return [el('ul', {}, el('li', { textContent: `${G.cls.ab.n}: ${G.cls.ab.d}` }), el('li', { textContent: `${G.cls.air.n}: ${G.cls.air.d}` }), el('li', { textContent: `Rewinds × ${S.rewinds}. Each takes back your last ${TUNE.rewindTurns} turns.` }), ...perks.map(([k, n]) => el('li', { textContent: `${PERKS[k].n}${n > 1 ? ' ×' + n : ''}: ${PERKS[k].d}` }))),
+    ...(S.w ? [el('h3', { textContent: 'Trophies' }), S.w.tro.length ? el('ul', { className: 'bent' }, ...S.w.tro.map(k => el('li', {}, el('b', { textContent: WAR.TROPHY[k].n }), el('span', { className: 'f', textContent: WAR.TROPHY[k].d })))) : el('p', { textContent: 'None yet. Each warrant you serve lets you keep one of three.' })] : []),
     el('h3', { textContent: 'Mutations' }), el('p', { textContent: `Radiation ${Math.floor(p.rad)} of ${TUNE.mutateAt}. Leaks, the Chronogate and rewinding all add to it. At ${TUNE.mutateAt} it changes you once and starts again.${muts.length ? '' : ' Nothing has changed yet.'}` }),
     ...(muts.length ? [el('ul', { className: 'bent' }, ...muts.map(([k, n]) => el('li', {}, el('b', { textContent: MUTATIONS[k].n + (n > 1 ? ' ×' + n : '') }), el('span', { className: MUTATIONS[k].up ? 'f' : 'h', textContent: MUTATIONS[k].d }))))] : []),
     el('h3', { textContent: 'Who remembers you' }), el('p', { textContent: 'What you do to these three lines in one past, their descendants know in every later one. Talking and feeding count for a little, killing and changed moments for a lot.' }),
@@ -1035,7 +1091,17 @@ function equipMenu() {
 }
 function help() {
   const keys = [['Move', 'arrows, numpad, hjklyubn'], ['Run', 'shift and a direction'], ['Heal up, then explore', 'o'], ['Go onward, use', '> or G'], ['Go back', '<'], ['Attack nearest', 'Tab or v'], ['Shoot nearest', 'f or p'], ['Attack that way', 'ctrl and an arrow'], ['Abilities', 'a'], ['Rewind', 'z'], ['Take a stim, cloak or iodine', 'q'], ['Run a device', 'r'], ['Use a gadget', 'V'], ['Rest', '5'], ['Skip a turn', 's or .'], ['Use the machine beside you', 'E'], ['Inventory', 'i'], ['Equip', 'e, w or W'], ['About you', 'A or @'], ['Close a door', 'C'], ['Look around', 'x'], ['Map', 'X'], ['Codex', '\\'], ['Messages', '_ or ctrl p'], ['Save and quit', 'S'], ['This list', '?']]
-  show(false, el('h2', { textContent: 'How to play' }),
+  const W = WAR && WAR.WT, warrant = !WAR ? [] : [el('h3', { textContent: 'Warrant, the boss mode' }), el('ul', {}, ...[
+    'Three acts. Each is two short levels and then the one the warrant names. Serve all three warrants to win. Which boss comes first changes with the seed.',
+    `There is no orbit clock. Staying on a level raises the alert instead: ${W.grace} quiet turns, then a step every ${W.alertTurns}. Each step brings a patrol in behind you, puts more hostiles on every level after and more guards beside the next boss. Serving a warrant takes two steps off.`,
+    'A boss marks the squares it is about to hit, with a count on them. Each move you make takes one off the count. Be off them before it runs out. Hover over a marked square, or press and hold it, to see what is coming.',
+    'Freezing or stunning a boss cancels whatever it has marked. Every boss changes its ways at two thirds and at one third of its health, shown as notches on its bar.',
+    'Between levels you choose a door. Each shows what is behind it: an armory, a medic, a vault or a hot zone, and any condition on that level.',
+    `A served warrant gives back ${Math.round(W.mend * 100)}% of your health and lets you keep one of that boss’s three trophies for the rest of the run.`,
+    `Everyone is issued a pistol and ${W.cells} power cells. Nothing carries over between runs.`,
+    'Everything else works as it does in the escape game: rings, XP for getting past things, terminals, gas, rewinds and the rest.',
+  ].map(t => el('li', { textContent: t })))]
+  show(false, el('h2', { textContent: 'How to play' }), ...(G && G.S.w ? warrant : []), ...(G && G.S.w ? [el('h3', { textContent: 'The escape game' })] : []),
     el('ul', {}, ...[
       'Reach the Chronogate on Deck 3. Go into the past and bring back any three parts. Then open the docking hatch, reach the shuttle and stay beside it until it launches.',
       'Each past is two levels deep. When you take the part, the way you came in becomes a rift home. Run for it.',
@@ -1056,7 +1122,7 @@ function help() {
       'Hover over anything to inspect it, buttons included. On a touch screen, press and hold.',
       'Sound effects are on and music is off to begin with. Settings has a switch and a volume for each.',
       'Rewind takes back your last 8 turns, even your death, but an echo of you will come looking.',
-    ].map(t => el('li', { textContent: t }))),
+    ].map(t => el('li', { textContent: t }))), ...(G && G.S.w ? [] : warrant),
     el('h3', { textContent: 'Keys' }), el('p', { textContent: 'These match Dungeon Crawl Stone Soup. The buttons under the map do the same things.' }), el('div', { className: 'keys' }, ...keys.map(([a, b]) => el('div', {}, el('span', { textContent: a }), el('kbd', { textContent: b })))),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
@@ -1065,11 +1131,11 @@ function over() {
   const S = G.S, o = S.over
   o.shown = 1
   const undo = o.k === 'dead' && G.canRewind()
-  const sum = el('div', { className: 'sum' }, ...[['Level', G.p.xl], ['Parts', S.parts.length + ' of 3'], ['Orbits left', Math.max(0, (S.limit - S.time) / TUNE.orbitTurns).toFixed(1)], ['Beaten', S.stats.kills], ['Slipped past', S.stats.bypassed], ['Left in peace', S.stats.spared]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a)))
+  const sum = el('div', { className: 'sum' }, ...[['Level', G.p.xl], S.w ? ['Warrants', S.parts.length + ' of 3'] : ['Parts', S.parts.length + ' of 3'], S.w ? ['Turns', Math.floor(S.time)] : ['Orbits left', Math.max(0, (S.limit - S.time) / TUNE.orbitTurns).toFixed(1)], ['Beaten', S.stats.kills], ['Slipped past', S.stats.bypassed], ['Left in peace', S.stats.spared]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a)))
   const final = () => {
-    const r = store.get('record', { runs: 0, wins: 0 }), h = entry()
+    const key = S.w ? 'record-w' : 'record', r = store.get(key, { runs: 0, wins: 0 }), h = entry()
     r.runs++; if (o.k === 'won') r.wins++
-    store.set('record', r); store.del('save')
+    store.set(key, r); store.del('save')
     if (sharing()) store.set('unsent', [h.rid, ...store.get('unsent', [])].slice(0, 5))
     // Older runs keep their result but drop their report, so the list stays small.
     store.set('history', [h, ...store.get('history', [])].slice(0, 300).map((q, i) => { if (i >= LOGS && q.log) { const { log, ...keep } = q; q = keep } if (i < REPORTS) return q; const { rep, last, kit, log, ...rest } = q; return rest }))
@@ -1086,7 +1152,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-24.7'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-24.8'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {
@@ -1096,8 +1162,9 @@ function morgue(h) {
   const names = o => tally(o).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'
   const pad = (t, w) => (t + ' '.repeat(w)).slice(0, Math.max(w, String(t).length))
   add(`The Tenth Orbit, run log (build ${h.build || 'before logs carried one'})`, 'https://dxedge.net/tenth-orbit/', `Ended ${new Date(h.d).toLocaleString('en-US')}`, '')
-  add(`${c.n}, level ${h.xl}. ${{ won: 'Escaped Kestrel.', dead: `Died: killed by ${h.by} at ${h.n}.`, burn: `Burned up with Kestrel, at ${h.n}.` }[h.k]}`)
-  add(`Timeline: ${line(h)}${h.mode !== 'fixed' ? `, seed ${h.seed}` : ''}`, `Turn ${h.time} of ${h.limit}, ${orbits(Math.max(0, h.limit - h.time))} orbits left.`, `Parts: ${h.parts.length} of 3${h.parts.length ? ' (' + h.parts.map(e => ERAS[e].part).join(', ') + ')' : ''}`)
+  add(`${c.n}, level ${h.xl}. ${{ won: isW(h) ? 'Served all three warrants.' : 'Escaped Kestrel.', dead: `Died: killed by ${h.by} at ${h.n}.`, burn: `Burned up with Kestrel, at ${h.n}.` }[h.k]}`)
+  if (isW(h)) add(`Mode: Warrant, seed ${h.seed}`, `Turn ${h.time}.`, `Warrants served: ${h.parts.length} of 3${h.parts.length ? ' (' + h.parts.map(quarry).join(', ') + ')' : ''}`, `Trophies: ${(q && q.tro || []).map(k => WAR.TROPHY[k] ? WAR.TROPHY[k].n : k).join(', ') || 'none'}`)
+  else add(`Timeline: ${line(h)}${h.mode !== 'fixed' ? `, seed ${h.seed}` : ''}`, `Turn ${h.time} of ${h.limit}, ${orbits(Math.max(0, h.limit - h.time))} orbits left.`, `Parts: ${h.parts.length} of 3${h.parts.length ? ' (' + h.parts.map(e => ERAS[e].part).join(', ') + ')' : ''}`)
   if (q) {
     head('Character')
     add(`Health ${q.hp}/${q.mhp}  Energy ${q.en}/${q.men}  Radiation ${q.rad}/${TUNE.mutateAt}  Rewinds unused ${q.rewinds}`)
@@ -1119,8 +1186,8 @@ function morgue(h) {
   if (h.rep) {
     const hurt = tally(r.hurt).filter(x => x[1] >= 1), turn = turning(h), w = r.why || {}
     if (hurt.length) { head(`Where your health went (${Math.round(total(r.hurt))} lost in all)`); for (const [k, v] of hurt) add(`${pad(Math.round(v), 5)} ${cap(k)}`) }
-    head('Where your orbits went'); for (const [k, v] of tally(r.place)) add(`${pad(orbits(v), 5)} ${k}`)
-    add(`Standing still: ${orbits(r.idle)} orbits (${Math.round(r.idle)} turns). Healing before exploring ${Math.round(w.heal || 0)}, resting ${Math.round(w.rest || 0)}, waiting for bad air ${Math.round(w.air || 0)}, skipped turns ${Math.round(r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0))}.`)
+    head(isW(h) ? 'Where your turns went' : 'Where your orbits went'); for (const [k, v] of tally(r.place)) add(`${pad(isW(h) ? Math.round(v) : orbits(v), 5)} ${k}`)
+    add(`Standing still: ${isW(h) ? '' : orbits(r.idle) + ' orbits ('}${Math.round(r.idle)} turns${isW(h) ? '' : ')'}. Healing before exploring ${Math.round(w.heal || 0)}, resting ${Math.round(w.rest || 0)}, waiting for bad air ${Math.round(w.air || 0)}, skipped turns ${Math.round(r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0))}.`)
     if (r.path) { head('Route'); for (const s of r.path) add(`${pad('turn ' + s.t, 10)} ${s.n}`) }
     if (r.marks.length) { head('Key moments'); for (const m of r.marks) add(`${pad('turn ' + m.t, 10)} ${m.m}`) }
     if (turn) { head('Turning point'); add(turn) }
@@ -1134,18 +1201,20 @@ function saveLog(h) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
 }
 const cap = t => t[0].toUpperCase() + t.slice(1)
+const quarry = e => { const b = WAR && Object.values(WAR.BOSS).find(b => b.era === e); return b ? b.def.n : e }
+const SERVED = n => n === 0 ? 'No warrants served' : `${n} of 3 warrants served`
 const PARTS = n => n === 0 ? 'No parts' : n === 1 ? '1 part' : `${n} parts`
-const outcome = h => h.k === 'won' ? 'Escaped' : PARTS(h.parts.length)
+const outcome = h => isW(h) ? (h.k === 'won' ? 'All three warrants served' : SERVED(h.parts.length)) : h.k === 'won' ? 'Escaped' : PARTS(h.parts.length)
 const rank = (a, b) => (b.k === 'won') - (a.k === 'won') || b.parts.length - a.parts.length || b.xl - a.xl
-const line = h => h.daily ? `Daily, ${day(h.daily + 'T12:00')}` : h.mode === 'fixed' ? 'Fixed' : 'Shifting'
+const line = h => isW(h) ? 'Warrant' : h.daily ? `Daily, ${day(h.daily + 'T12:00')}` : h.mode === 'fixed' ? 'Fixed' : 'Shifting'
 const day = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const orbits = t => (t / TUNE.orbitTurns).toFixed(1)
 function entry() {   // everything a report needs, so that it can be read again later
   const S = G.S, o = S.over
-  return { d: Date.now(), rid: [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit(), log: S.log.map(l => [l.t, l.m]), build: BUILD }
+  return { d: Date.now(), rid: [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit(), log: S.log.map(l => [l.t, l.m]), build: BUILD }   // kit.tro: trophies, in the boss mode
 }
 // What you were carrying and what you had become, kept with the report.
-function kit() { const p = G.p; return { fin: { Armor: G.ac(), Evade: G.ev(), Stealth: +G.stealth().toFixed(2), Melee: Math.round(G.meleeDmg()), Gun: p.g === 'none' ? 0 : Math.round(G.gunDmg()) }, deeds: G.S.deeds || {}, on: [p.w, p.g, p.s], pack: [...p.pack], items: { ...p.items }, perks: { ...p.perks }, mut: { ...p.mut }, hp: Math.max(0, Math.ceil(p.hp)), mhp: p.mhp, en: Math.floor(p.en), men: p.men, rad: Math.floor(p.rad), rewinds: G.S.rewinds, changes: [...G.S.changes] } }
+function kit() { const p = G.p; return { fin: { Armor: G.ac(), Evade: G.ev(), Stealth: +G.stealth().toFixed(2), Melee: Math.round(G.meleeDmg()), Gun: p.g === 'none' ? 0 : Math.round(G.gunDmg()) }, deeds: G.S.deeds || {}, on: [p.w, p.g, p.s], pack: [...p.pack], items: { ...p.items }, perks: { ...p.perks }, mut: { ...p.mut }, hp: Math.max(0, Math.ceil(p.hp)), mhp: p.mhp, en: Math.floor(p.en), men: p.men, rad: Math.floor(p.rad), rewinds: G.S.rewinds, changes: [...G.S.changes], ...(G.S.w ? { tro: [...G.S.w.tro] } : {}) } }
 function sheet(h, back) {
   const q = h.kit, c = CLASSES[h.cls], many = (o, T) => Object.entries(o).filter(([k]) => T[k])
   const gear = (k, note) => item('', icon(GEAR[k].t), GEAR[k].n, `${note}. ${GEAR[k].slot === 's' ? `Armor ${GEAR[k].ac}, evasion ${signed(GEAR[k].ev)}, stealth ×${GEAR[k].st}` : `Damage ${GEAR[k].dmg}, accuracy ${signed(GEAR[k].acc)}`}.`, 'long')
@@ -1156,6 +1225,7 @@ function sheet(h, back) {
     ...(q.pack.length ? [el('h3', { textContent: 'Spare gear you never put on' }), list(q.pack.map(k => gear(k, 'In your pack')))] : []),
     el('h3', { textContent: 'Supplies left unused' }), items.length ? list(items.map(([k, n]) => item('', icon(ITEM[k].t), `${n} × ${ITEM[k].n}`, ITEM[k].d, 'long'))) : el('p', { textContent: 'None. You used everything you had.' }),
     el('h3', { textContent: 'What you had learned' }), perks.length ? el('ul', { className: 'bent' }, ...perks.map(([k, n]) => el('li', {}, el('b', { textContent: PERKS[k].n + (n > 1 ? ' ×' + n : '') }), el('span', { textContent: PERKS[k].d })))) : el('p', { textContent: 'Nothing yet.' }),
+    ...(q.tro && q.tro.length ? [el('h3', { textContent: 'Trophies' }), el('ul', { className: 'bent' }, ...q.tro.filter(k => WAR.TROPHY[k]).map(k => el('li', {}, el('b', { textContent: WAR.TROPHY[k].n }), el('span', { className: 'f', textContent: WAR.TROPHY[k].d }))))] : []),
     ...(muts.length ? [el('h3', { textContent: 'Mutations' }), el('ul', { className: 'bent' }, ...muts.map(([k, n]) => el('li', {}, el('b', { textContent: MUTATIONS[k].n + (n > 1 ? ' ×' + n : '') }), el('span', { className: MUTATIONS[k].up ? 'f' : 'h', textContent: MUTATIONS[k].d }))))] : []),
     ...(past.length ? [el('h3', { textContent: 'What you changed in the past' }), el('ul', { className: 'bent' }, ...past.map(c => el('li', {}, el('b', { textContent: c.n }), el('span', { className: 'f', textContent: c.up }), ...(c.down ? [el('span', { className: 'h', textContent: c.down })] : []))))] : []),
     el('div', { className: 'row' }, btn('Back', back, 'go')))
@@ -1167,29 +1237,30 @@ function meters(rows, col, unit) {
 }
 const most = o => Object.entries(o).sort((a, b) => b[1] - a[1])
 function turning(h) {
-  const r = h.rep, left = t => `${orbits(h.limit - t)} orbits left`
+  const r = h.rep, left = t => isW(h) ? `on turn ${Math.floor(t)}` : `with ${orbits(h.limit - t)} orbits left`
   if (h.k === 'dead') {
     const since = most(r.since), all = since.reduce((a, b) => a + b[1], 0), t = h.time - r.ok.t
     if (!since.length) return null
-    return `You were last in good shape at ${r.ok.n}, with ${left(r.ok.t)}. In the ${t <= 1 ? 'turn' : t + ' turns'} after that you lost ${Math.round(all)} health, ${since.length > 1 ? `most of it (${Math.round(since[0][1])}) to` : 'all of it to'} ${/^(the|your) /.test(since[0][0]) ? since[0][0] : 'the ' + since[0][0]}.`
+    return `You were last in good shape at ${r.ok.n}, ${left(r.ok.t)}. In the ${t <= 1 ? 'turn' : t + ' turns'} after that you lost ${Math.round(all)} health, ${since.length > 1 ? `most of it (${Math.round(since[0][1])}) to` : 'all of it to'} ${/^(the|your) /.test(since[0][0]) ? since[0][0] : 'the ' + since[0][0]}.`
   }
   if (h.k === 'burn') { const [n, t] = most(r.place)[0]; return `The clock beat you. ${n} took the most time, ${orbits(t)} orbits, and you spent ${orbits(r.idle)} orbits resting or waiting overall.` }
-  return r.low.f < 1 ? `Your closest call was at ${r.low.n}, with ${left(r.low.t)}: ${r.low.by} took you down to ${Math.max(1, Math.round(r.low.f * 100))}% health.` : 'Nothing ever laid a hand on you.'
+  return r.low.f < 1 ? `Your closest call was at ${r.low.n}, ${left(r.low.t)}: ${r.low.by} took you down to ${Math.max(1, Math.round(r.low.f * 100))}% health.` : 'Nothing ever laid a hand on you.'
 }
 function report(h, fresh) {
   const r = h.rep
-  const head = { won: 'You made it out', dead: 'You died', burn: 'Kestrel burned up' }[h.k]
-  const text = { won: 'Kestrel falls without you. Three pasts are missing something, and none of them will ever know why.', dead: `Killed by ${h.by} at ${h.n}.`, burn: 'The last orbit ended with you still aboard.' }[h.k]
-  const sum = [['Level', h.xl], ['Parts', h.parts.length + ' of 3'], ['Orbits left', orbits(Math.max(0, h.limit - h.time))], ['Beaten', h.kills], ['Slipped past', h.bypassed], ['Left in peace', h.spared]]
+  const W = isW(h), span = W ? v => Math.round(v) : orbits
+  const head = { won: W ? 'All three warrants served' : 'You made it out', dead: 'You died', burn: 'Kestrel burned up' }[h.k]
+  const text = { won: W ? 'Three things that should not exist no longer do. Somebody else can do the paperwork.' : 'Kestrel falls without you. Three pasts are missing something, and none of them will ever know why.', dead: `Killed by ${h.by} at ${h.n}.`, burn: 'The last orbit ended with you still aboard.' }[h.k]
+  const sum = [['Level', h.xl], W ? ['Warrants', h.parts.length + ' of 3'] : ['Parts', h.parts.length + ' of 3'], W ? ['Turns', h.time] : ['Orbits left', orbits(Math.max(0, h.limit - h.time))], ['Beaten', h.kills], ['Slipped past', h.bypassed], ['Left in peace', h.spared]]
   const kids = [el('h2', { textContent: head }), el('p', { textContent: text }), el('div', { className: 'sum' }, ...sum.map(([a, b]) => el('div', {}, el('b', { textContent: b }), a)))]
   if (r) {
     const turn = turning(h), hurt = most(r.hurt).filter(x => x[1] >= 1), marks = r.marks
     if (r.late) kids.push(el('p', { textContent: 'This run began before reports existed, so the details below cover only the later part.' }))
     if (turn) kids.push(el('h3', { textContent: 'Turning point' }), el('p', { textContent: turn }))
     if (hurt.length) kids.push(el('h3', { textContent: 'Where your health went' }), meters([...hurt.slice(0, 5).map(([n, v]) => [cap(n), v]), ...(hurt.length > 5 ? [['Everything else', hurt.slice(5).reduce((a, b) => a + b[1], 0)]] : [])], 'var(--hp)', v => Math.round(v)))
-    kids.push(el('h3', { textContent: 'Where your orbits went' }), meters(most(r.place).filter((q, i) => !i || q[1] >= 20).slice(0, 8), 'var(--time)', orbits))
-    if (r.idle >= 20) { const w = r.why || {}, parts = [[w.heal, 'healing before exploring'], [w.rest, 'resting with 5'], [w.air, 'waiting for bad air to clear'], [r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0), 'skipping turns']].filter(q => q[0] >= 20).map(([t, n]) => `${orbits(t)} ${n}`); kids.push(el('p', { className: 'foot', textContent: `${orbits(r.idle)} of those orbits went on standing still${r.why && parts.length ? ': ' + parts.join(', ') : ''}.` })) }
-    if (marks.length) kids.push(el('h3', { textContent: 'Key moments' }), el('ul', { className: 'lines' }, ...marks.map(m => el('li', {}, el('time', { textContent: `${orbits(h.limit - m.t)} orbits left` }), m.m))))
+    kids.push(el('h3', { textContent: W ? 'Where your turns went' : 'Where your orbits went' }), meters(most(r.place).filter((q, i) => !i || q[1] >= 20).slice(0, 8), 'var(--time)', span))
+    if (r.idle >= 20) { const w = r.why || {}, parts = [[w.heal, 'healing before exploring'], [w.rest, 'resting with 5'], [w.air, 'waiting for bad air to clear'], [r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0), 'skipping turns']].filter(q => q[0] >= 20).map(([t, n]) => `${span(t)} ${n}`); kids.push(el('p', { className: 'foot', textContent: `${span(r.idle)} of those ${W ? 'turns' : 'orbits'} went on standing still${r.why && parts.length ? ': ' + parts.join(', ') : ''}.` })) }
+    if (marks.length) kids.push(el('h3', { textContent: 'Key moments' }), el('ul', { className: 'lines' }, ...marks.map(m => el('li', {}, el('time', { textContent: W ? `Turn ${Math.floor(m.t)}` : `${orbits(h.limit - m.t)} orbits left` }), m.m))))
     kids.push(el('h3', { textContent: 'Last moments' }), el('ul', { className: 'lines' }, ...h.last.map(m => el('li', { textContent: m }))))
   } else kids.push(el('p', { textContent: `Full reports are kept for your last ${REPORTS} runs.` }))
   const seeded = h.mode !== 'fixed'
@@ -1197,12 +1268,12 @@ function report(h, fresh) {
   kids.push(el('p', { className: 'foot', textContent: seeded ? `${line(h)}. ${CLASSES[h.cls].n}. Seed ${h.seed}.` : `Fixed timeline. ${CLASSES[h.cls].n}. The next run has exactly the same levels.` }))
   const row = [fresh ? btn('New run', () => { title(); dlg.close() }, 'go') : btn('Back', runs, 'go')]
   if (h.kit) row.push(btn('Inventory and character', () => sheet(h, () => report(h, fresh))))
-  if (seeded) row.push(
-    btn('Play this map again', () => { cls = h.cls; title(); useSeed(h.seed); dlg.close(); $('#start').focus() }),
+  if (seeded) row.push(...[
+    btn('Play this map again', () => { cls = h.cls; title(); useSeed(h.seed, W ? 'warrant' : 'shifting'); dlg.close(); $('#start').focus() }),
     btn('Copy map link', async e => {
       const b = e.currentTarget, url = `${location.origin}${location.pathname}#seed=${h.seed}`
       try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied' } catch { const i = el('input', { value: url, readOnly: true }); i.setAttribute('aria-label', 'Map link'); b.replaceWith(i); i.select() }
-    }))
+    })].slice(0, W ? 1 : 2))
   row.push(btn('Copy run log', async e => {
     const b = e.currentTarget, text = morgue(h)
     try { await navigator.clipboard.writeText(text); b.textContent = 'Run log copied' } catch { const i = el('textarea', { value: text, readOnly: true, rows: 6, className: 'morgue' }); i.setAttribute('aria-label', 'Run log'); b.replaceWith(i); i.select() }
@@ -1212,22 +1283,23 @@ function report(h, fresh) {
   show(!!fresh, ...kids)
 }
 function runs() {
-  const list = store.get('history', []), all = store.get('record', { runs: 0, wins: 0 })
+  const list = store.get('history', []), all = store.get('record', { runs: 0, wins: 0 }), esc = list.filter(h => !isW(h)), wr = store.get('record-w', { runs: 0, wins: 0 })
   const rate = (w, n) => n ? Math.round(w / n * 100) + '%' : '0%'
   if (!list.length) return show(false, el('h2', { textContent: 'Past runs' }), el('p', { textContent: all.runs ? `You have ${all.runs} finished run${all.runs === 1 ? '' : 's'} and ${all.wins} escape${all.wins === 1 ? '' : 's'}, from before details were kept. Your next run will be listed here.` : 'Your finished runs will be listed here.' }), el('div', { className: 'row' }, btn('Close', shut, 'go')))
   const table = (name, groups) => {
-    const rows = groups.map(([n, f]) => { const q = list.filter(f); return [n, q.length, q.filter(h => h.k === 'won').length] }).filter(q => q[1])
+    const rows = groups.map(([n, f]) => { const q = esc.filter(f); return [n, q.length, q.filter(h => h.k === 'won').length] }).filter(q => q[1])
     return el('table', {}, el('tr', {}, ...[name, 'Runs', 'Escapes', 'Rate'].map(t => el('th', { textContent: t }))), ...rows.map(([n, a, w]) => el('tr', {}, ...[n, a, w, rate(w, a)].map(t => el('td', { textContent: t })))))
   }
   const verdict = all.runs < 10 ? 'The game aims for 10%. Your rate means more after ten runs or so.' : `The game aims for 10%, so you are ${all.wins / all.runs > .13 ? 'beating the odds' : all.wins / all.runs < .07 ? 'behind the odds so far' : 'right on the odds'}.`
-  const old = all.runs - list.length
+  const old = all.runs - esc.length
   show(false, el('h2', { textContent: 'Past runs' }),
     el('div', { className: 'sum' }, ...[['Runs', all.runs], ['Escapes', all.wins], ['Your win rate', rate(all.wins, all.runs)]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a))),
     el('p', { textContent: verdict + (old > 0 ? ` ${old} older run${old === 1 ? ' counts' : 's count'} in these totals but ${old === 1 ? 'is' : 'are'} not listed below.` : '') }),
     table('Class', Object.entries(CLASSES).map(([k, c]) => [c.n, h => h.cls === k])), el('h3'),
     table('Timeline', [['Fixed', h => h.mode === 'fixed'], ['Shifting', h => h.mode !== 'fixed' && !h.daily], ['Daily', h => h.daily]]),
+    ...(wr.runs ? [el('h3', { textContent: 'Warrant, the boss mode' }), el('p', { textContent: `${wr.runs} run${wr.runs === 1 ? '' : 's'}, all three warrants served in ${wr.wins} (${rate(wr.wins, wr.runs)}). These are counted apart from the numbers above. This mode aims for about one run in four.` })] : []),
     el('h3', { textContent: `Latest ${Math.min(list.length, REPORTS)}` }),
-    el('div', { className: 'opts' }, ...list.slice(0, REPORTS).map(h => { const c = CLASSES[h.cls]; return opt(icon(g => doll(g, 0, 0, 32, h.cls, c.gear[0], c.gear[2], c.gear[1])), h.k === 'won' ? 'Escaped' : h.k === 'burn' ? 'Burned up with Kestrel' : `Killed by ${h.by}`, `${day(h.d)}. ${line(h)}. Level ${h.xl}, ${PARTS(h.parts.length).toLowerCase()}, ${h.n}.`, () => report(h)) })),
+    el('div', { className: 'opts' }, ...list.slice(0, REPORTS).map(h => { const c = CLASSES[h.cls]; return opt(icon(g => doll(g, 0, 0, 32, h.cls, c.gear[0], c.gear[2], c.gear[1])), h.k === 'won' ? outcome(h) : h.k === 'burn' ? 'Burned up with Kestrel' : `Killed by ${h.by}`, `${day(h.d)}. ${line(h)}. Level ${h.xl}, ${(isW(h) ? SERVED : PARTS)(h.parts.length).toLowerCase()}, ${h.n}.`, () => report(h)) })),
     el('div', { className: 'row' }, btn('Close', shut, 'go')))
 }
 
@@ -1246,7 +1318,7 @@ function signed_in(u) { me = u || null; $('#account').textContent = me ? `Accoun
 function who() { api('/me').then(d => { signed_in(d.user); send() }).catch(() => send()); api('/config').then(d => { conf = d }).catch(() => {}) }
 const sharing = () => store.get('share', true)
 // What the server keeps for one run. No device details, nothing about you beyond the run.
-const wire = h => ({ rid: h.rid, cls: h.cls, mode: h.daily ? 'daily' : h.mode === 'fixed' ? 'fixed' : 'shifting', k: h.k, seed: String(h.seed).slice(0, 40), by: h.k === 'dead' ? String(h.by).slice(0, 80) : null, place: String(h.n).slice(0, 80), xl: h.xl, parts: h.parts, turns: h.time, kills: h.kills, build: h.build, log: morgue(h).slice(0, 64000) })
+const wire = h => ({ rid: h.rid, cls: h.cls, mode: isW(h) ? 'warrant' : h.daily ? 'daily' : h.mode === 'fixed' ? 'fixed' : 'shifting', k: h.k, seed: String(h.seed).slice(0, 40), by: h.k === 'dead' ? String(h.by).slice(0, 80) : null, place: String(h.n).slice(0, 80), xl: h.xl, parts: h.parts, turns: h.time, kills: h.kills, build: h.build, log: morgue(h).slice(0, 64000) })
 let sending = false
 async function send() {   // runs that have not reached the server yet; a run that fails to send waits for next time
   if (sending) return
@@ -1340,33 +1412,35 @@ function remove() {
   form('Delete account', [`This removes the account ${me.name} and every run kept under it, for good. Runs saved on this device stay here.`], [F.pw('Your password')], 'Delete my account', async password => { await api('/account/delete', { password }); signed_in(null); account('Your account and its runs are deleted.') }, () => account())
 }
 // The run board: what everyone's runs came to, newest first.
-async function board(name) {
+async function board(name, kind = 'escape') {
+  const W = kind === 'warrant', q = W ? 'mode=warrant' : '', won = W ? 'All three served' : 'Escapes'
+  const tabs = el('div', { className: 'tabs' }, ...[['escape', 'Escape'], ['warrant', 'Warrant, the boss mode']].map(([k, t]) => { const b = btn(t, () => board(name, k)); b.setAttribute('aria-pressed', k === kind); return b }))
   show(false, el('h2', { textContent: name ? `Runs by ${name}` : 'Run board' }), el('p', { textContent: 'Loading.' }), el('div', { className: 'row' }, btn('Close', shut, 'go')))
   let d, top = { players: [] }
-  try { d = await api('/runs' + (name ? '?name=' + encodeURIComponent(name) : '')); if (!name) top = await api('/players') } catch (e) {
+  try { d = await api('/runs?' + q + (name ? '&name=' + encodeURIComponent(name) : '')); if (!name) top = await api('/players?' + q) } catch (e) {
     return show(false, el('h2', { textContent: 'Run board' }), el('p', { textContent: e.message }), el('div', { className: 'row' }, btn('Close', shut, 'go')))
   }
   const rate = (w, n) => n ? Math.round(w / n * 100) + '%' : '0%'
-  const kids = [el('h2', { textContent: name ? `Runs by ${name}` : 'Run board' })]
+  const kids = [el('h2', { textContent: name ? `Runs by ${name}` : 'Run board' }), tabs]
   if (!name) {
-    kids.push(el('div', { className: 'sum' }, ...[['Runs', d.all], ['Escapes', d.wins], ['Win rate', rate(d.wins, d.all)]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a))),
+    kids.push(el('div', { className: 'sum' }, ...[['Runs', d.all], [won, d.wins], ['Win rate', rate(d.wins, d.all)]].map(([a, b]) => el('div', {}, el('b', { textContent: b }), a))),
       el('p', { textContent: 'Every finished run from every player, unless they turned that off. The game runs on each player’s own device, so nothing here is verified.' }))
-    if (top.players.length) kids.push(el('h3', { textContent: 'Players' }), el('table', {}, el('tr', {}, ...['Player', 'Runs', 'Escapes', 'Rate', 'Most parts'].map(t => el('th', { textContent: t }))),
-      ...top.players.map(p => el('tr', {}, el('td', {}, el('button', { className: 'link', textContent: p.name, onclick: () => board(p.name) })), ...[p.runs, p.wins, rate(p.wins, p.runs), p.parts].map(t => el('td', { textContent: t }))))))
+    if (top.players.length) kids.push(el('h3', { textContent: 'Players' }), el('table', {}, el('tr', {}, ...['Player', 'Runs', won, 'Rate', W ? 'Most warrants' : 'Most parts'].map(t => el('th', { textContent: t }))),
+      ...top.players.map(p => el('tr', {}, el('td', {}, el('button', { className: 'link', textContent: p.name, onclick: () => board(p.name, kind) })), ...[p.runs, p.wins, rate(p.wins, p.runs), p.parts].map(t => el('td', { textContent: t }))))))
     kids.push(el('h3', { textContent: `Latest ${d.runs.length}` }))
   }
   if (!d.runs.length) kids.push(el('p', { textContent: name ? 'No runs yet.' : 'No runs yet. Yours could be the first.' }))
   kids.push(el('div', { className: 'opts' }, ...d.runs.map(r => {
     const c = CLASSES[r.cls] || CLASSES.marine
-    return opt(icon(g => doll(g, 0, 0, 32, CLASSES[r.cls] ? r.cls : 'marine', c.gear[0], c.gear[2], c.gear[1])), `${r.name || 'Anonymous'}: ${r.k === 'won' ? 'escaped' : r.k === 'burn' ? 'burned up with Kestrel' : `killed by ${r.by || 'something'}`}`,
-      `${day(r.at * 1000)}. ${c.n}, ${r.mode}. Level ${r.xl}, ${PARTS(r.parts).toLowerCase()}, ${r.place || 'somewhere'}.`, () => serverLog(r, name))
+    return opt(icon(g => doll(g, 0, 0, 32, CLASSES[r.cls] ? r.cls : 'marine', c.gear[0], c.gear[2], c.gear[1])), `${r.name || 'Anonymous'}: ${r.k === 'won' ? (W ? 'served all three warrants' : 'escaped') : r.k === 'burn' ? 'burned up with Kestrel' : `killed by ${r.by || 'something'}`}`,
+      `${day(r.at * 1000)}. ${c.n}, ${r.mode}. Level ${r.xl}, ${(W ? SERVED : PARTS)(r.parts).toLowerCase()}, ${r.place || 'somewhere'}.`, () => serverLog(r, name, kind))
   })))
-  kids.push(el('div', { className: 'row' }, ...(name ? [btn('All runs', () => board(), 'go'), btn('Close', shut)] : [btn('Close', shut, 'go')])))
+  kids.push(el('div', { className: 'row' }, ...(name ? [btn('All runs', () => board(null, kind), 'go'), btn('Close', shut)] : [btn('Close', shut, 'go')])))
   show(false, ...kids)
-  if (name) dlg.oncancel = e => { e.preventDefault(); board() }
+  if (name) dlg.oncancel = e => { e.preventDefault(); board(null, kind) }
 }
-async function serverLog(r, name) {
-  const back = () => board(name), pre = el('pre', { className: 'runlog', textContent: 'Loading.', tabIndex: 0 })
+async function serverLog(r, name, kind) {
+  const back = () => board(name, kind), pre = el('pre', { className: 'runlog', textContent: 'Loading.', tabIndex: 0 })
   show(false, el('h2', { textContent: 'Run log' }), pre, el('div', { className: 'row' }, btn('Back', back, 'go'),
     btn('Copy run log', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Run log copied' } catch { getSelection().selectAllChildren(pre) } })))
   dlg.oncancel = e => { e.preventDefault(); back() }
