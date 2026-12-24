@@ -314,10 +314,12 @@ class Game {
     if (L.taken) return `You have the ${ERAS[era].part}. Take the rift back to Kestrel.`
     return L.feats.some(f => f.k === 'part') ? `Take the ${ERAS[era].part}. It is guarded.` : `Find the way onward. The ${ERAS[era].part} is on the next level.`
   }
-  say(m, k) { const l = this.S.log; l.push({ m, k: k || '', t: Math.floor(this.S.time) }); if (l.length > 120) l.splice(0, l.length - 120) }
+  say(m, k) { const l = this.S.log; l.push({ m, k: k || '', t: Math.floor(this.S.time) }); if (l.length > 300) l.splice(0, l.length - 300) }
   // -- the run report and the codex. Neither changes a rule or rolls a die.
   note(m, what, n = 1) { const t = this.tally[m.k] = this.tally[m.k] || { at: this.L.n }; t[what] = (t[what] || 0) + n }
   spend(turns) { const at = this.S.rep.place; turns *= this.L.slip || 1; this.S.time += turns; at[this.L.n] = (at[this.L.n] || 0) + turns }
+  // Run totals for the log: how many of what.
+  count(what, name) { const n = this.S.rep.n = this.S.rep.n || {}, w = n[what] = n[what] || {}; w[name] = (w[name] || 0) + 1 }
   mark(m) { this.S.rep.marks.push({ t: Math.floor(this.S.time), m }) }
   get L() { return this.S.levels[this.S.at] }
   get p() { return this.S.p }
@@ -703,6 +705,7 @@ class Game {
     if (S.paradox && S.mod.echo && !L.echo && key !== 'hub') { L.echo = 1; L.echoAt = S.time + 45 }
     if (L.kin && !L.greeted) { L.greeted = 1; const at = this.era() || key; for (const [f, v] of Object.entries(L.kin)) this.say(KIN[f][v > 0 ? 'hi' : 'lo'][at], v > 0 ? 'good' : 'bad') }
     if (L.raid && !L.taken && !L.raidTold) { L.raidTold = 1; this.found(`A raid lands here in ${Math.max(0, Math.ceil(L.raid - S.time))} turns. Take the part before then and you win a fine piece of gear. The count is under the level name.`) }
+    const road = S.rep.path = S.rep.path || []; if (road.length < 80) road.push({ t: Math.floor(S.time), n: `${L.n}, ${L.sub}` })
     const n = S.parts.length, era = this.era()
     if (key === 'd2') this.muse('d2', 'A maintenance board by the stairs: SHUTTLE GROUNDED. Nav core, drive coil, heat shield, all stripped for spares years ago. It will not fly like that.')
     if (key === 'hub' && n < 3) this.muse('hub', 'The Chronogate is still running. The parts are gone now, but they existed once. I can go back and take them. Any three and the shuttle flies.')
@@ -1072,7 +1075,7 @@ class Game {
     if (p.g === 'none') { this.say('You have no gun yet.'); return false }
     if (!(p.items.cells > 0)) { this.say('No power cells left.', 'bad'); return false }
     if (!this.begin()) return false
-    p.items.cells--
+    p.items.cells--; this.count('used', 'shot fired')
     this.shoot(m, 1)
     this.noise(9)
     return this.end()
@@ -1125,6 +1128,7 @@ class Game {
     this.L.mons.splice(this.L.mons.indexOf(m), 1)
     if (seen) this.fx.push({ k: 'die', x: m.x, y: m.y, tile: d.t })
     this.S.stats.kills++
+    if (!m.follow && m.k !== 'turret') this.count('killed', d.n)
     if (m.follow || m.k === 'turret') { this.say(`${d.n === 'your turret' ? 'Your turret' : 'The ' + d.n} is destroyed.`, 'bad'); return }
     this.note(m, 'beat')
     if (byPal === 3) this.say(`The ${d.n} is dead, and you did not have to touch it.`, 'good')
@@ -1173,6 +1177,7 @@ class Game {
     const calm = L.mons.filter(m => m.native && m.disp !== 'h').length
     if (!rest) return
     this.S.stats.bypassed += left - calm; this.S.stats.spared += calm
+    for (const m of L.mons) if (m.native) this.count(m.disp !== 'h' ? 'spared' : 'passed', this.def(m).n)
     L.got = L.pool
     this.say(`Level cleared. ${left} creature${left === 1 ? '' : 's'} left behind you, full credit: +${rest} XP.`, 'good')
     this.gain(rest)
@@ -1223,7 +1228,7 @@ class Game {
     if (k === 'serum' && !Object.keys(p.mut).some(q => !MUTATIONS[q].up)) { this.say('You have no bad mutations to undo.'); return false }
     if (ITEM[k].place) return false   // thrown at a spot: see lob()
     if (!this.begin()) return false
-    p.items[k]--
+    p.items[k]--; this.count('used', ITEM[k].n)
     if (k === 'stim') { this.heal(p.mhp * (.5 + .15 * this.perk('medic')) + 6); p.poison = p.burn = 0; this.say('The stim floods in. You feel much better.', 'good') }
     if (k === 'blink') this.blink(99)
     if (k === 'stasis') {
@@ -1261,7 +1266,7 @@ class Game {
     const p = this.p, L = this.L
     if (!(p.items[k] > 0) || !this.canLob(x, y)) { this.say('You cannot throw it there.'); return false }
     if (!this.begin()) return false
-    p.items[k]--
+    p.items[k]--; this.count('used', ITEM[k].n)
     L.lure = { x, y, until: this.S.time + 8 }
     this.fx.push({ k: 'shot', s: 'throw', x: p.x, y: p.y, tx: x, ty: y, c: '#ffd34a' })
     let n = 0
@@ -1300,7 +1305,7 @@ class Game {
     if (this.S.cls === 'xeno' && (m.disp !== 'h' || this.def(m).elite || !['beast', 'person'].includes(this.def(m).life))) { this.say('Pacify will not work on that.'); return false }
     const spot = this.S.cls === 'engineer' ? this.near(p.x, p.y, 2) : 1
     if (!spot || !this.begin()) return false
-    p.en -= ab.c
+    p.en -= ab.c; this.count('used', ab.n)
     if (this.S.cls === 'marine') { for (let i = 0; i < 3 && m.hp > 0; i++) this.shoot(m, .8); this.noise(10) }
     if (this.S.cls === 'engineer') { this.make('turret', spot.x, spot.y, { disp: 'f', used: 1, until: this.S.time + 30, aware: true }); this.say('The turret unfolds and starts tracking.', 'good') }
     if (this.S.cls === 'xeno') {
@@ -1319,7 +1324,7 @@ class Game {
     if (p.en < ab.c) { this.say(`${ab.n} needs ${ab.c} energy.`); return false }
     if (ab.target && (!m || !this.sees(m) || !this.clear(p, m))) { this.say('Pick a target in clear sight first.'); return false }
     if (!this.begin()) return false
-    p.en -= ab.c
+    p.en -= ab.c; this.count('used', ab.n)
     this.L.mine = this.S.time
     if (ab.target) { this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#e8e2c8' }); if (m.disp !== 'h') this.provoke(m) }
     if (c === 'marine') { this.release('fuel', m.x, m.y, 26); for (const [dx, dy] of DIRS) if (AIRY[this.tile(m.x + dx, m.y + dy)]) this.release('fuel', m.x + dx, m.y + dy, 2); this.say('The canister bursts. One shot will light it.', 'good') }
