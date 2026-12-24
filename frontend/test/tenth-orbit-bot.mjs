@@ -49,6 +49,8 @@ export function playRun(game, opt = {}) {
         const c = hot.map(m => ({ x: m.x + Math.sign(m.x - p.x) * 2, y: m.y + Math.sign(m.y - p.y) * 2 })).find(c => game.canLob(c.x, c.y))
         if (c && game.lob('lure', c.x, c.y)) continue
       }
+      const rig = game.rigs().find(r => !r.spent && (r.k === 'life' ? hp < .5 : r.k !== 'power'))
+      if (rig && hot.some(m => cheb(m, p) <= 4) && game.operate(rig.k)) continue
       if (hp < .35 && p.items.blink) { game.use('blink'); continue }
       if (hp < .35 && p.items.cloak && !p.cloak) { game.use('cloak'); continue }
       if (air && p.en >= CLASSES[s.cls].air.c && !game.L.air) {
@@ -62,7 +64,7 @@ export function playRun(game, opt = {}) {
       if (s.cls === 'ghost' && hp < .5 && p.en >= 4) { game.ability(); continue }
       const boom = foes.find(m => cheb(m, p) > 1 && game.clear(p, m) && (game.def(m).elite || foes.filter(o => cheb(o, m) <= 1).length >= 2))
       if (boom && p.items.nade) { game.use('nade', boom.id); continue }
-      if (s.cls === 'engineer' && p.en >= 5 && load > p.hp * .2 && !game.L.mons.some(m => m.k === 'turret')) { if (game.ability()) continue }
+      if (s.cls === 'engineer' && p.en >= 4 && load > p.hp * .2 && !game.L.mons.some(m => m.k === 'turret')) { if (game.ability()) continue }
       if (s.cls === 'xeno' && p.en >= 4) {
         const c = hot.filter(m => !game.def(m).elite && ['beast', 'person'].includes(game.def(m).life) && game.clear(p, m))[0]
         if (c && game.ability(c.id)) continue
@@ -94,6 +96,7 @@ export function playRun(game, opt = {}) {
       if (s.limit - turn > 900 && hp < 1 && !s.launch) { game.wait(); continue }
       if (hp < .4 && p.items.stim > 1) { game.use('stim'); continue }
     }
+    if (!foes.length && p.en < p.men * .5 && game.rigs().some(r => r.k === 'power' && !r.spent) && game.operate('power')) continue
     const bad = Object.keys(p.mut).filter(k => !MUTATIONS[k].up).length
     if (!foes.length && bad && p.items.serum) { game.use('serum'); continue }
     if (!foes.length && p.items.purge && bad > Object.keys(p.mut).length / 2) { game.use('purge'); continue }

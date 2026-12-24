@@ -30,19 +30,23 @@ https://kenney.nl/assets, released under CC0 1.0. Trimmed, levelled and
 converted to mp3.
 
 Music
-From OpenGameArt entries offered under CC0 1.0. Levelled, looped and converted
-to mp3.
-Station: "Sunless" by Centurion_of_war
-  https://opengameart.org/content/sunless
-Kestrel: "Final Captain's Log" from Ambience Pack 1 by Joth
-  https://opengameart.org/content/ambience-pack-1-sci-fi-horror
-Ochre Colony: "Desert Loop" by iamoneabe
-  https://opengameart.org/content/desert-loop
-The Pale Moon: "Abandoned passages" by congusbongus
-  https://opengameart.org/content/abandoned-passages-horror-ambience-loop
-Necropolis Moon: "Lost in a bad place" by congusbongus
-  https://opengameart.org/content/lost-in-a-bad-place-horror-ambience-loop
+The station track, "2075", was generated for this game with ElevenLabs Music
+(elevenlabs.io) on a paid plan. It is not CC0: it is used here under the
+ElevenLabs terms and is not offered for reuse.
+
+The other tracks are from OpenGameArt entries offered under CC0 1.0. Trimmed,
+levelled, looped and converted to mp3.
+Kestrel: "New Factory" from T&T free cyberpunk pack 2 by tricksntraps
+  https://opengameart.org/content/t-t-free-cyberpunk-pack-2
+Ochre Colony: "Currents" from T&T free cyberpunk pack by tricksntraps
+  https://opengameart.org/content/t-t-free-cyberpunk-pack
+The Pale Moon: "Eastern Arctic Dubstep" by VishwaJai
+  https://opengameart.org/content/eastern-arctic-dubstep
+Necropolis Moon: "Caves" from T&T free cyberpunk pack by tricksntraps
+  https://opengameart.org/content/t-t-free-cyberpunk-pack
 The Verdant Shelf: "Cathedral in the forest" by congusbongus
   https://opengameart.org/content/cathedral-in-the-forest-ambient-loop
-Cinder: "Ancient caverns" by congusbongus
-  https://opengameart.org/content/ancient-caverns-horror-ambient-loop
+Cinder: "Untitled metal track" by Kistol
+  https://opengameart.org/content/untitled-metal-track
+Docking ring: "Metal boss song" by ShggothSlave
+  https://opengameart.org/content/metal-boss-song
