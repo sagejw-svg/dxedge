@@ -190,3 +190,73 @@ def test_the_operator_can_reset_a_password(client, capsys):
     assert client.post("/api/tenth-orbit/login", json={"name": "Ada", "password": PW}, headers=H).status_code == 401
     assert client.post("/api/tenth-orbit/login", json={"name": "Ada", "password": temp}, headers=H).status_code == 200
     assert to._admin(["delete", "ada"]) == 0 and to._admin(["delete", "ada"]) == 1
+
+
+def recover(client, code, name="Ada", new="a brand new phrase"):
+    return client.post("/api/tenth-orbit/recover", json={"name": name, "code": code, "new_password": new}, headers=H)
+
+
+def test_a_recovery_code_is_shown_once_and_only_its_hash_is_kept(client):
+    res = signup(client)
+    code = res.json()["recovery_code"]
+    assert len(code) == 23 and code.count("-") == 3 and res.json()["user"]["recovery"] is True
+    with to._db() as conn:
+        stored = conn.execute("SELECT recovery FROM to_users").fetchone()["recovery"]
+    assert code not in stored and len(stored) == 64
+    assert "recovery_code" not in client.get("/api/tenth-orbit/me").text
+    assert to.new_recovery_code() != to.new_recovery_code()
+
+
+def test_the_recovery_code_sets_a_new_password_once(client):
+    code = signup(client).json()["recovery_code"]
+    old_session = client.cookies.get(to.COOKIE)
+    client.cookies.clear()
+    assert recover(client, "AAAAA-AAAAA-AAAAA-AAAAA").status_code == 401
+    assert recover(client, code, name="nobody").json() == recover(client, "AAAAA-AAAAA-AAAAA-AAAAA").json()   # no hint which part was wrong
+    assert recover(client, code, new="short").status_code == 422                                   # a weak password does not spend the code
+    res = recover(client, f" {code.lower().replace('-', ' ')} ")                                    # typed loosely
+    assert res.status_code == 200 and res.json()["user"]["name"] == "Ada"
+    fresh = res.json()["recovery_code"]
+    assert fresh != code
+    with to._db() as conn:
+        assert conn.execute("SELECT COUNT(*) c FROM to_sessions").fetchone()["c"] == 1               # other devices are out
+    assert client.cookies.get(to.COOKIE) != old_session
+    client.cookies.clear()
+    assert recover(client, code).status_code == 401                                                 # the old code is spent
+    assert client.post("/api/tenth-orbit/login", json={"name": "Ada", "password": PW}, headers=H).status_code == 401
+    assert client.post("/api/tenth-orbit/login", json={"name": "Ada", "password": "a brand new phrase"}, headers=H).status_code == 200
+    client.cookies.clear()
+    assert recover(client, fresh, new="yet another phrase").status_code == 200
+
+
+def test_recovery_guesses_lock_the_username_and_need_the_header(client):
+    code = signup(client).json()["recovery_code"]
+    client.cookies.clear()
+    assert client.post("/api/tenth-orbit/recover", json={"name": "Ada", "code": code, "new_password": "a brand new phrase"}).status_code == 403
+    for _ in range(to.LOCK_FAILS):
+        assert recover(client, "AAAAA-AAAAA-AAAAA-AAAAA").status_code == 401
+    assert recover(client, code).status_code == 429
+
+
+def test_a_new_recovery_code_needs_the_password_and_retires_the_old_one(client):
+    code = signup(client).json()["recovery_code"]
+    assert client.post("/api/tenth-orbit/account/recovery", json={"password": "wrong password!"}, headers=H).status_code == 401
+    fresh = client.post("/api/tenth-orbit/account/recovery", json={"password": PW}, headers=H).json()["recovery_code"]
+    client.cookies.clear()
+    assert recover(client, code).status_code == 401
+    assert recover(client, fresh).status_code == 200
+
+
+def test_an_account_from_before_recovery_codes_still_works(client):
+    with to._db() as conn:
+        conn.execute("DROP TABLE to_runs"); conn.execute("DROP TABLE to_sessions"); conn.execute("DROP TABLE to_users")
+        conn.execute("CREATE TABLE to_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, pw TEXT NOT NULL, email TEXT, created_at INTEGER NOT NULL, last_login INTEGER)")
+        conn.execute("INSERT INTO to_users (name, name_key, pw, created_at) VALUES ('Old', 'old', ?, 1)", (to.hash_password(PW),))
+    to._ready = False
+    assert recover(client, "", name="Old").status_code == 401            # no code on file: nothing matches, not even an empty one
+    res = client.post("/api/tenth-orbit/login", json={"name": "Old", "password": PW}, headers=H)
+    assert res.status_code == 200 and res.json()["user"]["recovery"] is False
+    fresh = client.post("/api/tenth-orbit/account/recovery", json={"password": PW}, headers=H).json()["recovery_code"]
+    client.cookies.clear()
+    to._fails.clear()
+    assert recover(client, fresh, name="Old").status_code == 200

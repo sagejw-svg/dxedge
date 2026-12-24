@@ -1608,12 +1608,15 @@ def test_persona_layout_requires_auth(http, monkeypatch, caplog):
     assert blocked.status_code in (401, 403)
     assert calls == []
     assert READER not in caplog.text
+    # The paper only serves days near today, and this client runs on the real
+    # clock, so the allowed requests ask for the day the server calls today.
+    day = http.get("/api/news/status", auth=_auth()).json()["today"]
     desk = newsdesk.get_api()
     desk.planner = FakeProvider()
     desk.planner.plan_payload = _orchid_plan()
     ok = http.post(
         "/api/news/layout",
-        json={"day": DAY, "persona": READER, "user_id": uid(1)},
+        json={"day": day, "persona": READER, "user_id": uid(1)},
         auth=_auth(),
     )
     assert ok.status_code == 200
@@ -1628,7 +1631,7 @@ def test_persona_layout_requires_auth(http, monkeypatch, caplog):
     assert "set-cookie" not in {k.lower() for k in ok.headers} or "orchid" not in ok.headers.get("set-cookie", "").lower()
     child = http.post(
         "/api/news/layout",
-        json={"day": DAY, "persona": "8-year-old boy who likes dinosaurs", "user_id": uid(1)},
+        json={"day": day, "persona": "8-year-old boy who likes dinosaurs", "user_id": uid(1)},
         auth=_auth(),
     )
     assert child.status_code == 400

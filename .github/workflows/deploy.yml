@@ -28,6 +28,23 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
+      # Tests run before anything is built or sent to the droplet. A failure
+      # here stops the deploy, and the site stays on the last good build.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Backend tests
+        run: |
+          pip install -q -r backend/requirements.txt pytest==9.1.1 httpx==0.29.0
+          cd backend && python -m pytest tests -q
+
+      - name: Frontend tests
+        run: cd frontend && node --test test/*.test.mjs
+
       # Stamp the Crane Cab build with the commit it was built from, so a player
       # can tell a cached copy from a fresh one by reading the title card instead
       # of diffing the gauges. Only the published mirror is touched, never
@@ -276,6 +293,13 @@ jobs:
             # logs, SSH counts) for the weekly review. Idempotent, never
             # fails the deploy. See scripts/health/install_host_check.sh.
             bash scripts/health/install_host_check.sh || true
+
+            # Nightly database backup with a tested restore, and one backup
+            # now. Idempotent. A failure is reported here and in
+            # /var/log/dxedge_backup.log but does not undo a finished deploy.
+            # See scripts/backup/README.md.
+            bash scripts/backup/install_backup.sh || true
+            bash scripts/backup/backup.sh || echo "WARNING: database backup failed; see /var/log/dxedge_backup.log"
             echo "[$(date '+%Y-%m-%d %H:%M:%S')] Deploy complete: $(git rev-parse --short HEAD)" >> $LOG
 
       - name: Verify cache headers on the files that carry a deploy
