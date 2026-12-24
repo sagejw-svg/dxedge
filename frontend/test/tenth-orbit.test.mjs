@@ -460,3 +460,13 @@ test('a rest has a price, can stop part way, and the report says why you stood s
   const { x, y } = g.p; g.autoStep(0); assert.ok(g.p.x !== x || g.p.y !== y, 'explore now does not wait')
   g.wait('rest'); g.wait(); assert.equal(g.S.rep.why.rest, 1); assert.ok(g.S.rep.idle > g.S.rep.why.heal + 1)
 })
+
+test('opening a door takes a turn of its own', () => {
+  const g = start(); g.L.mons = []
+  const L = g.L; let d = null
+  for (let i = 0; i < L.g.length && !d; i++) if (L.g[i] === T.DOOR) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i % L.w - dx, y = ((i / L.w) | 0) - dy; if (g.tile(x, y) === T.FLOOR && !d) d = { x, y, dx, dy } }
+  g.p.x = d.x; g.p.y = d.y; g.look()
+  const t = g.S.time; assert.ok(g.move(d.dx, d.dy))
+  assert.deepEqual([g.p.x, g.p.y], [d.x, d.y], 'you have not moved yet'); assert.equal(g.tile(d.x + d.dx, d.y + d.dy), T.OPEN); assert.ok(g.S.time > t)
+  assert.ok(g.move(d.dx, d.dy)); assert.deepEqual([g.p.x, g.p.y], [d.x + d.dx, d.y + d.dy])
+})
