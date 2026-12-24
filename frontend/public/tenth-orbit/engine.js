@@ -3,7 +3,7 @@
 // saving and rewinding cheap: a rewind is just an older copy of S put back.
 (() => {
 'use strict'
-const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
+const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, NAMES } = globalThis.TO_DATA
 
 // Terrain codes
 const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9, VAULT: 10 }
@@ -302,7 +302,7 @@ class Game {
   say(m, k) { const l = this.S.log; l.push({ m, k: k || '', t: Math.floor(this.S.time) }); if (l.length > 120) l.splice(0, l.length - 120) }
   // -- the run report and the codex. Neither changes a rule or rolls a die.
   note(m, what, n = 1) { const t = this.tally[m.k] = this.tally[m.k] || { at: this.L.n }; t[what] = (t[what] || 0) + n }
-  spend(turns) { const at = this.S.rep.place; this.S.time += turns; at[this.L.n] = (at[this.L.n] || 0) + turns }
+  spend(turns) { const at = this.S.rep.place; turns *= this.L.slip || 1; this.S.time += turns; at[this.L.n] = (at[this.L.n] || 0) + turns }
   mark(m) { this.S.rep.marks.push({ t: Math.floor(this.S.time), m }) }
   get L() { return this.S.levels[this.S.at] }
   get p() { return this.S.p }
@@ -341,8 +341,8 @@ class Game {
   stats(k, danger) {
     const d = MON[k], lv = danger
     return {
-      hp: Math.max(3, Math.round(d.hp * (7 + 5.4 * lv) * TUNE.monHp)), dmg: d.dm * (4.2 + 1.75 * lv) * TUNE.monDmg,
-      ac: Math.round((d.ac || 0) + lv * .35), ev: d.ev + lv * .35, acc: 11 + lv * .95, xp: Math.max(d.xp ? 1 : 0, Math.round(d.xp * (3 + 2.3 * lv))),
+      hp: Math.max(3, Math.round(d.hp * (7 + 5.4 * lv) * TUNE.monHp)), dmg: d.dm * (4.2 + 1.75 * lv) * TUNE.monDmg * (this.L.fierce || 1),
+      ac: Math.round((d.ac || 0) + lv * .35), ev: d.ev + lv * .35, acc: 11 + lv * .95, xp: Math.max(d.xp ? 1 : 0, Math.round(d.xp * (3 + 2.3 * lv) * (this.L.rich || 1))),
     }
   }
 
@@ -366,6 +366,8 @@ class Game {
       look: era && !(depth === 2 && era.style === 'dunes') ? era.look : era ? 'mine' : info.look,
       danger: this.danger(key), paid: false, pool: 0, got: 0, born: S.time,
     }
+    const cond = era && this.condition(name)
+    if (cond) { L.cond = cond; Object.assign(L, CONDITIONS[cond].set) }
     S.levels[key] = L
     const here = S.at
     S.at = key
@@ -460,8 +462,45 @@ class Game {
     }
     if (key === 'dock' && S.mod.warden !== 1) { const w = L.mons.find(m => m.k === 'warden'); w.hp = w.mhp = Math.round(w.mhp * S.mod.warden); w.weak = S.mod.warden < 1 ? 1 : 0 }
     this.furnish(L, key, entry, free, claim)
+    if (cond) this.weather(cond, L, key, info, { entry, free, native, loot, roll })
     S.at = here
     return L
+  }
+
+  // Which condition a past has this run: six dealt from the pack, by seed.
+  condition(era) {
+    if (!this.deal || this.deal.seed !== this.S.seed) {
+      const r = mulberry(hash(this.S.seed + '/conditions')), pack = Object.keys(CONDITIONS)
+      for (let i = pack.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1));[pack[i], pack[j]] = [pack[j], pack[i]] }
+      this.deal = { seed: this.S.seed, of: Object.fromEntries(Object.keys(ERAS).map((e, i) => [e, pack[i]])) }
+    }
+    return this.deal.of[era]
+  }
+  condName(era, k = this.condition(era)) { const c = CONDITIONS[k]; return c.as && c.as[era] || c.n }
+  // The part of a condition that changes who and what is there. Runs last, so the
+  // level under it is the one the seed always gave.
+  weather(k, L, key, info, { entry, free, native, loot, roll }) {
+    const r = mulberry(hash(this.S.seed + '/weather/' + key)), b = new Builder(L.w, L.h, r), deep = key.endsWith(':2'), spots = []
+    b.g = L.g
+    const reach = b.flood(entry.y * L.w + entry.x)
+    for (let i = 0; i < L.g.length; i++) if (reach[i] >= 8) spots.push({ x: i % L.w, y: (i / L.w) | 0 })
+    const place = (n, fn) => { for (let t = 0; n > 0 && t < 300; t++) { const s = b.pick(spots); if (!free(s.x, s.y) || L.items.some(q => q.x === s.x && q.y === s.y)) continue; fn(s); n-- } }
+    if (k === 'herds') place(5, s => native(roll(info.spawn.n), s.x, s.y))
+    if (k === 'wreck') {
+      place(2, s => loot(s.x, s.y))
+      place(1, s => L.items.push({ ...s, gear: this.rollGear(r, clamp(Math.floor(L.danger / 9 * 3.4 + r() * 1.3), 1, 3)) }))
+      place(2, s => native(roll(info.spawn.h), s.x, s.y))
+    }
+    if (k === 'quiet') for (const m of L.mons) if (m.disp === 'h') { if (this.def(m).elite) { m.asleep = false; m.hp = m.mhp = Math.round(m.mhp * 1.3) } else m.asleep = true }
+    if (k === 'raid' && deep) L.raid = L.born + 150
+    if (k === 'slip' && deep) { L.echo = 1; L.echoAt = L.born + 30 }
+  }
+  // The raiders you were warned about, once the time is up.
+  raid() {
+    const L = this.L, f = L.feats.find(q => q.k === 'back'), list = ERAS[this.era()].spawn.h
+    L.raid = 0
+    for (let i = 0; i < 3; i++) { const s = this.near(f.x, f.y, 5); if (s) this.make(this.pick(list)[0], s.x, s.y, { aware: true, lost: -30, lx: this.p.x, ly: this.p.y }) }
+    this.say('Time is up. A second pack comes in behind you.', 'bad')
   }
 
   // Terminals, vaults, tanks, seeps and leaks. They roll their own dice, so the
@@ -495,6 +534,7 @@ class Game {
     put(plan.tank, 6, 1, () => ({ k: 'tank', gas: b.pick(['fuel', 'co2', 'o2']) }))
     put(plan.leak, 9, 1, () => ({ k: 'leak' }))
     if (plan.seep) put(plan.seep[1], 9, 0, () => ({ k: 'seep', gas: plan.seep[0] }))
+    if (key === 'd2' || depth === 1) { const s = spot(6, 0); if (s) L.items.push({ ...s, k: 'lure', n: 1 }) }
   }
   // A small sealed room cut into solid rock or hull, with a door that has to be hacked.
   addVault(L, b, reach, free, claim, r) {
@@ -519,7 +559,7 @@ class Game {
       L.g[v.y * L.w + v.x] = T.VAULT
       claim(v.ox, v.oy)
       L.vault = { ...v, shut: 1, bad: 0 }
-      const stock = [{ gear: this.rollGear(r, top) }, r() < .12 ? { k: 'chrono', n: 1 } : { k: b.pick(['nade', 'stasis', 'blink', 'cloak']), n: 1 }, { k: r() < .5 ? 'purge' : 'stim', n: 1 }]
+      const stock = [{ gear: this.rollGear(r, top) }, r() < .12 ? { k: 'chrono', n: 1 } : { k: b.pick(['nade', 'stasis', 'blink', 'cloak']), n: 1 }, { k: (v => v < .08 ? 'serum' : v < .5 ? 'purge' : 'stim')(r()), n: 1 }]
       for (const it of stock) { const s = spots.splice(b.int(spots.length), 1)[0]; L.items.push({ ...s, ...it }) }
       return
     }
@@ -604,14 +644,14 @@ class Game {
 
   // ---- sight: symmetric enough shadowcasting, radius 8
   look() {
-    const L = this.L, { x: px, y: py } = this.p
+    const L = this.L, { x: px, y: py } = this.p, R = L.sight || SIGHT
     const vis = this.vis = new Uint8Array(L.w * L.h)
     const light = (x, y) => { const i = y * L.w + x; vis[i] = 1; L.seen[i] = 1 }
     light(px, py)
     const cast = (row, s0, s1, xx, xy, yx, yy) => {
       if (s0 < s1) return
       let next = s0
-      for (let i = row; i <= SIGHT; i++) {
+      for (let i = row; i <= R; i++) {
         let blocked = false
         for (let dx = -i, dy = -i; dx <= 0; dx++) {
           const l = (dx - .5) / (dy + .5), r = (dx + .5) / (dy - .5)
@@ -619,10 +659,10 @@ class Game {
           if (s1 > l) break
           const x = px + dx * xx + dy * xy, y = py + dx * yx + dy * yy
           if (x < 0 || y < 0 || x >= L.w || y >= L.h) continue
-          if (dx * dx + dy * dy <= SIGHT * SIGHT + 4) light(x, y)
+          if (dx * dx + dy * dy <= R * R + 4) light(x, y)
           const op = OPAQUE[L.g[y * L.w + x]]
           if (blocked) { if (op) next = r; else { blocked = false; s0 = next } }
-          else if (op && i < SIGHT) { blocked = true; cast(i + 1, s0, l, xx, xy, yx, yy); next = r }
+          else if (op && i < R) { blocked = true; cast(i + 1, s0, l, xx, xy, yx, yy); next = r }
         }
         if (blocked) break
       }
@@ -957,7 +997,8 @@ class Game {
     this.S.stats.kills++
     if (m.follow || m.k === 'turret') { this.say(`${d.n === 'your turret' ? 'Your turret' : 'The ' + d.n} is destroyed.`, 'bad'); return }
     this.note(m, 'beat')
-    this.say(`${byPal === 2 ? 'The bad air finishes' : byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
+    if (byPal === 3) this.say(`The ${d.n} is dead, and you did not have to touch it.`, 'good')
+    else this.say(`${byPal === 2 ? 'The bad air finishes' : byPal ? 'Your ally finishes' : 'You finish'} ${d.boss || /^the /.test(d.n) ? d.n : 'the ' + d.n}.`, 'good')
     if (d.boss) this.say('The docking ring goes quiet. The shuttle is yours.', 'time')
     if (m.native) {
       if (MON[m.k].disp === 'f') { this.L.pool -= s.xp; this.say('There is no credit for killing a friend.', 'bad') }
@@ -1047,6 +1088,9 @@ class Game {
     if (ITEM[k].target && (!m || !this.sees(m))) { this.say('Pick a target in sight first.'); return false }
     if (k === 'ration' && (this.def(m).life !== 'beast' || this.def(m).elite || m.follow || cheb(m, p) > 5)) { this.say(m.follow ? 'It is already with you.' : 'It is not interested, or too far away.'); return false }
     if (k === 'nade' && !this.clear(p, m)) { this.say('No clear throw.'); return false }
+    if (k === 'purge' && !(p.rad >= 1) && !Object.keys(p.mut).length) { this.say('You have no radiation or mutations to clear.'); return false }
+    if (k === 'serum' && !Object.keys(p.mut).some(q => !MUTATIONS[q].up)) { this.say('You have no bad mutations to undo.'); return false }
+    if (ITEM[k].place) return false   // thrown at a spot: see lob()
     if (!this.begin()) return false
     p.items[k]--
     if (k === 'stim') { this.heal(p.mhp * (.5 + .15 * this.perk('medic')) + 6); p.poison = p.burn = 0; this.say('The stim floods in. You feel much better.', 'good') }
@@ -1064,10 +1108,14 @@ class Game {
     if (k === 'cloak') { p.cloak = 16; for (const o of this.L.mons) if (o.disp === 'h') { o.aware = false; o.lost = 0 }; this.say('You fade out.', 'good') }
     if (k === 'scan') { this.reveal(); this.say('The level draws itself on your visor.', 'good') }
     if (k === 'purge') {
-      const bad = Object.keys(p.mut).filter(q => !MUTATIONS[q].up).pop()
+      const had = Object.keys(p.mut), k = had.length ? this.pick(had) : null
       p.rad = 0
-      if (bad) this.shift(bad, -1)
-      this.say(bad ? `Bitter, but it works. ${MUTATIONS[bad].n} fades.` : 'Bitter, but it works. Your radiation is gone.', 'good')
+      if (k) this.shift(k, -1)
+      this.say(k ? `Bitter, but it works. ${MUTATIONS[k].n} fades.` : 'Bitter, but it works. Your radiation is gone.', k && MUTATIONS[k].up ? 'bad' : 'good')
+    }
+    if (k === 'serum') {
+      for (const q of Object.keys(p.mut)) if (!MUTATIONS[q].up) this.shift(q, -p.mut[q])
+      this.say('Your body remembers what it was. Every bad mutation is gone.', 'good')
     }
     if (k === 'ration') {
       this.note(m, 'calm')
@@ -1075,6 +1123,25 @@ class Game {
       else { m.disp = 'f'; m.follow = 1; m.used = 1; this.say(`The ${this.def(m).n} decides to come with you.`, 'good') }
     }
     return this.end()
+  }
+  // Throw something at a spot instead of a creature.
+  canLob(x, y) { return cheb({ x, y }, this.p) <= SIGHT && this.sees({ x, y }) && PASS[this.tile(x, y)] && this.tile(x, y) !== T.DOOR && this.clear(this.p, { x, y }) }
+  lob(k, x, y) {
+    const p = this.p, L = this.L
+    if (!(p.items[k] > 0) || !this.canLob(x, y)) { this.say('You cannot throw it there.'); return false }
+    if (!this.begin()) return false
+    p.items[k]--
+    L.lure = { x, y, until: this.S.time + 8 }
+    this.fx.push({ k: 'shot', s: 'throw', x: p.x, y: p.y, tx: x, ty: y, c: '#ffd34a' })
+    let n = 0
+    for (const m of L.mons) if (this.lured(m)) { m.asleep = false; m.aware = false; m.lost = 0; m.irk = Math.max(m.irk, 0); n += this.sees(m) }
+    this.say(n ? 'It lands shrieking, and heads turn toward it.' : 'It lands shrieking.', 'good')
+    return this.end()
+  }
+  // Is this creature busy with a noisemaker? Not if you are right beside it, and masterminds know better.
+  lured(m) {
+    const q = this.L.lure, d = this.def(m)
+    return !!q && m.disp === 'h' && d.mind < 4 && !d.elite && cheb(m, q) <= 12 && !(m.aware && cheb(m, this.p) <= 1)
   }
   heal(n) { const p = this.p; n = Math.round(Math.min(n, p.mhp - p.hp)); p.hp += n; if (n > 0) this.fx.push({ k: 'num', x: p.x, y: p.y, n: '+' + n, c: '#9dffb0' }) }
 
@@ -1213,6 +1280,7 @@ class Game {
       this.enter(arg + ':1', '<')
       this.dose(5)
       this.say(`${ERAS[arg].when}. ${ERAS[arg].d}`, 'time')
+      if (this.L.cond) this.say(`${this.condName(arg, this.L.cond)}. ${CONDITIONS[this.L.cond].up} ${CONDITIONS[this.L.cond].down}`, 'time')
       return this.after(5)
     }
     if (f.k === 'part') {
@@ -1222,6 +1290,7 @@ class Game {
       this.L.taken = 1; S.parts.push(e)
       this.mark(`Took the ${ERAS[e].part} from ${ERAS[e].n}`)
       this.say(`You have the ${ERAS[e].part}. The way you came in tears open: get back to the rift.`, 'time')
+      if (this.L.raid) { this.L.raid = 0; this.say('You beat the raid here, and they left something behind.', 'good'); this.take({ gear: this.rollGear(() => this.rnd(), clamp(Math.floor(this.L.danger / 9 * 3.4) + 1, 2, 3)) }) }
       for (const m of this.L.mons) {
         if (m.disp === 'h' && cheb(m, this.p) <= 12) { m.asleep = false; this.notice(m) }
         if (m.k === 'ushabti' || (m.k === 'guard')) { if (cheb(m, this.p) <= 8) { m.disp = 'h'; m.aware = true } }
@@ -1320,19 +1389,22 @@ class Game {
     this.dist = null
     this.look()
     this.drift(cost)
+    if (this.L.flare) this.dose(.09 * cost)
+    if (this.L.lure && S.time > this.L.lure.until) { this.L.lure = null; this.say('The noisemaker runs down.') }
+    if (this.L.raid && !this.L.taken && S.time > this.L.raid) this.raid()
     for (const f of this.L.feats) if (f.k === 'leak' && cheb(f, p) <= 2 && this.clear(f, p)) this.dose((cheb(f, p) <= 1 ? 1.5 : .8) * cost)
     if (S.over) return true
     for (const m of this.L.mons.slice()) {
       if (S.over) break
       if (m.hp <= 0) continue
       if (m.until && S.time > m.until) { this.L.mons.splice(this.L.mons.indexOf(m), 1); this.say('Your turret runs dry and folds up.'); continue }
-      m.e += cost * this.def(m).sp / 10
+      m.e += cost * this.def(m).sp / 10 * (this.L.quick || 1)
       while (m.e >= 1 && m.hp > 0 && !S.over) { m.e -= 1; this.think(m) }
     }
     if (S.over) return true
-    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * this.S.mod.regen * (1 + .3 * this.perk('medic') + .3 * this.mut('clot')) * .8 ** this.mut('slow')))
+    p.hp = Math.min(p.mhp, p.hp + (p.poison > 0 ? 0 : cost * p.mhp / TUNE.regenTurns * this.S.mod.regen * (1 + .3 * this.perk('medic') + .3 * this.mut('clot')) * .8 ** this.mut('slow') * (this.L.lush || 1)))
     if (p.hp >= p.mhp * .8) { S.rep.ok = { t: Math.floor(S.time), n: this.L.n }; S.rep.since = {} }
-    p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')))
+    p.en = Math.min(p.men, p.en + cost * p.men / 130 * (1 + .35 * this.perk('cap')) * (this.L.flare ? 2 : 1))
     const L = this.L
     if (L.echo === 1 && S.time > L.echoAt) {
       L.echo = 2
@@ -1374,6 +1446,13 @@ class Game {
     if (m.disp === 'n') return this.graze(m)
     if (m.disp === 'f') { if (!m.stay && this.rnd() < .25) this.wander(m, 3); return }
 
+    if (this.lured(m)) {
+      const rival = this.L.mons.find(o => o.disp === 'n' && this.def(o).terr && o.vs === m.id && cheb(o, m) <= 1)
+      if (rival) return this.bitePal(m, rival)
+      if (cheb(m, this.L.lure) > 1) { m.aware = false; const f = this.lureField(this.kind(m)); return f[m.y * this.L.w + m.x] < 0 ? this.toward(m, this.L.lure) : this.follow(m, f) }
+      return
+    }
+
     const gap = cheb(m, p), sight = this.sees(m) && !(p.cloak > 0 && gap > 1)
     if (!m.aware) {
       if (sight && gap <= SIGHT) {
@@ -1412,8 +1491,22 @@ class Game {
     this.chase(m)
   }
 
+  lureField(kind) {
+    const q = this.L.lure, key = `${q.x},${q.y},${kind}`
+    this.dist = this.dist || {}
+    return this.dist[key] || (this.dist[key] = kind === 3 ? this.fieldFly(q) : this.field(q, kind))
+  }
+
   graze(m) {
     const d = this.def(m), gap = cheb(m, this.p)
+    if (d.terr && this.L.lure) {   // whoever comes to the noise is standing too close
+      const foe = this.L.mons.filter(o => o.disp === 'h' && cheb(o, m) <= 3).sort((a, b) => cheb(a, m) - cheb(b, m))[0]
+      if (foe) {
+        if (m.vs !== foe.id && this.sees(m)) this.say(`The ${d.n} turns on the ${this.def(foe).n}.`, 'good')
+        m.vs = foe.id
+        if (cheb(foe, m) <= 1) return this.bitePal(m, foe); return this.toward(m, foe)
+      }
+    }
     if (d.terr && !this.perk('envoy') && this.sees(m) && !this.p.cloak) {
       if (gap <= 2) m.irk += gap <= 1 ? 1.5 : 1; else m.irk = Math.max(Math.min(m.irk, 0), m.irk - .5)
       if (m.irk >= 3 && !m.warned) { m.warned = 1; this.say(`The ${d.n} is watching you. Back away.`, 'bad'); this.fx.push({ k: 'alert', x: m.x, y: m.y, c: '#ffd24a' }) }
@@ -1444,7 +1537,7 @@ class Game {
   bitePal(m, pal) {
     const s = this.stats(m.k, this.L.danger)
     if (this.rnd() > this.odds(s.acc, this.stats(pal.k, this.L.danger).ev)) return
-    this.hurt(pal, this.roll(s.dmg), 0)
+    this.hurt(pal, this.roll(s.dmg), 0, 3)
   }
 
   bite(m) {

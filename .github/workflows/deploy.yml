@@ -413,7 +413,7 @@ jobs:
         run: |
           html=$(curl -sf https://dxedge.net/tenth-orbit/)
           echo "$html" | grep -q '<title>The Tenth Orbit</title>' || { echo "ERROR: /tenth-orbit/ is not the game"; exit 1; }
-          for F in data.js atlas.js engine.js ui.js style.css atlas.png NOTICE.txt; do
+          for F in data.js atlas.js engine.js ui.js style.css atlas.png audio/shot.mp3 audio/music-station.mp3 NOTICE.txt; do
             code=$(curl -s -o /tmp/orbit -w '%{http_code}' "https://dxedge.net/tenth-orbit/$F")
             echo "/tenth-orbit/$F $code"
             [ "$code" = "200" ] || { echo "ERROR: /tenth-orbit/$F is not 200"; exit 1; }

@@ -5,7 +5,7 @@ import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
 const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
-const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS } = globalThis.TO_DATA
+const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
 
@@ -300,6 +300,59 @@ test('radiation mutates, iodine undoes it, and both survive a save', () => {
   for (const k of Object.keys(g.p.mut)) while (g.p.mut[k]) g.shift(k, -1)
   assert.equal(g.p.mhp, hp); assert.equal(g.p.men, en)
   g.shift('bones', 1); g.p.items.purge = 1; g.use('purge'); assert.equal(g.mut('bones'), 0)
+})
+
+test('iodine undoes one mutation at random, the serum only the bad ones', () => {
+  const lost = new Set()
+  for (let dice = 0; dice < 40; dice++) {
+    const g = start({ dice }); g.L.mons.length = 0
+    g.p.mut = {}; g.shift('bones', 1); const good = Object.keys(MUTATIONS).find(k => MUTATIONS[k].up); g.shift(good, 1)
+    g.p.items.purge = 1; assert.ok(g.use('purge')); assert.equal(Object.keys(g.p.mut).filter(k => g.p.mut[k]).length, 1)
+    lost.add(g.mut('bones') ? 'good' : 'bad')
+  }
+  assert.equal(lost.size, 2, 'it can take either kind')
+  const g = start(); g.L.mons.length = 0; g.p.rad = 0; g.p.items.purge = g.p.items.serum = 1
+  assert.ok(!g.use('purge')); assert.ok(!g.use('serum')); assert.equal(g.p.items.purge + g.p.items.serum, 2, 'neither is wasted')
+  for (const k of Object.keys(MUTATIONS)) g.shift(k, 1)
+  assert.ok(g.use('serum'))
+  for (const k of Object.keys(MUTATIONS)) assert.equal(!!g.mut(k), !!MUTATIONS[k].up, k)
+})
+
+test('each past has its own condition, dealt by the seed', () => {
+  const seen = new Set()
+  for (let seed = 1; seed < 40; seed++) {
+    const g = start({ seed }), deal = Object.keys(ERAS).map(e => g.condition(e))
+    assert.equal(new Set(deal).size, deal.length); assert.deepEqual(deal, Object.keys(ERAS).map(e => start({ seed, dice: 3 }).condition(e)))
+    deal.forEach(k => seen.add(k))
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(CONDITIONS).sort())
+})
+
+test('every condition does what the gate says', () => {
+  const visit = (k, key) => { const g = start(); g.condition = () => k; g.enter(key, '<'); return g }
+  const count = (g, d) => g.L.mons.filter(m => m.disp === d).length
+  for (const era of ['ochre', 'pale', 'verdant']) {
+    const plain = visit(null, era + ':1')
+    assert.ok(count(visit('herds', era + ':1'), 'n') > count(plain, 'n'))
+    const w = visit('wreck', era + ':1'); assert.equal(w.L.items.length, plain.L.items.length + 3); assert.ok(count(w, 'h') > count(plain, 'h'))
+    assert.ok(visit('quiet', era + ':1').L.mons.every(m => m.disp !== 'h' || m.asleep || MON[m.k].elite))
+    assert.deepEqual(visit('storm', era + ':1').L.g, plain.L.g, 'the map itself does not move')
+  }
+  const s = visit('storm', 'ochre:1'); assert.ok(!s.sees({ x: s.p.x + 6, y: s.p.y }) && !s.sees({ x: s.p.x, y: s.p.y + 6 }))
+  const f = visit('flare', 'pale:1'), r = f.p.rad; f.L.mons.length = 0; for (let i = 0; i < 10; i++) f.wait(); assert.ok(f.p.rad > r)
+  const raid = visit('raid', 'pale:2'); assert.ok(raid.L.raid > 0); raid.L.mons.length = 0; raid.raid(); assert.ok(count(raid, 'h') > 0); assert.equal(raid.L.raid, 0)
+  for (const k of Object.keys(CONDITIONS)) { const g = visit(k, 'cinder:2'), b = new Game({ save: g.save() }); assert.equal(b.L.cond, k); assert.ok(b.S.over || b.wait() !== undefined) }
+})
+
+test('a noisemaker pulls hostile creatures off you', () => {
+  const g = start(), L = g.L
+  L.mons.length = 0; L.g.fill(T.FLOOR); L.feats.length = 0; Object.assign(g.p, { x: 4, y: 4 }); g.p.items.lure = 1
+  const m = g.make('mummy', 8, 9); g.look()
+  assert.ok(!g.use('lure')); assert.ok(!g.lob('lure', 30, 30)); assert.equal(g.p.items.lure, 1)
+  const far = cheb(m, { x: 10, y: 4 }); assert.ok(g.lob('lure', 10, 4)); assert.equal(g.p.items.lure, 0)
+  for (let i = 0; i < 4; i++) g.wait()
+  assert.ok(cheb(m, { x: 10, y: 4 }) < far); assert.ok(!m.aware)
+  for (let i = 0; i < 12; i++) g.wait(); assert.ok(!g.lured(m), 'it wears off')
 })
 
 test('a run saved before any of this still loads and plays', () => {

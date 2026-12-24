@@ -45,6 +45,10 @@ export function playRun(game, opt = {}) {
       // Trouble: spend something.
       if (hp < .45 && p.items.stim) { game.use('stim'); continue }
       if (hp < .5 && hot.length >= 2 && p.items.stasis && !hot.some(m => m.stun)) { game.use('stasis'); continue }
+      if (p.items.lure && !game.L.lure && hp < .6 && hot.length >= 2 && hot.every(m => cheb(m, p) >= 2)) {
+        const c = hot.map(m => ({ x: m.x + Math.sign(m.x - p.x) * 2, y: m.y + Math.sign(m.y - p.y) * 2 })).find(c => game.canLob(c.x, c.y))
+        if (c && game.lob('lure', c.x, c.y)) continue
+      }
       if (hp < .35 && p.items.blink) { game.use('blink'); continue }
       if (hp < .35 && p.items.cloak && !p.cloak) { game.use('cloak'); continue }
       if (air && p.en >= CLASSES[s.cls].air.c && !game.L.air) {
@@ -90,7 +94,9 @@ export function playRun(game, opt = {}) {
       if (s.limit - turn > 900 && hp < 1 && !s.launch) { game.wait(); continue }
       if (hp < .4 && p.items.stim > 1) { game.use('stim'); continue }
     }
-    if (!foes.length && p.items.purge && Object.keys(p.mut).some(k => !MUTATIONS[k].up)) { game.use('purge'); continue }
+    const bad = Object.keys(p.mut).filter(k => !MUTATIONS[k].up).length
+    if (!foes.length && bad && p.items.serum) { game.use('serum'); continue }
+    if (!foes.length && p.items.purge && bad > Object.keys(p.mut).length / 2) { game.use('purge'); continue }
     // Locks and terminals, when nothing is watching and the clock allows.
     if (hack && !foes.length && hp > .7 && !s.launch && s.limit - turn > (3 - s.parts.length) * 900 + 500) {
       const v = game.L.vault, tm = near('term')
@@ -112,7 +118,7 @@ export function playRun(game, opt = {}) {
     if (pal && !hot.length && stuck < 200) { stuck++; if (game.travelStep(pal.x, pal.y)) continue }
 
     const at = s.at, hurry = s.limit - turn < (3 - s.parts.length) * 900 + 500
-    const explore = !hurry && !foes.length && game.L.born + (at === 'dock' ? 0 : opt.linger || 330) > turn
+    const explore = !hurry && !foes.length && !game.L.raid && game.L.born + (at === 'dock' ? 0 : opt.linger || 330) > turn
     if (at === 'hub') {
       if (explore && game.exploreStep()) continue
       if (s.parts.length >= 3) { const h = near('hatch'); if (go(h)) continue; break }

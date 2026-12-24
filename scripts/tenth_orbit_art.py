@@ -349,6 +349,21 @@ def purge():
     return p.done()
 
 
+def serum():
+    p = Pad(); p.poly([(13, 9), (18, 9), (18, 14), (25, 25), (22, 28), (9, 28), (6, 25), (13, 14)], WHITE[2]); p.poly([(11, 19), (20, 19), (24, 25), (22, 27), (9, 27), (7, 25)], VIOLET[1]); p.poly([(11, 20), (15, 20), (12, 26), (9, 26)], VIOLET[0])
+    p.box(12, 5, 8, 4, WARM[2]); p.box(12, 5, 8, 1, WARM[1]); p.dots('#ffffff', (17, 22), (19, 25), (15, 24)); p.d.line([(13, 10), (13, 14)], fill='#ffffff')
+    return p.done(glow=VIOLET[1])
+
+
+def lure():
+    p = Pad(); p.d.ellipse([7, 9, 24, 26], fill=DARK[3]); p.d.ellipse([8, 10, 23, 25], fill=GOLD[1]); p.d.ellipse([8, 10, 18, 20], fill=GOLD[0]); p.d.ellipse([11, 13, 20, 22], fill=DARK[2])
+    for y in (15, 17, 19):
+        p.box(13, y, 6, 1, STEEL[1])
+    p.box(14, 5, 4, 5, STEEL[1]); p.box(13, 4, 6, 2, RED[1])
+    p.d.arc([1, 11, 9, 23], 110, 250, fill=GOLD[0]); p.d.arc([22, 11, 30, 23], 290, 70, fill=GOLD[0])
+    return p.done()
+
+
 def sprites():
     skip = {'sprites'}
     return {'own/' + n: f() for n, f in globals().items() if callable(f) and not n.startswith('_') and n not in skip and getattr(f, '__module__', '') == __name__ and not isinstance(f, type)}
