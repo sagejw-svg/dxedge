@@ -520,7 +520,7 @@ function plot(c, k) {
   const dot = (o, col, r) => { g.fillStyle = col; g.fillRect(o.x * k - r, o.y * k - r, k + 2 * r, k + 2 * r) }
   for (const o of L.items) if (L.seen[o.y * L.w + o.x]) dot(o, '#c9a6ff', 0)
   for (const f of L.feats) if (L.seen[f.y * L.w + f.x] && f.k !== 'seep' && !(f.k === 'tank' && f.open)) dot(f, f.k === 'leak' ? '#9dff5a' : f.k === 'term' ? '#6cc8f4' : f.k === 'tank' ? '#ffd34a' : '#9fe3d0', f.k === 'tank' ? 0 : 1)
-  for (const m of L.mons) if (G.sees(m) || L.scan > G.S.time || G.senses(m)) dot(m, m.disp === 'h' ? '#ff7d5e' : m.disp === 'f' ? '#a5e29a' : '#cfc4a8', 0)
+  for (const m of L.mons) if (G.sees(m) || L.scan > G.S.time || G.senses(m)) dot(m, m.disp === 'h' ? '#ff7d5e' : m.disp === 'f' ? '#a5e29a' : '#f2cf4a', 0)
   dot(G.p, '#fff', 1)
 }
 
@@ -601,7 +601,7 @@ function frame(now) {
     const l = fx.find(f => f.k === 'lunge' && f.id === m.id && now - f.t < 150)
     if (l) { const k = Math.sin((now - l.t) / 150 * Math.PI) * .4; px += (l.x - m.x) * s * k; py += (l.y - m.y) * s * k }
     cx.globalAlpha = vis(m) ? 1 : .55
-    cx.strokeStyle = m.disp === 'h' ? '#ff6a4d' : m.disp === 'f' ? '#a5e29a' : '#d8cba4'
+    cx.strokeStyle = m.disp === 'h' ? '#ff6a4d' : m.disp === 'f' ? '#a5e29a' : '#f2cf4a'
     cx.lineWidth = m.id === target ? 3 : 1.5
     cx.beginPath(); cx.ellipse(px + s / 2, py + s * .9, s * .4, s * .12, 0, 0, 7); cx.stroke()
     const big = def.boss || def.huge ? 1.35 : def.elite ? 1.2 : 1
@@ -1038,7 +1038,7 @@ function help() {
     el('ul', {}, ...[
       'Reach the Chronogate on Deck 3. Go into the past and bring back any three parts. Then open the docking hatch, reach the shuttle and stay beside it until it launches.',
       'Each past is two levels deep. When you take the part, the way you came in becomes a rift home. Run for it.',
-      'Not everything wants to fight. Red rings are hostile, sand rings are neutral, green rings are friendly. Walk into a friend to talk. Some neutrals lose patience if you crowd them.',
+      'Not everything wants to fight. Red rings are hostile, yellow rings are neutral, green rings are friendly. Walk into a friend to talk. Some neutrals lose patience if you crowd them.',
       'You earn XP for every creature on a level, whether you beat it or get past it. Whatever is left pays out when you leave the level by the way onward. Killing friends pays nothing.',
       'z means asleep, ? means it has not seen you. Striking first against either does extra damage.',
       'Glowing hourglasses are moments you can change. Every past has two, and each can go two ways. Whatever you choose, Kestrel gains something and pays for it.',
@@ -1070,7 +1070,7 @@ function over() {
     r.runs++; if (o.k === 'won') r.wins++
     store.set('record', r); store.del('save')
     // Older runs keep their result but drop their report, so the list stays small.
-    store.set('history', [h, ...store.get('history', [])].slice(0, 300).map((q, i) => { if (i < REPORTS) return q; const { rep, last, kit, ...rest } = q; return rest }))
+    store.set('history', [h, ...store.get('history', [])].slice(0, 300).map((q, i) => { if (i >= LOGS && q.log) { const { log, ...keep } = q; q = keep } if (i < REPORTS) return q; const { rep, last, kit, log, ...rest } = q; return rest }))
     report(h, true)
   }
   if (undo) {
@@ -1082,7 +1082,54 @@ function over() {
 }
 
 // ---- run reports
-const REPORTS = 40
+const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
+const BUILD = '2026-12-24.5'  // goes into every run log, so a log says which rules it was played under
+
+// The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
+function morgue(h) {
+  const r = h.rep || {}, q = h.kit, c = CLASSES[h.cls], out = [], n = r.n || {}
+  const add = (...l) => out.push(...l), head = t => add('', `== ${t} ==`)
+  const tally = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1]), total = o => Object.values(o || {}).reduce((a, b) => a + b, 0)
+  const names = o => tally(o).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'
+  const pad = (t, w) => (t + ' '.repeat(w)).slice(0, Math.max(w, String(t).length))
+  add(`The Tenth Orbit, run log (build ${h.build || 'before logs carried one'})`, 'https://dxedge.net/tenth-orbit/', `Ended ${new Date(h.d).toLocaleString('en-US')}`, '')
+  add(`${c.n}, level ${h.xl}. ${{ won: 'Escaped Kestrel.', dead: `Died: killed by ${h.by} at ${h.n}.`, burn: `Burned up with Kestrel, at ${h.n}.` }[h.k]}`)
+  add(`Timeline: ${line(h)}${h.mode !== 'fixed' ? `, seed ${h.seed}` : ''}`, `Turn ${h.time} of ${h.limit}, ${orbits(Math.max(0, h.limit - h.time))} orbits left.`, `Parts: ${h.parts.length} of 3${h.parts.length ? ' (' + h.parts.map(e => ERAS[e].part).join(', ') + ')' : ''}`)
+  if (q) {
+    head('Character')
+    add(`Health ${q.hp}/${q.mhp}  Energy ${q.en}/${q.men}  Radiation ${q.rad}/${TUNE.mutateAt}  Rewinds unused ${q.rewinds}`)
+    if (q.fin) add(Object.entries(q.fin).map(([k, v]) => `${k} ${v}`).join('  '))
+    const gear = k => `${GEAR[k].n} (${GEAR[k].slot === 's' ? `armor ${GEAR[k].ac}, evasion ${signed(GEAR[k].ev)}, stealth x${GEAR[k].st}` : `damage ${GEAR[k].dmg}, accuracy ${signed(GEAR[k].acc)}`})`
+    for (const k of q.on) if (k !== 'none') add(`${pad(cap(SLOTS[GEAR[k].slot][1]) + ':', 14)}${gear(k)}`)
+    add(`Spare gear:   ${q.pack.filter(k => GEAR[k]).map(gear).join('; ') || 'none'}`)
+    add(`Supplies:     ${Object.entries(q.items).filter(([k, v]) => ITEM[k] && v > 0).map(([k, v]) => `${v} ${ITEM[k].n}`).join(', ') || 'none'}`)
+    add(`Learned:      ${Object.entries(q.perks).filter(([k]) => PERKS[k]).map(([k, v]) => PERKS[k].n + (v > 1 ? ' x' + v : '')).join(', ') || 'nothing'}`)
+    add(`Mutations:    ${Object.entries(q.mut).filter(([k]) => MUTATIONS[k]).map(([k, v]) => `${MUTATIONS[k].n}${v > 1 ? ' x' + v : ''} (${MUTATIONS[k].d})`).join('; ') || 'none'}`)
+    if (q.changes.length) { head('What you changed in the past'); for (const x of q.changes.map(changed)) add(`${x.n}. Gain: ${x.up}${x.down ? ' Price: ' + x.down : ''}`) }
+    const deeds = Object.entries(q.deeds || {}).filter(([f]) => KIN[f])
+    if (deeds.length) { head('Who remembers you'); for (const [f, o] of deeds) add(`${KIN[f].n}: ${Object.entries(o).map(([e, v]) => `${signed(v)} in ${ERAS[e] ? ERAS[e].n : e}`).join(', ')}`) }
+  }
+  head('Creatures')
+  add(`Killed ${h.kills}${n.killed ? ': ' + names(n.killed) : ''}`, `Slipped past ${h.bypassed}${n.passed ? ': ' + names(n.passed) : ''}`, `Left in peace ${h.spared}${n.spared ? ': ' + names(n.spared) : ''}`)
+  if (h.talked) add(`Friends you dealt with: ${h.talked}`)
+  if (n.used) { head('What you used'); add(names(n.used)) }
+  if (h.rep) {
+    const hurt = tally(r.hurt).filter(x => x[1] >= 1), turn = turning(h), w = r.why || {}
+    if (hurt.length) { head(`Where your health went (${Math.round(total(r.hurt))} lost in all)`); for (const [k, v] of hurt) add(`${pad(Math.round(v), 5)} ${cap(k)}`) }
+    head('Where your orbits went'); for (const [k, v] of tally(r.place)) add(`${pad(orbits(v), 5)} ${k}`)
+    add(`Standing still: ${orbits(r.idle)} orbits (${Math.round(r.idle)} turns). Healing before exploring ${Math.round(w.heal || 0)}, resting ${Math.round(w.rest || 0)}, waiting for bad air ${Math.round(w.air || 0)}, skipped turns ${Math.round(r.idle - (w.heal || 0) - (w.rest || 0) - (w.air || 0))}.`)
+    if (r.path) { head('Route'); for (const s of r.path) add(`${pad('turn ' + s.t, 10)} ${s.n}`) }
+    if (r.marks.length) { head('Key moments'); for (const m of r.marks) add(`${pad('turn ' + m.t, 10)} ${m.m}`) }
+    if (turn) { head('Turning point'); add(turn) }
+  }
+  const log = h.log || (h.last || []).map(m => ['', m])
+  head(h.log ? `Message history (last ${log.length})` : 'Last moments'); for (const [t, m] of log) add(t === '' ? m : `${pad('[' + t + ']', 7)} ${m}`)
+  return out.join('\n') + '\n'
+}
+function saveLog(h) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([morgue(h)], { type: 'text/plain' })), download: `tenth-orbit-${new Date(h.d).toISOString().slice(0, 16).replace(/[T:]/g, '-')}-${CLASSES[h.cls].n.toLowerCase()}-${h.k === 'won' ? 'escaped' : h.k === 'burn' ? 'burned' : 'died'}.txt` })
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+}
 const cap = t => t[0].toUpperCase() + t.slice(1)
 const PARTS = n => n === 0 ? 'No parts' : n === 1 ? '1 part' : `${n} parts`
 const outcome = h => h.k === 'won' ? 'Escaped' : PARTS(h.parts.length)
@@ -1092,10 +1139,10 @@ const day = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 
 const orbits = t => (t / TUNE.orbitTurns).toFixed(1)
 function entry() {   // everything a report needs, so that it can be read again later
   const S = G.S, o = S.over
-  return { d: Date.now(), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit() }
+  return { d: Date.now(), cls: S.cls, mode: S.mode, seed: S.seed, daily: S.daily || null, k: o.k, by: o.by, n: G.L.n, xl: G.p.xl, parts: S.parts, time: Math.floor(S.time), limit: S.limit, ...S.stats, rep: S.rep, last: S.log.slice(-6).map(l => l.m), kit: kit(), log: S.log.map(l => [l.t, l.m]), build: BUILD }
 }
 // What you were carrying and what you had become, kept with the report.
-function kit() { const p = G.p; return { on: [p.w, p.g, p.s], pack: [...p.pack], items: { ...p.items }, perks: { ...p.perks }, mut: { ...p.mut }, hp: Math.max(0, Math.ceil(p.hp)), mhp: p.mhp, en: Math.floor(p.en), men: p.men, rad: Math.floor(p.rad), rewinds: G.S.rewinds, changes: [...G.S.changes] } }
+function kit() { const p = G.p; return { fin: { Armor: G.ac(), Evade: G.ev(), Stealth: +G.stealth().toFixed(2), Melee: Math.round(G.meleeDmg()), Gun: p.g === 'none' ? 0 : Math.round(G.gunDmg()) }, deeds: G.S.deeds || {}, on: [p.w, p.g, p.s], pack: [...p.pack], items: { ...p.items }, perks: { ...p.perks }, mut: { ...p.mut }, hp: Math.max(0, Math.ceil(p.hp)), mhp: p.mhp, en: Math.floor(p.en), men: p.men, rad: Math.floor(p.rad), rewinds: G.S.rewinds, changes: [...G.S.changes] } }
 function sheet(h, back) {
   const q = h.kit, c = CLASSES[h.cls], many = (o, T) => Object.entries(o).filter(([k]) => T[k])
   const gear = (k, note) => item('', icon(GEAR[k].t), GEAR[k].n, `${note}. ${GEAR[k].slot === 's' ? `Armor ${GEAR[k].ac}, evasion ${signed(GEAR[k].ev)}, stealth ×${GEAR[k].st}` : `Damage ${GEAR[k].dmg}, accuracy ${signed(GEAR[k].acc)}`}.`, 'long')
@@ -1152,6 +1199,10 @@ function report(h, fresh) {
       const b = e.currentTarget, url = `${location.origin}${location.pathname}#seed=${h.seed}`
       try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied' } catch { const i = el('input', { value: url, readOnly: true }); i.setAttribute('aria-label', 'Map link'); b.replaceWith(i); i.select() }
     }))
+  row.push(btn('Copy run log', async e => {
+    const b = e.currentTarget, text = morgue(h)
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Run log copied' } catch { const i = el('textarea', { value: text, readOnly: true, rows: 6, className: 'morgue' }); i.setAttribute('aria-label', 'Run log'); b.replaceWith(i); i.select() }
+  }), btn('Download run log', () => saveLog(h)))
   if (fresh) row.push(btn('Past runs', () => { title(); runs() }))
   kids.push(el('div', { className: 'row' }, ...row))
   show(!!fresh, ...kids)

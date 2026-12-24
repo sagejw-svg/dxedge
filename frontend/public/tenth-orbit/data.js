@@ -10,7 +10,7 @@ const TUNE = {
   orbitTurns: 400,
   rewindTurns: 8,      // how far one rewind reaches back
   rewinds: 2,          // charges at the start of a run
-  monHp: 1.95, monDmg: 2.27, // global creature scaling
+  monHp: 1.95, monDmg: 2.25, // global creature scaling
   regenTurns: 175,     // turns to heal from empty to full
   chargeTurns: 450,    // turns for energy to refill by itself
   chargeMap: 1.2,      // full charges to be had by exploring a whole level
