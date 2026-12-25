@@ -104,7 +104,7 @@ def big(data, monkeypatch):
 def test_a_database_too_big_to_copy_keeps_everything_but_its_bulk_tables(big, capsys):
     assert backup_db.main([]) == 0
     out = capsys.readouterr().out
-    assert "Left out: spots (about 300 rows)" in out and "Kept: to_users" in out
+    assert "Left out: spots (highest row id 300)" in out and "Kept: to_users" in out
     f = next((big / "backups").glob("dxedge-essentials-*.db.gz"))
     assert backup_db.verify(f) == {"to_users": 50}
     assert f.stat().st_mode & 0o077 == 0

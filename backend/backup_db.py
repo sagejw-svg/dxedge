@@ -113,7 +113,7 @@ def _copy_essentials(db: Path, raw: Path) -> list[str]:
             except sqlite3.OperationalError:   # a table without rowids
                 rows = out.execute(f'SELECT COUNT(*) FROM live."{name}"').fetchone()[0]
             if rows > BULK_ROWS:
-                left_out.append(f"{name} (about {rows} rows)")
+                left_out.append(f"{name} (highest row id {rows})")
                 continue
             out.execute(sql)
             out.execute(f'INSERT INTO main."{name}" SELECT * FROM live."{name}"')
