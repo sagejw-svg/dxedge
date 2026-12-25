@@ -135,3 +135,16 @@ def test_restoring_essentials_with_no_database_left_makes_one(big):
     (big / "dxedge.db").unlink()
     assert backup_db.main(["restore", name, "--yes"]) == 0
     assert sqlite3.connect(big / "dxedge.db").execute("SELECT COUNT(*) FROM to_users").fetchone()[0] == 50
+
+
+def test_the_log_says_how_full_the_file_is(big, capsys):
+    conn = sqlite3.connect(big / "dxedge.db")
+    conn.execute("ALTER TABLE spots ADD COLUMN timestamp TEXT")
+    conn.execute("UPDATE spots SET timestamp = '2020-01-01T00:00:00+00:00'")
+    conn.execute("UPDATE spots SET timestamp = '2999-01-01T00:00:00+00:00' WHERE id > 290")
+    conn.commit()
+    conn.close()
+    assert backup_db.main([]) == 0
+    out = capsys.readouterr().out
+    assert "size of dxedge.db: file" in out and "free inside the file" in out
+    assert "spots: highest id 300, oldest row 2020-01-01T00:00:00+00:00" in out and "10 rows from the last 24 hours" in out

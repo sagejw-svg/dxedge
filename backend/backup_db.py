@@ -154,6 +154,28 @@ def backup_one(db: Path) -> tuple[Path, list[str]]:
     return packed, left_out
 
 
+def size_report(db: Path) -> list[str]:
+    """How full the file is. Read-only and quick: page counts, and index lookups on the bulk tables."""
+    out = []
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
+    try:
+        size, pages, free = (conn.execute(f"PRAGMA {q}").fetchone()[0] for q in ("page_size", "page_count", "freelist_count"))
+        mb = lambda n: f"{n * size / 1e6:,.0f} MB"
+        out.append(f"  size of {db.name}: file {mb(pages)}, in use {mb(pages - free)}, free inside the file {mb(free)} ({100 * free // max(1, pages)}%)")
+        day = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 86400))
+        for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+            cols = {r[1] for r in conn.execute(f'PRAGMA table_info("{name}")')}
+            top = conn.execute(f'SELECT MAX(rowid) FROM "{name}"').fetchone()[0] or 0
+            if top <= BULK_ROWS or "timestamp" not in cols:
+                continue
+            old, new = conn.execute(f'SELECT MIN(timestamp), MAX(timestamp) FROM "{name}"').fetchone()
+            recent = conn.execute(f'SELECT COUNT(*) FROM "{name}" WHERE timestamp >= ?', (day,)).fetchone()[0]
+            out.append(f"  {name}: highest id {top:,}, oldest row {old}, newest {new}, {recent:,} rows from the last 24 hours")
+    finally:
+        conn.close()
+    return out
+
+
 def run() -> int:
     bad = 0
     dbs = sorted(DATA.glob("*.db"))
@@ -165,6 +187,10 @@ def run() -> int:
             out, left_out = backup_one(db)
             tables = verify(out)
             print(f"backup ok: {out.name} {out.stat().st_size >> 10} KB, restore tested, {len(tables)} tables, {sum(tables.values())} rows")
+            try:
+                print("\n".join(size_report(db)))
+            except Exception as e:   # numbers for the log only; never fail a backup over them
+                print(f"  size report failed: {e}")
             if left_out:
                 print(f"  {db.name} is too large to copy whole in the free disk space. Kept: {', '.join(tables)}. Left out: {', '.join(left_out)}")
         except Exception as e:   # one bad database must not stop the others
