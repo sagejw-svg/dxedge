@@ -44,8 +44,12 @@ for (const [show, title, date] of samples) {
   ck(title + ' label', air.withAirDate(title, row && row[1]) === title + ' · ' + date, air.withAirDate(title, row && row[1]));
 }
 
-// Broadcast numbers 10-24. Matched by catalog title and air date.
-// Cold Equations and Childs Play keep the catalog spelling.
+// Broadcast numbers 10-71. Matched by catalog title and air date.
+// Cold Equations, Childs Play, To The Future, Marionettes Inc, Time And Time Again,
+// Perigis Wonderful Dolls, Project Mastadon, and Stars Are The Styx keep the catalog spelling.
+// Repeats take the later catalog date. The 1955 originals of The Parade and
+// Perigis Wonderful Dolls stay without an id. Hello Tomorrow 03 Nov 1955 keeps
+// its own 1955 video; the 29 Feb 1956 repeat gets the 1956 video.
 const YT = [
   ['Nightmare', '21 Jul 1955', 'DBwxJavF8MA'],
   ['The Embassy', '28 Jul 1955', '_tdJVxxMSQY'],
@@ -61,22 +65,77 @@ const YT = [
   ['Childs Play', '20 Oct 1955', '9tdbuHA-Gs0'],
   ['Requiem', '27 Oct 1955', 'E1hHJSBmrZg'],
   ['Hello Tomorrow', '03 Nov 1955', 'lo7kJHvYkKg'],
-  ['Dwellers In Silence', '10 Nov 1955', 'tNwOkbH1bnI']
+  ['Dwellers In Silence', '10 Nov 1955', 'tNwOkbH1bnI'],
+  ['The Outer Limit', '16 Nov 1955', 'spv2aA8a98w'],
+  ['Zero Hour', '23 Nov 1955', 'giI6lZ9jXUg'],
+  ['The Vital Factor', '30 Nov 1955', 'GotLsKsHL0g'],
+  ['Nightfall', '07 Dec 1955', 'TJzQNgFnugQ'],
+  ['To The Future', '14 Dec 1955', '7tQnGNYWTRc'],
+  ['Marionettes Inc', '21 Dec 1955', 'qfs4BN2EgZg'],
+  ['A Logic Named Joe', '28 Dec 1955', 'Ht_RTkBW7cw'],
+  ['The Roads Must Roll', '04 Jan 1956', 'xxZZQwzF1Rg'],
+  ['Time And Time Again', '11 Jan 1956', 'JOMHpFA21tg'],
+  ['Perigis Wonderful Dolls', '18 Jan 1956', 'E7W84DXItAY'],
+  ['The Parade', '25 Jan 1956', '__aH22rP-pQ'],
+  ['The Cave Of Night', '01 Feb 1956', 'wtrPs87-RQg'],
+  ['C-Chute', '08 Feb 1956', '3pIVeVoRU4M'],
+  ['Skulking Permit', '15 Feb 1956', 'r4ZCU_Wums8'],
+  ['Junkyard', '22 Feb 1956', '3AX4JIX0j2s'],
+  ['Hello Tomorrow', '29 Feb 1956', 'fEqbgLsqYvo'],
+  ['A Gun For Dinosaur', '07 Mar 1956', 'crfTkrHtaTQ'],
+  ['Tunnel Under The World', '14 Mar 1956', 'weLvBpJYDn4'],
+  ['A Thousand Dollars A Plate', '21 Mar 1956', 'v38RKSLDfXI'],
+  ['A Pail Of Air', '28 Mar 1956', 'ZL_A2lovs48'],
+  ['How-2', '03 Apr 1956', '1fVuhsZWQ-w'],
+  ['Star Bright', '10 Apr 1956', '2kd3EZZDEMU'],
+  ['Jaywalker', '17 Apr 1956', 'JEN734LethM'],
+  ['The Sense Of Wonder', '24 Apr 1956', 'XcbLki3qQdA'],
+  ['Sea Legs', '01 May 1956', 'YyQZOudrUIw'],
+  ['The Seventh Order', '08 May 1956', 'F-jXrV8PjQU'],
+  ['Hallucination Orbit', '15 May 1956', '9_1CusshkZ8'],
+  ['The Defenders', '22 May 1956', 'UNpP6Jy_ESU'],
+  ['Lulungomeena', '29 May 1956', 'Yalso_wADkI'],
+  ['Project Mastadon', '05 Jun 1956', 'yvRr2aWim8A'],
+  ['If You Was A Moklin', '12 Jun 1956', 'GstjRhQDyFM'],
+  ['Project Trojan', '19 Jun 1956', '9pDFTa4ef-U'],
+  ['Wherever You May Be', '26 Jun 1956', 'Drjufm65iB8'],
+  ['Mr Costello Hero', '03 Jul 1956', 'Q1oPWnumfN8'],
+  ['Bad Medicine', '10 Jul 1956', 'WBCr9jTZj60'],
+  ['The Old Die Rich', '17 Jul 1956', 'eOdHTg8TLDU'],
+  ['Stars Are The Styx', '24 Jul 1956', 'v6Js21vy0Lo'],
+  ['Student Body', '31 Jul 1956', 'XgUMCmFggQU'],
+  ['The Last Martian', '07 Aug 1956', 'BfHGPR5Lh4U'],
+  ['The Snowball Effect', '14 Aug 1956', 'feaQ8x1tS7k'],
+  ['Surface Tension', '28 Aug 1956', '74IEOuK54ec'],
+  ['Tunnel Under The World', '04 Sep 1956', '_bJQ08-_3M0'],
+  ['The Lifeboat Mutiny', '11 Sep 1956', 'jYVH6AyhVtg'],
+  ['The Map Makers', '26 Sep 1956', 'vp-2mJzluOk'],
+  ['Protective Mimicry', '03 Oct 1956', 'hvaGi9g8DZQ'],
+  ['Colony', '10 Oct 1956', 'geeo-V9-ZDQ'],
+  ['Soldier Boy', '17 Oct 1956', 'bJ945n9sz8E']
 ];
 const ytIds = new Set(YT.map((row) => row[2]));
 for (const [title, date, id] of YT) {
   const row = ep('x-minus-one', title, date);
   ck(title + ' ' + date + ' youtube id', !!row && row[5] === id, row && row[5]);
 }
-const helloRepeat = ep('x-minus-one', 'Hello Tomorrow', '29 Feb 1956');
-ck('Hello Tomorrow repeat has no youtube id', !!helloRepeat && helloRepeat.length === 5, helloRepeat && helloRepeat.length);
+const dolls1955 = ep('x-minus-one', 'Perigis Wonderful Dolls', '05 Jun 1955');
+ck('1955 Perigis Wonderful Dolls has no youtube id', !!dolls1955 && dolls1955.length === 5, dolls1955 && dolls1955.length);
+const parade1955 = ep('x-minus-one', 'The Parade', '01 May 1955');
+ck('1955 The Parade has no youtube id', !!parade1955 && parade1955.length === 5, parade1955 && parade1955.length);
+const hello1955 = ep('x-minus-one', 'Hello Tomorrow', '03 Nov 1955');
+ck('1955 Hello Tomorrow keeps its own youtube id', !!hello1955 && hello1955[5] === 'lo7kJHvYkKg', hello1955 && hello1955[5]);
+const skulking1957 = ep('x-minus-one', 'Skulking Permit', '04 Jul 1957');
+ck('1957 Skulking Permit repeat has no youtube id', !!skulking1957 && skulking1957.length === 5, skulking1957 && skulking1957.length);
+const zeroDouble = ep('x-minus-one', 'There Will Come Soft Rains- Zero Hour', '05 Dec 1956');
+ck('1956 Zero Hour double bill has no youtube id', !!zeroDouble && zeroDouble.length === 5, zeroDouble && zeroDouble.length);
 let strayYt = 0;
 for (const show of catalog.shows) {
   for (const row of show.eps) {
     if (row[5] != null && (!ytIds.has(row[5]) || !/^[A-Za-z0-9_-]{11}$/.test(row[5]))) strayYt++;
   }
 }
-ck('youtube ids are only these fifteen X Minus One videos', strayYt === 0 && ytIds.size === 15, strayYt);
+ck('youtube ids are only these sixty-two X Minus One videos', strayYt === 0 && ytIds.size === 62, strayYt);
 
 const sky = catalog.shows.find((s) => s.id === 'gunsmoke').eps.find((e) => e[0] === 'Sky rehearsal');
 ck('Sky rehearsal date stays blank', !!sky && sky[1] === '', sky && sky[1]);
