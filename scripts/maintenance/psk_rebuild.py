@@ -128,6 +128,18 @@ def main():
     if os.geteuid() != 0:
         sys.exit("run as root")
     log(f"dxedge.db is {gb(DB):.1f} GB; {free_gb():.1f} GB free")
+    # Checked before the backend is touched: is there anything to gain, and
+    # does the result fit in the free disk with room to spare? Pages in use
+    # is an upper bound on the new file, since the copy drops old psk rows.
+    c = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=30)
+    size, pages, free = (c.execute(f"PRAGMA {q}").fetchone()[0] for q in ("page_size", "page_count", "freelist_count"))
+    c.close()
+    used_gb = (pages - free) * size / 1e9
+    log(f"{used_gb * 1000:.0f} MB in use, {free * size / 1e9:.1f} GB free inside the file ({100 * free // max(1, pages)}%)")
+    if free * 2 < pages:
+        sys.exit("less than half the file is free pages; a rebuild would not give much back. Nothing done.")
+    if used_gb * 2 + 1 > free_gb():
+        sys.exit("not enough free disk for the new file with room to spare. Nothing done.")
     log("stopping the backend")
     compose("stop", "backend")
     swapped = False

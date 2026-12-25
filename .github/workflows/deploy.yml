@@ -299,7 +299,14 @@ jobs:
             # /var/log/dxedge_backup.log but does not undo a finished deploy.
             # See scripts/backup/README.md.
             bash scripts/backup/install_backup.sh || true
-            bash scripts/backup/backup.sh || echo "WARNING: database backup failed; see /var/log/dxedge_backup.log"
+            if bash scripts/backup/backup.sh; then
+              # One-time, and only after a good backup: give back the empty
+              # space inside dxedge.db. Stops the backend for a few minutes
+              # on the one deploy where it runs. See the script's header.
+              bash scripts/maintenance/reclaim_once.sh || echo "WARNING: database reclaim did not finish; see /var/log/dxedge_reclaim.log"
+            else
+              echo "WARNING: database backup failed; see /var/log/dxedge_backup.log"
+            fi
             echo "[$(date '+%Y-%m-%d %H:%M:%S')] Deploy complete: $(git rev-parse --short HEAD)" >> $LOG
 
       - name: Verify cache headers on the files that carry a deploy
