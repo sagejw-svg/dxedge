@@ -8147,10 +8147,17 @@ with sync_playwright() as pw:
     # Measured 21 Nov: 14 of the 16 render the same twice (r = 1.000); Lattice (unison phases) and Mote (the
     # reference has no host sound) vary, r 0.54 and 0.70, levels within 1 dB. Room and width off on the rack
     # patch, so the envelope is the notes', not the room's.
+    # Lattice plays Soft Pluck here, not its default Glass Pad (26 Dec): the pad's four unison voices start at
+    # random phases and its slow attack hides the steps, so two right renders read r 0.14 to 0.8 (5 of 20 under
+    # the 0.3 floor, levels up to 4.5 dB apart) while a held middle C read up to 0.54. Soft Pluck, 20 pairs:
+    # right renders r 0.68 at the lowest and within 1.9 dB; a held middle C at most 0.19, the roll half a step
+    # late at most 0.38. So Lattice's floor is 0.5, which tells them apart.
+    RH_FLOOR = {"lattice": 0.5}
     RH_DEVS = ["dekatron", "lattice", "thyratron", "gleam", "mote", "heptode", "geissler", "pentagrid", "orthicon",
                "trochotron", "gyrotron", "klystron", "phantastron", "additron", "rhumbatron", "resnatron"]
     RH_QUIET = ["dekatron", "lattice", "thyratron", "gleam", "heptode", "trochotron", "klystron", "phantastron", "additron", "rhumbatron", "resnatron"]
     rh = rr.evaluate("""async ([devs, quiet]) => { const R = __synth.roll(), T = __synth.transport(); T.stop(); T.setTempo(120);
+      __synth.setDevice('lattice'); const lat0 = JSON.parse(JSON.stringify(__synth.patch())); __synth.setPatch(__synth.latticePatch('Soft Pluck'));
       __synth.setDevice('filament'); const P0 = JSON.parse(JSON.stringify(__synth.patch()));
       const P = JSON.parse(JSON.stringify(P0)); P.out.roomOn = false; P.out.wOn = false; __synth.setPatch(P);
       R.set(R.factory()[1]); R.chainOn(false); R.run(true);
@@ -8175,6 +8182,7 @@ with sync_playwright() as pw:
       // a key held while the roll's device is lit plays on that device beside the roll; the rack stays Filament's
       __synth.setPatch(P0); __synth.setDevice('thyratron'); __synth.noteOn(55, 0.8); const litT = __synth.renderPlan(2); __synth.noteOff(55);
       __synth.setDevice('filament'); __synth.noteOn(55, 0.8); const litF = __synth.renderPlan(2); __synth.noteOff(55);
+      __synth.setDevice('lattice'); __synth.setPatch(lat0); __synth.setDevice('filament');
       R.run(false); R.dest('lit');
       return { out, plans, lv0: lv0.b64, lv6: lv6.b64, litT, litF }; }""", [RH_DEVS, RH_QUIET])
     bad_plan = []
@@ -8190,7 +8198,7 @@ with sync_playwright() as pw:
         nn_ = min(len(bL), len(fL)); lb = db(float(np.sqrt(np.mean(np.square(bL[:nn_]))))); lf = db(float(np.sqrt(np.mean(np.square(fL[:nn_])))))
         r_ = float(np.corrcoef(env10(bL[:nn_]), env10(fL[:nn_]))[0, 1]) if lb > -100 and lf > -100 else 0.0
         rows.append((d, round(lb, 1), round(r_, 3), round(o["ms"])))
-        if not (o["frames"] == 88200 and np.all(np.isfinite(bL)) and lb > -60 and abs(lb - lf) < 3 and r_ > 0.3 and "on " in o["note"]):
+        if not (o["frames"] == 88200 and np.all(np.isfinite(bL)) and lb > -60 and abs(lb - lf) < 3 and r_ > RH_FLOOR.get(d, 0.3) and "on " in o["note"]):
             bad.append((d, o["frames"], round(lb, 1), round(lf, 1), round(r_, 3)))
     rs = sorted(x[2] for x in rows)
     ck(f"Rw. each device's render sounds like an independent render of the roll's score through the rack: levels {min(x[1] for x in rows):.1f} to {max(x[1] for x in rows):.1f} dB, within 3 dB of the reference, 30 ms envelope r {rs[0]:.2f} at the lowest, {sum(1 for x in rs if x > 0.95)} of {len(rs)} above 0.95; render time {min(x[3] for x in rows)} to {max(x[3] for x in rows)} ms for 2 s",
