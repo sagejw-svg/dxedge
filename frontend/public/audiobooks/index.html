@@ -14,7 +14,13 @@
      directory links live in shows.json (hand-maintained from Buzzsprout's
      directory listings). Episode lists are read live from each show's RSS
      through the same-origin /api/feed proxy (rss.buzzsprout.com is on its
-     allowlist), so new episodes appear without a deploy. -->
+     allowlist), so new episodes appear without a deploy.
+
+     The "Read aloud links" block at the very bottom is plain static HTML: one
+     link per chapter to a text page under /audiobooks/read/<book>/NN.html,
+     for pasting into Speechify or another read aloud app. To add a chapter,
+     copy the newest page in that folder, replace the story inside the article element,
+     fix its Previous/Next links, and add one <li> here. -->
 <style>
   :root {
     --bg: #080808; --bg1: #0e0e0e; --bg2: #141414; --border: #1e1e1e; --border2: #2a2a2a;
@@ -67,7 +73,18 @@
   .player .now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
   .player audio { width: min(460px, 55vw); height: 32px; }
   .foot { color: var(--dim); font-size: 11px; margin-top: 24px; }
+  .readbook { border: 1px solid var(--border); background: var(--bg1); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .readbook h3 { margin: 0 0 2px; color: #fff; font-size: 15px; font-weight: 600; }
+  .readbook p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+  .readlist { list-style: none; margin: 8px 0 0; padding: 0; }
+  .readlist li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline;
+                 padding: 5px 0; border-top: 1px solid var(--border); }
+  .copy { background: none; border: 1px solid var(--border2); color: var(--muted); border-radius: 4px; cursor: pointer;
+          font: inherit; font-size: 11px; padding: 1px 8px; white-space: nowrap; }
+  .copy:hover, .copy.done { border-color: var(--green); color: var(--green); }
   @media (max-width: 560px) {
+    .readlist li { grid-template-columns: 1fr auto; }
+    .readlist .meta { display: none; }
     .head img, .noart { width: 64px; height: 64px; }
     .eps li { grid-template-columns: 28px 1fr; }
     .meta { grid-column: 2; white-space: normal; }
@@ -83,6 +100,43 @@
   <input class="search" id="q" type="search" placeholder="Filter episodes..." autocomplete="off">
   <div id="app"><p class="intro">Loading...</p></div>
   <div class="foot" id="foot"></div>
+  <div class="read" id="read">
+    <h2>Read aloud links</h2>
+    <p class="intro">Text versions, one page per chapter. Copy a chapter link and paste it into Speechify or another read aloud app to listen, or open the page and read it.</p>
+    <section class="readbook" id="read-alder">
+      <h3>Eleven Seconds: the Alder book</h3>
+      <p>Caleb, Elena and Marcus, and the people who picked them up. Twenty chapters, each its own adventure. This is a different story from the Cal Pike audiobook of the same name above. Adult language.</p>
+      <ol class="readlist">
+        <li><a href="/audiobooks/read/alder/01.html">Chapter 1: Eleven Seconds</a><span class="meta">about 20 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/01.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/02.html">Chapter 2: The Low Bowl</a><span class="meta">about 41 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/02.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/03.html">Chapter 3: Thirty Days of Chalk</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/03.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/04.html">Chapter 4: The Slow Ship</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/04.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/05.html">Chapter 5: Snow</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/05.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/06.html">Chapter 6: The Thief of Water</a><span class="meta">about 18 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/06.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/07.html">Chapter 7: The First to Stand</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/07.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/08.html">Chapter 8: Turnover</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/08.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/09.html">Chapter 9: The Thirty Two Foot Stop</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/09.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/10.html">Chapter 10: Storm Cellar</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/10.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/11.html">Chapter 11: The Width of Two Fingers</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/11.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/12.html">Chapter 12: Escape Velocity</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/12.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/13.html">Chapter 13: Three Bowls</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/13.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/14.html">Chapter 14: Quiet Spots</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/14.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/15.html">Chapter 15: The Alder</a><span class="meta">about 18 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/15.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/16.html">Chapter 16: Eleven Light Seconds</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/16.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/17.html">Chapter 17: Jonah</a><span class="meta">about 16 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/17.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/18.html">Chapter 18: Four Jars</a><span class="meta">about 17 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/18.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/19.html">Chapter 19: Mail Call</a><span class="meta">about 15 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/19.html">copy link</button></li>
+        <li><a href="/audiobooks/read/alder/20.html">Chapter 20: The Cup</a><span class="meta">about 18 min</span><button class="copy" type="button" data-href="/audiobooks/read/alder/20.html">copy link</button></li>
+      </ol>
+    </section>
+    <section class="readbook" id="read-door-four">
+      <h3>Door Four</h3>
+      <p>Dean Calder, night shift locksmith, and a hotel basement door that opens on another Seattle. More chapters will be added here as they are written.</p>
+      <ol class="readlist">
+        <li><a href="/audiobooks/read/door-four/01.html">Chapter 1</a><span class="meta">about 23 min</span><button class="copy" type="button" data-href="/audiobooks/read/door-four/01.html">copy link</button></li>
+      </ol>
+    </section>
+  </div>
 </div>
 <div class="player" id="player">
   <div class="now" id="now"></div>
@@ -261,6 +315,41 @@
 
   window.__audiobooks = { state, parseRss };
   main();
+})();
+</script>
+<script>
+// Read aloud links: copy a chapter's full address to the clipboard.
+(function () {
+  'use strict';
+  function legacyCopy(text) {
+    return new Promise(function (ok, fail) {
+      var t = document.createElement('textarea');
+      t.value = text; t.setAttribute('readonly', '');
+      t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      var done = false;
+      try { done = document.execCommand('copy'); } catch (e) {}
+      t.remove();
+      done ? ok() : fail();
+    });
+  }
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return legacyCopy(text);
+  }
+  function flash(btn, text) {
+    btn.textContent = text; btn.classList.add('done');
+    clearTimeout(btn._t);
+    btn._t = setTimeout(function () { btn.textContent = 'copy link'; btn.classList.remove('done'); }, 2500);
+  }
+  document.getElementById('read').addEventListener('click', function (e) {
+    var btn = e.target.closest('button.copy');
+    if (!btn) return;
+    var url = new URL(btn.dataset.href, location.href).href;
+    copy(url).then(function () { flash(btn, 'copied'); }, function () { flash(btn, 'hold the link to copy'); });
+  });
 })();
 </script>
 <script src="/lib/stat.js"></script>

@@ -6,6 +6,7 @@ Validates shows.json, then serves frontend/public locally with a stub
 for another. The page must render every show with its directory links, list
 the stub episodes newest first with page and mp3 links, show a fallback for the
 failed feed, filter episodes by text, and keep every outbound link in a new tab.
+The read aloud links at the bottom must each have a chapter page behind them.
 Also checks that rss.buzzsprout.com is on the backend feed proxy allowlist.
 
 Run from the repo root:  python3 scripts/test_audiobooks.py
@@ -14,6 +15,7 @@ Needs: pip install playwright && python3 -m playwright install chromium
 import http.server
 import json
 import os
+import re
 import socketserver
 import sys
 import threading
@@ -44,6 +46,13 @@ RSS = """<?xml version="1.0" encoding="UTF-8"?>
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def copyfile(self, source, outputfile):
+        # A page closed mid-MP3 hangs up on us. That is not a test failure.
+        try:
+            super().copyfile(source, outputfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         u = urlparse(self.path)
@@ -94,6 +103,27 @@ def main():
         check(s['rss'].startswith('https://rss.buzzsprout.com/'), f'{s["short"]} rss on buzzsprout')
         check(all(d['url'].startswith('https://') for d in s['dirs']), f'{s["short"]} directory links https')
 
+    # Read aloud links: every chapter link at the bottom of the page must have
+    # a text page behind it, unlisted, with the story inside <article>.
+    index = open(os.path.join(ROOT, 'audiobooks', 'index.html'), encoding='utf-8').read()
+    read_at = index.find('id="read"')
+    check(read_at > index.find('id="foot"') > 0, 'read aloud links sit below the footer line')
+    read_links = re.findall(r'<a href="(/audiobooks/read/[a-z0-9-]+/\d\d\.html)">', index[read_at:])
+    check(len(read_links) >= 21 and len(read_links) == len(set(read_links)), 'read aloud links listed once each')
+    on_disk = []
+    for base, _dirs, files in os.walk(os.path.join(ROOT, 'audiobooks', 'read')):
+        on_disk += ['/' + os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, '/') for f in files]
+    check(sorted(on_disk) == sorted(read_links), 'every chapter page is linked and every link has a page')
+    for href in read_links:
+        path = os.path.join(ROOT, href.lstrip('/'))
+        if not os.path.isfile(path):
+            continue
+        doc = open(path, encoding='utf-8').read()
+        art = re.search(r'<article>(.*?)</article>', doc, re.S)
+        words = len(re.sub(r'<[^>]+>', ' ', art.group(1)).split()) if art else 0
+        check('name="robots" content="noindex, nofollow"' in doc and words > 1500 and '<script' not in doc,
+              f'{href} is unlisted, script free and carries its chapter ({words} words)')
+
     proxy = open(os.path.join(HERE, '..', 'backend', 'feedproxy.py')).read()
     check('"rss.buzzsprout.com"' in proxy, 'rss.buzzsprout.com on feed allowlist')
 
@@ -134,6 +164,29 @@ def main():
         page.fill('#q', '')
         outs = page.locator('a[href^="http"]')
         check(all(outs.nth(i).get_attribute('target') == '_blank' for i in range(outs.count())), 'outbound links open new tab')
+        rows = page.locator('#read .readlist li')
+        check(rows.count() == len(read_links), 'read aloud rows rendered')
+        check(page.evaluate('!!(document.getElementById("foot").compareDocumentPosition('
+                            'document.getElementById("read")) & Node.DOCUMENT_POSITION_FOLLOWING)'),
+              'read aloud block follows the footer line')
+        check('Speechify' in page.locator('#read .intro').inner_text(), 'read aloud block says where to paste a link')
+        btn = rows.nth(0).locator('button.copy')
+        btn.click()
+        page.wait_for_function('document.querySelector("#read button.copy").textContent !== "copy link"', timeout=5000)
+        check(btn.inner_text() in ('copied', 'hold the link to copy'), 'copy link button answers')
+        first_href = rows.nth(0).locator('a').get_attribute('href')
+        check(first_href == read_links[0], 'first row links the first chapter')
+        # The hosted chapter is still streaming into the audio element, and
+        # this stub server answers one request at a time. Close the page so
+        # the chapter page is not queued behind that MP3.
+        page.close()
+        page = b.new_page()
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(f'http://127.0.0.1:{PORT}{first_href}')
+        page.wait_for_selector('article h1', timeout=5000)
+        check(page.locator('article p').count() > 50, 'chapter page shows its paragraphs')
+        check(page.locator('.nav a').count() == 1 and page.locator('.nav a').inner_text() == 'Next chapter',
+              'first chapter links on to the next')
         check(not errors, 'no page errors ' + '; '.join(errors))
         b.close()
 
