@@ -159,7 +159,9 @@ def main():
             s = hosted[0]
             page.locator(f'[id="eps-{s["id"]}"] .eps li button.play').first.click()
             page.wait_for_function('!!document.getElementById("audio").src', timeout=5000)
-            check(page.evaluate('document.getElementById("audio").src').endswith(s['episodes'][0]['mp3']), 'hosted episode loads in player')
+            src = page.evaluate('document.getElementById("audio").src')
+            newest = max(s['episodes'], key=lambda e: e['date'])
+            check(src.endswith(newest['mp3']), 'hosted episode (newest first) loads in player')
         page.fill('#q', 'duchess')
         visible = page.locator('#eps-2670769 .eps li:not(.hide)').count()
         check(visible == 1, 'filter narrows episodes')
