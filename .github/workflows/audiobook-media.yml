@@ -8,25 +8,39 @@ name: Audiobook media upload
 # on the droplet, and nginx serves that directory at /audiobooks/media/ with
 # byte ranges (see nginx/nginx.conf and the nginx volume in docker-compose.yml).
 #
-# Run it by hand or through the API:
+# Two ways to run it (by hand or through the API):
+#   1. One finished file: inputs url, name, sha256 (checked before copying).
+#   2. Narration parts to join: inputs parts (space separated URLs, in order),
+#      name, title. The runner joins them the way the narration pipeline does
+#      (0.7 s gaps, loudnorm -16 LUFS, mono 96k MP3, title/artist tags).
 #   gh api -X POST repos/sagejw-svg/dxedge/actions/workflows/audiobook-media.yml/dispatches \
-#     -f ref=main -f inputs[url]=<signed https url> -f inputs[name]=<file>.mp3 -f inputs[sha256]=<hex>
-# The url must be on storage.googleapis.com (ElevenLabs signed download links)
-# or raw.githubusercontent.com. The sha256 is checked before anything is copied.
-# An existing file of the same name is replaced.
+#     -f ref=main -f inputs[name]=<file>.mp3 -f inputs[parts]="<url1> <url2> ..." -f inputs[title]="..."
+# Every URL must be https on storage.googleapis.com (ElevenLabs signed
+# download links) or raw.githubusercontent.com. An existing file of the same
+# name is replaced.
 
 on:
   workflow_dispatch:
     inputs:
-      url:
-        description: "https URL of the MP3 (storage.googleapis.com or raw.githubusercontent.com)"
-        required: true
       name:
         description: "File name on the site, like eleven-seconds-02-anchor-three.mp3"
         required: true
+      url:
+        description: "Mode 1: https URL of one finished MP3"
+        required: false
+        default: ""
       sha256:
-        description: "Expected SHA-256 of the file"
-        required: true
+        description: "Mode 1: expected SHA-256 of that file"
+        required: false
+        default: ""
+      parts:
+        description: "Mode 2: space separated https URLs of the parts, in order"
+        required: false
+        default: ""
+      title:
+        description: "Mode 2: title tag, like Eleven Seconds, Chapter 2: Anchor Three"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,25 +54,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Fetch and check the file
+      - name: Fetch, join if needed, and check the file
         env:
           URL: ${{ inputs.url }}
           NAME: ${{ inputs.name }}
           SHA: ${{ inputs.sha256 }}
+          PARTS: ${{ inputs.parts }}
+          TITLE: ${{ inputs.title }}
         run: |
           set -euo pipefail
           [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]{0,100}\.mp3$ ]] || { echo "bad name"; exit 1; }
-          [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "bad sha256"; exit 1; }
-          HOST=$(python3 -c 'import os,urllib.parse as u; p=u.urlparse(os.environ["URL"]); print(p.hostname if p.scheme=="https" else "")')
-          case "$HOST" in
-            storage.googleapis.com|raw.githubusercontent.com) ;;
-            *) echo "url host not allowed: $HOST"; exit 1 ;;
-          esac
-          mkdir -p out
-          curl -fsSL --max-filesize 209715200 --retry 3 -o "out/$NAME" "$URL"
-          echo "$SHA  out/$NAME" | sha256sum -c -
+          allowed() {
+            local h
+            h=$(python3 -c 'import sys,urllib.parse as u; p=u.urlparse(sys.argv[1]); print(p.hostname if p.scheme=="https" else "")' "$1")
+            case "$h" in storage.googleapis.com|raw.githubusercontent.com) return 0 ;; *) echo "url host not allowed: $h"; return 1 ;; esac
+          }
+          mkdir -p out work
+          if [ -n "$PARTS" ]; then
+            [[ "$TITLE" =~ ^[A-Za-z0-9\ ,:\'\.\!\?-]{1,120}$ ]] || { echo "bad title"; exit 1; }
+            sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null
+            ffmpeg -hide_banner -loglevel error -f lavfi -t 0.7 -i anullsrc=r=44100:cl=mono work/gap.wav
+            : > work/list.txt
+            i=0
+            for u in $PARTS; do
+              allowed "$u"
+              i=$((i+1))
+              curl -fsSL --max-filesize 104857600 --retry 3 -o "work/p$i.mp3" "$u"
+              [[ "$(file -b --mime-type work/p$i.mp3)" == "audio/mpeg" ]] || { echo "part $i is not an mp3"; exit 1; }
+              ffmpeg -hide_banner -loglevel error -i "work/p$i.mp3" -ar 44100 -ac 1 "work/p$i.wav"
+              [ "$i" -gt 1 ] && echo "file 'gap.wav'" >> work/list.txt
+              echo "file 'p$i.wav'" >> work/list.txt
+            done
+            [ "$i" -ge 1 ] || { echo "no parts"; exit 1; }
+            ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i work/list.txt \
+              -af loudnorm=I=-16:TP=-1.5:LRA=11 -ar 44100 -ac 1 -b:a 96k \
+              -metadata title="$TITLE" -metadata artist="James" "out/$NAME"
+            ffprobe -v error -show_entries format=duration,size -of default=nw=1 "out/$NAME"
+          else
+            [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "bad sha256"; exit 1; }
+            allowed "$URL"
+            curl -fsSL --max-filesize 209715200 --retry 3 -o "out/$NAME" "$URL"
+            echo "$SHA  out/$NAME" | sha256sum -c -
+          fi
           MIME=$(file -b --mime-type "out/$NAME")
           [[ "$MIME" == "audio/mpeg" ]] || { echo "not an mp3: $MIME"; exit 1; }
+          sha256sum "out/$NAME"
           ls -l out
 
       - name: Make the media directory
