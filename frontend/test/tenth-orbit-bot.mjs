@@ -1,7 +1,7 @@
 // A steady, careful player for The Tenth Orbit. It only uses moves a person
 // has, sees only what is on screen, and never peeks at unseen creatures.
 const { cheb, PASS } = globalThis.TO
-const { GEAR, ERAS, CLASSES, MUTATIONS } = globalThis.TO_DATA
+const { GEAR, ERAS, CLASSES, MUTATIONS, UPGRADES } = globalThis.TO_DATA
 
 const PERK_ORDER = {
   marine: ['aim', 'tough', 'plated', 'medic', 'chrono', 'dodge', 'quick', 'cap', 'shadow', 'brawl', 'envoy'],
@@ -116,6 +116,20 @@ export function playRun(game, opt = {}) {
           if (job) { game.hack(job.k); continue }
           tm.left = 1
         } else if (game.travelStep(tm.x, tm.y)) continue
+      }
+    }
+    // A vending unit, when it is quiet: a stim if short, better gear, then upgrades, then hot rounds.
+    // It sells its spare gear there before it would salvage it. opt.shop === false plays as if money did not exist.
+    const unit = opt.shop !== false && near('shop')
+    if (unit && !foes.length && known(unit) && !(nodeTry['s' + s.at] > 250)) {
+      const c = game.coins() + p.pack.reduce((n, k) => n + (val(k) <= val(p[GEAR[k].slot]) + 1 ? game.worth(k) : 0), 0), can = o => o && o.n > 0 && c >= game.cost(o), st = unit.stock
+      const stim = st.findIndex(o => o.k === 'stim'), gear = st.findIndex(o => o.gear && can(o) && !game.has(o.gear) && val(o.gear) > val(p[GEAR[o.gear].slot]) + 3), hot = st.findIndex(o => o.k === 'hot')
+      const up = (p.g !== 'none' ? ['bore', 'weave', 'sight', 'edge', 'feed', 'twin'] : ['edge', 'weave']).find(k => game.up(k) < UPGRADES[k].max && c >= game.upCost(k))
+      const buy = (p.items.stim || 0) < 2 && can(st[stim]) ? () => game.buy(stim) : gear >= 0 ? () => game.buy(gear) : up ? () => game.upgrade(up) : p.g !== 'none' && !p.items.hot && can(st[hot]) ? () => game.buy(hot) : null
+      if (buy) {
+        nodeTry['s' + s.at] = (nodeTry['s' + s.at] || 0) + 1
+        if (p.x === unit.x && p.y === unit.y) { const junk = p.pack.find(k => val(k) <= val(p[GEAR[k].slot]) + 1); if (junk ? game.sell(junk) : buy()) continue }
+        else if (game.travelStep(unit.x, unit.y)) continue
       }
     }
     // Friends worth talking to.

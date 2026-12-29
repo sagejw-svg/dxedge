@@ -132,6 +132,31 @@ const ITEM = {
   purge:   { n: 'iodine', t: 'own/purge', w: 0, key: 'q', d: 'Clears your radiation and undoes one mutation at random, good or bad.' },
   serum:   { n: 'gene serum', t: 'own/serum', w: 0, key: 'q', d: 'Rare. Undoes every bad mutation and leaves the good ones alone.' },
   lure:    { n: 'noisemaker', t: 'own/lure', w: 0, key: 'V', place: 1, d: 'Throw it up to 8 tiles. It draws hostile creatures to it for 8 turns, and territorial ones there will turn on them. A long throw can land a tile off.' },
+  // Money, and the rounds only a vending unit sells. ammo: 1 can be loaded in place of power cells.
+  coin:    { n: 'coins', t: 'own/coins', w: 0, d: 'Money. Vending units sell for it, and pay a little of it for what you do not need.' },
+  hot:     { n: 'overcharged cells', t: 'own/hot', w: 0, ammo: 1, mult: 1.5, col: '#ffb14a', d: 'Ammunition. Every shot hits half again as hard.' },
+  pierce:  { n: 'piercing rounds', t: 'own/pierce', w: 0, ammo: 1, pierce: 1, acc: 3, col: '#ffffff', d: 'Ammunition. Goes straight through armor, and is 3 points more accurate.' },
+  shock:   { n: 'shock rounds', t: 'own/shock', w: 0, ammo: 1, stun: .4, col: '#d9a8ff', d: 'Ammunition. A hit has a 40% chance to stun for 2 turns. Bosses shrug that off.' },
+}
+
+// What things cost. A vending unit stands on Deck 3 and once in every past, and coins lie
+// about on each level. Prices are steep on purpose: money is a slow reward.
+const SHOP = {
+  back: .2,            // what a unit pays for your things, as a share of its own price
+  price: { stim: 45, blink: 60, stasis: 70, nade: 55, cloak: 60, scan: 35, ration: 20, chrono: 320, cells: 3, purge: 50, serum: 140, lure: 30, hot: 7, pierce: 8, shock: 8 },
+  lot: { cells: 10, hot: 6, pierce: 6, shock: 6 },   // sold by the box
+  gear: [35, 110, 220, 380],                          // by tier
+  piles: 4, coin: [8, 10], deep: .3,                  // piles on a level, coins in one (least, spread), and how much more each point of danger adds
+}
+// Work a vending unit does on you and your kit. It stays with you whatever you carry.
+// Each level costs its number times cost.
+const UPGRADES = {
+  bore:  { n: 'Overcharged coils', max: 5, cost: 90, d: '+2 gun damage.' },
+  sight: { n: 'Smart sight', max: 3, cost: 70, d: '+2 gun accuracy.' },
+  feed:  { n: 'Recycler feed', max: 2, cost: 120, d: 'One shot in four uses no ammunition.' },
+  twin:  { n: 'Twin feed', max: 2, cost: 160, d: 'One shot in five fires twice.' },
+  edge:  { n: 'Honed edge', max: 3, cost: 80, d: '+2 melee damage.' },
+  weave: { n: 'Suit plating', max: 3, cost: 90, d: '+1 armor.' },
 }
 
 const CLASSES = {
@@ -503,7 +528,7 @@ const ART = {
   legs: ['player/legs/pants_black', 'player/legs/pants_brown', 'player/legs/pants_darkgreen', 'player/legs/leg_armour03'], boots: 'player/boots/middle_gray',
   term: 'own/terminal', termOff: 'own/terminal_off', vault: 'own/vault', leak: 'own/leak', seep: 'own/seep', tank: { fuel: 'own/tank_fuel', co2: 'own/tank_co2', o2: 'own/tank_o2', open: 'own/tank_open' },
   air: { fuel: 'effect/cloud_yellow_smoke', co2: 'effect/cloud_grey_smoke', o2: 'effect/cloud_blue_smoke', thin: 'effect/cloud_magic_trail2' }, fire: ['effect/cloud_fire', 3],
-  cloak: 'effect/cloud_magic_trail0', mines: 'dngn/vaults/assortment_of_trash0',
+  cloak: 'effect/cloud_magic_trail0', mines: 'dngn/vaults/assortment_of_trash0', shop: 'own/kiosk',
 }
 
 // The machinery that stands about on Kestrel. Which one a tile holds follows from its
@@ -517,5 +542,5 @@ const RIGS = {
 
 const NAMES = ['Lagrange', 'Halley', 'Tycho', 'Vostok', 'Perigee', 'Soyuz', 'Umbra', 'Kepler', 'Zenith', 'Cassini']
 
-globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, AGES, KIN, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, RIGS, NAMES, LOOKS, ART }
+globalThis.TO_DATA = { TUNE, MINDS, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, AGES, KIN, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, RIGS, NAMES, LOOKS, ART, SHOP, UPGRADES }
 })()
