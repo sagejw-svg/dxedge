@@ -1,0 +1,94 @@
+name: Audiobook media upload
+
+# Puts one audiobook chapter MP3 on the droplet, outside git.
+#
+# Chapter audio runs about 15 MB a chapter, and Eleven Seconds alone is 40
+# chapters, so the files do not belong in this repo (every clone and every
+# deploy would carry them forever). They live in /var/lib/dxedge/audiobooks/
+# on the droplet, and nginx serves that directory at /audiobooks/media/ with
+# byte ranges (see nginx/nginx.conf and the nginx volume in docker-compose.yml).
+#
+# Run it by hand or through the API:
+#   gh api -X POST repos/sagejw-svg/dxedge/actions/workflows/audiobook-media.yml/dispatches \
+#     -f ref=main -f inputs[url]=<signed https url> -f inputs[name]=<file>.mp3 -f inputs[sha256]=<hex>
+# The url must be on storage.googleapis.com (ElevenLabs signed download links)
+# or raw.githubusercontent.com. The sha256 is checked before anything is copied.
+# An existing file of the same name is replaced.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "https URL of the MP3 (storage.googleapis.com or raw.githubusercontent.com)"
+        required: true
+      name:
+        description: "File name on the site, like eleven-seconds-02-anchor-three.mp3"
+        required: true
+      sha256:
+        description: "Expected SHA-256 of the file"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audiobook-media
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch and check the file
+        env:
+          URL: ${{ inputs.url }}
+          NAME: ${{ inputs.name }}
+          SHA: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]{0,100}\.mp3$ ]] || { echo "bad name"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "bad sha256"; exit 1; }
+          HOST=$(python3 -c 'import os,urllib.parse as u; p=u.urlparse(os.environ["URL"]); print(p.hostname if p.scheme=="https" else "")')
+          case "$HOST" in
+            storage.googleapis.com|raw.githubusercontent.com) ;;
+            *) echo "url host not allowed: $HOST"; exit 1 ;;
+          esac
+          mkdir -p out
+          curl -fsSL --max-filesize 209715200 --retry 3 -o "out/$NAME" "$URL"
+          echo "$SHA  out/$NAME" | sha256sum -c -
+          MIME=$(file -b --mime-type "out/$NAME")
+          [[ "$MIME" == "audio/mpeg" ]] || { echo "not an mp3: $MIME"; exit 1; }
+          ls -l out
+
+      - name: Make the media directory
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: root
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: install -d -m 755 /var/lib/dxedge/audiobooks
+
+      - name: Copy to the droplet
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: root
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          source: "out/*.mp3"
+          target: "/var/lib/dxedge/audiobooks/"
+          strip_components: 1
+
+      - name: Fix permissions
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          NAME: ${{ inputs.name }}
+        with:
+          host: ${{ secrets.DROPLET_HOST }}
+          username: root
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          envs: NAME
+          script: |
+            set -e
+            chmod 644 "/var/lib/dxedge/audiobooks/$NAME"
+            ls -l /var/lib/dxedge/audiobooks/
