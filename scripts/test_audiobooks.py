@@ -93,10 +93,12 @@ def main():
         for k in ('id', 'group', 'title', 'short', 'blurb', 'dirs'):
             check(k in s, f'{s.get("short")} has {k}')
         if 'episodes' in s:
-            # Hosted on DXEdge: every MP3 must be in the tree.
+            # Hosted on DXEdge: the MP3s live on the droplet, not in git
+            # (.github/workflows/audiobook-media.yml), served at /audiobooks/media/.
+            import re
             for ep in s['episodes']:
-                path = os.path.join(ROOT, ep['mp3'].lstrip('/'))
-                check(ep['mp3'].startswith('/audiobooks/media/') and os.path.isfile(path), f'{ep["title"]} mp3 present')
+                check(re.fullmatch(r'/audiobooks/media/[a-z0-9][a-z0-9-]*\.mp3', ep['mp3']) is not None,
+                      f'{ep["title"]} mp3 path')
             continue
         for k in ('site', 'rss', 'art'):
             check(k in s, f'{s.get("short")} has {k}')
