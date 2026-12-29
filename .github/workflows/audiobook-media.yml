@@ -15,6 +15,7 @@ name: Audiobook media upload
 #      (0.7 s gaps, loudnorm -16 LUFS, mono 96k MP3, title/artist tags).
 #   gh api -X POST repos/sagejw-svg/dxedge/actions/workflows/audiobook-media.yml/dispatches \
 #     -f ref=main -f inputs[name]=<file>.mp3 -f inputs[parts]="<url1> <url2> ..." -f inputs[title]="..."
+#   3. Check only: give just the name, and the job skips to the live check.
 # Every URL must be https on storage.googleapis.com (ElevenLabs signed
 # download links) or raw.githubusercontent.com. An existing file of the same
 # name is replaced.
@@ -70,6 +71,9 @@ jobs:
             case "$h" in storage.googleapis.com|raw.githubusercontent.com) return 0 ;; *) echo "url host not allowed: $h"; return 1 ;; esac
           }
           mkdir -p out work
+          if [ -z "$PARTS" ] && [ -z "$URL" ]; then
+            echo "check only"; echo "CHECK_ONLY=1" >> "$GITHUB_ENV"; exit 0
+          fi
           if [ -n "$PARTS" ]; then
             [[ "$TITLE" =~ ^[A-Za-z0-9\ ,:\'\.\!\?-]{1,120}$ ]] || { echo "bad title"; exit 1; }
             sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null
@@ -102,6 +106,7 @@ jobs:
           ls -l out
 
       - name: Make the media directory
+        if: env.CHECK_ONLY != '1'
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.DROPLET_HOST }}
@@ -110,6 +115,7 @@ jobs:
           script: install -d -m 755 /var/lib/dxedge/audiobooks
 
       - name: Copy to the droplet
+        if: env.CHECK_ONLY != '1'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.DROPLET_HOST }}
@@ -120,6 +126,7 @@ jobs:
           strip_components: 1
 
       - name: Fix permissions
+        if: env.CHECK_ONLY != '1'
         uses: appleboy/ssh-action@v1.0.3
         env:
           NAME: ${{ inputs.name }}
@@ -132,3 +139,13 @@ jobs:
             set -e
             chmod 644 "/var/lib/dxedge/audiobooks/$NAME"
             ls -l /var/lib/dxedge/audiobooks/
+
+      - name: Check it plays from the site
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          H=$(curl -sS -o /dev/null -D - -H 'Range: bytes=0-1' "https://dxedge.net/audiobooks/media/$NAME")
+          echo "$H"
+          echo "$H" | head -1 | grep -q ' 206' || { echo "expected 206"; exit 1; }
+          echo "$H" | grep -qi '^content-type: audio/mpeg' || { echo "expected audio/mpeg"; exit 1; }

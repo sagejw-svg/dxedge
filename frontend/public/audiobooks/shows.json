@@ -6,7 +6,7 @@
    "group": "audiobook",
    "title": "Eleven Seconds",
    "short": "Eleven Seconds",
-   "blurb": "Book two, in progress. Cal Pike, an indentured asteroid miner, finds alien tech that lets him rewind eleven seconds. Private listening copy, hosted here, not on any podcast yet. Narrated by Jack. All voices are synthetic.",
+   "blurb": "Book two, in progress. Cal Pike, an indentured asteroid miner, finds alien tech that lets him rewind eleven seconds. Private listening copy, hosted here, not on any podcast yet. Narrated by Jack, with character voices from chapter 2. All voices are synthetic.",
    "art": null,
    "dirs": [],
    "episodes": [
@@ -16,6 +16,13 @@
      "duration": "1246",
      "episode": "1",
      "mp3": "/audiobooks/media/eleven-seconds-01-thirty-credits.mp3"
+    },
+    {
+     "title": "Eleven Seconds, Chapter 2: Anchor Three",
+     "date": "2026-12-29T12:30:00-08:00",
+     "duration": "1172",
+     "episode": "2",
+     "mp3": "/audiobooks/media/eleven-seconds-02-anchor-three.mp3"
     }
    ]
   },
