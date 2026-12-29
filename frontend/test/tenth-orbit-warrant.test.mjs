@@ -131,3 +131,8 @@ test('each trophy does what it says', () => {
 test('the bot finishes its runs one way or the other', () => {
   for (let i = 0; i < 8; i++) { const r = playWarrant(start({ seed: 900 + i, dice: i, cls: Object.keys(CLASSES)[i % 4] })); assert.ok(r.k === 'won' || r.k === 'dead', `seed ${900 + i} stalled at ${r.at}`) }
 })
+
+test('the boss mode has no coins and no vending units', () => {
+  const g = start()
+  assert.ok(!g.L.items.some(i => i.k === 'coin')); assert.ok(!g.L.feats.some(f => f.k === 'shop')); assert.equal(g.coins(), 0)
+})

@@ -5,7 +5,7 @@ import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
 const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
-const { MAPS, ERAS, MOMENTS, MON, ITEM, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS, AGES, KIN } = globalThis.TO_DATA
+const { MAPS, ERAS, MOMENTS, MON, ITEM, GEAR, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS, AGES, KIN, SHOP, UPGRADES } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
 
@@ -500,4 +500,111 @@ test('you choose where a frag charge goes, and a long throw can land a tile off'
   assert.ok(wide > 30 && wide < 90, `about 25% of 6 tile throws go wide, got ${wide} of 200`)
   // Thrown at a creature, it is the same throw at its tile.
   const old = field(5), t = old.make('mummy', 6, 4); old.look(); assert.ok(old.use('nade', t.id)); assert.equal(old.p.items.nade, 0)
+})
+
+// ---- money
+const atShop = (o = {}) => { const g = start(o); g.enter('hub', '<'); const f = g.L.feats.find(q => q.k === 'shop'); Object.assign(g.p, { x: f.x, y: f.y }); g.look(); return [g, f] }
+
+test('coins lie on every level but the last, and a vending unit stands on Deck 3 and once in each past', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const g = start({ seed, cls: 'engineer' }), coins = () => g.L.items.filter(i => i.k === 'coin'), unit = () => g.L.feats.filter(f => f.k === 'shop')
+    assert.ok(coins().length >= 3, 'Deck 1 has coins'); assert.equal(unit().length, 0)
+    g.enter('hub', '<'); assert.equal(unit().length, 1); assert.ok(unit()[0].stock.length > 5)
+    for (const e of Object.keys(ERAS)) {
+      let n = 0
+      for (const d of [1, 2]) { g.enter(`${e}:${d}`, '<'); n += unit().length; assert.ok(coins().length >= 3, `${e}:${d} seed ${seed} has coins`); for (const c of coins()) assert.ok(c.n > 0 && g.L.g[c.y * g.L.w + c.x] === T.FLOOR && !g.sealed(c.x, c.y)) }
+      assert.equal(n, 1, `${e} seed ${seed} has one unit`)
+    }
+    g.enter('dock', '<'); assert.equal(coins().length + unit().length, 0)
+  }
+  // Coming back does not lay them out again.
+  const g = start(); const n = g.L.items.length; g.enter('d2', '<'); g.enter('d1', 'next'); assert.equal(g.L.items.length, n)
+})
+
+test('walking over coins picks them up, and they are not ammunition', () => {
+  const g = start(), c = g.L.items.find(i => i.k === 'coin')
+  Object.assign(g.p, { x: c.x, y: c.y }); g.pickup()
+  assert.equal(g.coins(), c.n); assert.equal(g.round(), 'cells'); assert.equal(g.worth('coin'), 0)
+})
+
+test('a vending unit sells for coins, takes no time, and will not sell what you cannot afford', () => {
+  const [g, f] = atShop(), p = g.p, t = g.S.time
+  const i = f.stock.findIndex(o => o.k === 'stim'), stims = p.items.stim || 0
+  assert.ok(!g.buy(i), 'no coins yet'); assert.equal(p.items.stim || 0, stims)
+  p.items.coin = 1000
+  assert.ok(g.buy(i)); assert.equal(p.items.stim, stims + 1); assert.equal(p.items.coin, 1000 - SHOP.price.stim); assert.equal(g.S.time, t)
+  const left = f.stock[i].n; for (let q = 0; q < left; q++) assert.ok(g.buy(i)); assert.ok(!g.buy(i), 'sold out')
+  const c = f.stock.findIndex(o => o.k === 'cells'), cells = p.items.cells || 0
+  assert.ok(g.buy(c)); assert.equal(p.items.cells, cells + SHOP.lot.cells, 'cells come by the box')
+  const gi = f.stock.findIndex(o => o.gear), k = f.stock[gi].gear, was = p.items.coin
+  assert.ok(g.buy(gi)); assert.ok(p.pack.includes(k)); assert.equal(p.items.coin, was - SHOP.gear[GEAR[k].tier])
+  f.stock[gi].n = 1; assert.ok(!g.buy(gi), 'never a second one, which would only be stripped for cells'); assert.equal(p.items.coin, was - SHOP.gear[GEAR[k].tier])
+  // Away from the unit nothing trades.
+  p.x++; assert.ok(!g.buy(c)); assert.ok(!g.sell('stim')); assert.ok(!g.upgrade('bore'))
+})
+
+test('a vending unit pays a fifth of its price, and never for what you have on', () => {
+  const [g] = atShop(), p = g.p
+  p.pack.push('cutlass'); p.items.stim = 2
+  assert.ok(g.sell('cutlass')); assert.equal(g.coins(), Math.floor(SHOP.gear[1] * SHOP.back)); assert.ok(!p.pack.includes('cutlass'))
+  assert.ok(!g.sell('cutlass')); assert.ok(!g.sell(p.w), 'not what is in your hand'); assert.ok(!g.sell('cells'), 'cells are worth too little')
+  const was = g.coins(); assert.ok(g.sell('stim')); assert.equal(p.items.stim, 1); assert.equal(g.coins(), was + Math.floor(SHOP.price.stim * SHOP.back))
+  // Buying and selling back always loses money.
+  for (const k of Object.keys(SHOP.price)) assert.ok(g.worth(k) < SHOP.price[k])
+})
+
+test('upgrades cost more each level, stop at their limit, and change your numbers', () => {
+  const [g] = atShop(), p = g.p
+  p.items.coin = 5000
+  const dmg = g.gunDmg(), acc = g.hitGun(), melee = g.meleeDmg(), ac = g.ac()
+  assert.equal(g.upCost('bore'), UPGRADES.bore.cost)
+  assert.ok(g.upgrade('bore')); assert.equal(p.items.coin, 5000 - UPGRADES.bore.cost); assert.equal(g.upCost('bore'), 2 * UPGRADES.bore.cost); assert.equal(g.gunDmg(), dmg + 2)
+  for (let i = 1; i < UPGRADES.bore.max; i++) assert.ok(g.upgrade('bore'))
+  assert.ok(!g.upgrade('bore'), 'at its limit'); assert.equal(g.gunDmg(), dmg + 2 * UPGRADES.bore.max)
+  assert.ok(g.upgrade('sight') && g.upgrade('edge') && g.upgrade('weave'))
+  assert.equal(g.hitGun(), acc + 2); assert.equal(g.meleeDmg(), melee + 2); assert.equal(g.ac(), ac + 1)
+  p.items.coin = 0; assert.ok(!g.upgrade('feed'))
+  // They stay with you when the gun changes.
+  p.g = 'carbine'; assert.ok(Math.abs(g.gunDmg() - (dmg + 2 * UPGRADES.bore.max + GEAR.carbine.dmg - GEAR.pistol.dmg)) < 1e-9)
+})
+
+test('the Deck 3 unit restocks when a part comes back', () => {
+  const [g, f] = atShop()
+  g.p.items.coin = 1000
+  const i = f.stock.findIndex(o => o.k === 'stim'); while (f.stock[i].n) g.buy(i)
+  g.enter('d2', 'next'); g.enter('hub', '<'); assert.equal(f.stock[i].n, 0, 'not just for leaving')
+  g.S.parts.push('pale'); g.enter('d2', 'next'); g.enter('hub', '<')
+  assert.ok(g.L.feats.find(q => q.k === 'shop').stock.find(o => o.k === 'stim').n > 0)
+})
+
+test('special rounds load themselves, are used before cells, and do what they say', () => {
+  const field = k => { const g = start({ dice: 3 }), L = g.L; L.mons.length = 0; L.g.fill(T.FLOOR); L.feats.length = 0; L.items.length = 0; Object.assign(g.p, { x: 4, y: 4 }); g.take({ k, n: 2 }); g.p.hp = g.p.mhp = 1e7; const m = g.make('garg', 7, 4, { aware: true }); m.hp = m.mhp = 99999; g.look(); return [g, m] }
+  const [g, m] = field('hot'), p = g.p, cells = p.items.cells
+  assert.equal(g.round(), 'hot'); assert.equal(g.shots(), 2)
+  g.fire(m.id); g.fire(m.id); assert.equal(p.items.hot, 0); assert.equal(p.items.cells, cells, 'cells untouched')
+  assert.equal(g.round(), 'cells'); g.fire(m.id); assert.equal(p.items.cells, cells - 1)
+  // You can go back to plain cells, and to the rounds again.
+  g.take({ k: 'shock', n: 3 }); assert.equal(g.round(), 'shock'); assert.ok(g.load('cells')); assert.equal(g.round(), 'cells'); assert.ok(g.load('shock')); assert.ok(!g.load('stim')); assert.ok(!g.load('pierce'), 'none to load')
+  // With no cells left the gun takes whatever rounds there are.
+  p.items.cells = 0; g.load('cells'); assert.equal(g.round(), 'shock')
+  // Overcharged cells hit half again as hard, piercing rounds ignore armor, shock rounds stun.
+  const avg = (k, n = 300) => { const [g, m] = field(k); g.p.items[k] = n; g.p.items.cells = n; if (k === 'cells') g.load('cells'); let stuns = 0; for (let i = 0; i < n; i++) { m.stun = 0; g.fire(m.id); stuns += m.stun > 0 } return [(99999 - m.hp) / n, stuns / n] }
+  const [plain] = avg('cells'), [hot] = avg('hot'), [pierce] = avg('pierce'), [, stun] = avg('shock')
+  assert.ok(hot > plain * 1.3, `hot ${hot} against ${plain}`); assert.ok(pierce > plain * 1.1, `pierce ${pierce} against ${plain}`); assert.ok(stun > .2 && stun < .5, `stun ${stun}`)
+})
+
+test('the recycler and the twin feed save rounds and fire twice', () => {
+  const g = start({ dice: 4 }), L = g.L, p = g.p; L.mons.length = 0; L.g.fill(T.FLOOR); L.feats.length = 0; L.items.length = 0; Object.assign(p, { x: 4, y: 4 })
+  const m = g.make('garg', 7, 4, { aware: true }); m.hp = m.mhp = 999999; p.hp = p.mhp = 1e7; g.look()
+  p.items.cells = 400; p.up = { feed: 2, twin: 2 }
+  for (let i = 0; i < 400 && p.items.cells; i++) g.fire(m.id)
+  assert.ok(p.items.cells > 140 && p.items.cells < 260, `half the shots should be free, ${p.items.cells} left`)
+  assert.ok(g.S.log.some(l => /twin feed/.test(l.m)))
+})
+
+test('a run saved before money existed still loads, and gets coins on its next level', () => {
+  const g = start(); delete g.p.items.coin; delete g.L.mart; g.L.items = g.L.items.filter(i => i.k !== 'coin')
+  const h = new Game({ save: g.save() })
+  assert.equal(h.coins(), 0); assert.equal(h.up('bore'), 0); assert.equal(h.round(), 'cells')
+  h.enter('d2', '<'); assert.ok(h.L.items.some(i => i.k === 'coin'))
 })

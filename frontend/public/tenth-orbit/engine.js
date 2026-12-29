@@ -3,7 +3,7 @@
 // saving and rewinding cheap: a rewind is just an older copy of S put back.
 (() => {
 'use strict'
-const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, AGES, KIN, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, RIGS, LOOKS, NAMES } = globalThis.TO_DATA
+const { TUNE, MON, GEAR, ITEM, CLASSES, PERKS, ERAS, AGES, KIN, MOMENTS, GASES, HACKS, MUTATIONS, CONDITIONS, FITTINGS, STATION, MAPS, VAULTS, RIGS, LOOKS, NAMES, SHOP, UPGRADES } = globalThis.TO_DATA
 
 // Terrain codes
 const T = { WALL: 0, FLOOR: 1, DOOR: 2, OPEN: 3, WATER: 4, LAVA: 5, TREE: 6, GLASS: 7, BLOCK: 8, VOID: 9, VAULT: 10 }
@@ -327,7 +327,7 @@ class Game {
   note(m, what, n = 1) { const t = this.tally[m.k] = this.tally[m.k] || { at: this.L.n }; t[what] = (t[what] || 0) + n }
   spend(turns) { const at = this.S.rep.place; turns *= this.L.slip || 1; this.S.time += turns; at[this.L.n] = (at[this.L.n] || 0) + turns }
   // Run totals for the log: how many of what.
-  count(what, name) { const n = this.S.rep.n = this.S.rep.n || {}, w = n[what] = n[what] || {}; w[name] = (w[name] || 0) + 1 }
+  count(what, name, by = 1) { const n = this.S.rep.n = this.S.rep.n || {}, w = n[what] = n[what] || {}; w[name] = (w[name] || 0) + by }
   mark(m) { this.S.rep.marks.push({ t: Math.floor(this.S.time), m }) }
   get L() { return this.S.levels[this.S.at] }
   get p() { return this.S.p }
@@ -339,18 +339,20 @@ class Game {
   feat(x, y) { return this.L.feats.find(f => f.x === x && f.y === y) }
   perk(k) { return this.p.perks[k] || 0 }
   mut(k) { return this.p.mut[k] || 0 }
+  up(k) { return (this.p.up && this.p.up[k]) || 0 }
+  coins() { return this.p.items.coin || 0 }
   sees(o) { return !!this.vis[o.y * this.L.w + o.x] }
   era() { const m = /^(\w+):/.exec(this.S.at); return m ? m[1] : null }
   orbit() { return Math.min(TUNE.orbits, Math.floor(this.S.time / TUNE.orbitTurns) + 1) }
 
   // -- your numbers
-  ac() { return GEAR[this.p.s].ac + this.S.mod.armor + 3 * this.perk('plated') + 2 * (this.mut('hide') - this.mut('soft')) + Math.floor(this.p.xl / 4) }
+  ac() { return GEAR[this.p.s].ac + this.up('weave') + this.S.mod.armor + 3 * this.perk('plated') + 2 * (this.mut('hide') - this.mut('soft')) + Math.floor(this.p.xl / 4) }
   ev() { return 7 + GEAR[this.p.s].ev + 3 * this.perk('dodge') + 2 * this.mut('legs') + Math.floor(this.p.xl / 3) }
   stealth() { return this.cls.st * GEAR[this.p.s].st * this.S.mod.stealth * (1 + .5 * this.perk('shadow')) * .75 ** this.mut('glow') }
-  meleeDmg() { return GEAR[this.p.w].dmg + this.cls.melee + this.S.mod.melee + this.p.xl * .55 + 3 * (this.perk('brawl') + this.mut('claws')) }
-  gunDmg() { return GEAR[this.p.g].dmg + this.cls.gun + this.S.mod.gun + this.p.xl * .45 + 3 * this.perk('aim') }
+  meleeDmg() { return GEAR[this.p.w].dmg + 2 * this.up('edge') + this.cls.melee + this.S.mod.melee + this.p.xl * .55 + 3 * (this.perk('brawl') + this.mut('claws')) }
+  gunDmg() { return GEAR[this.p.g].dmg + 2 * this.up('bore') + this.cls.gun + this.S.mod.gun + this.p.xl * .45 + 3 * this.perk('aim') }
   hitMelee() { return 11 + GEAR[this.p.w].acc + this.p.xl * .8 + 2 * (this.perk('brawl') - this.mut('shake')) }
-  hitGun() { return 11 + GEAR[this.p.g].acc + this.p.xl * .8 + 2 * (this.perk('aim') - this.mut('shake')) }
+  hitGun() { return 11 + GEAR[this.p.g].acc + 2 * this.up('sight') + this.p.xl * .8 + 2 * (this.perk('aim') - this.mut('shake')) }
   odds(acc, ev) { return clamp(.72 + (acc - 10 - ev * .55 - 2) * .035, .15, .96) }
   need(xl) { return Math.round(16 * xl * (xl + 1.4) / 2) }
 
@@ -708,6 +710,7 @@ class Game {
     for (const m of pals) { m.x = -9; const s = this.near(p.x, p.y, 3); if (s) { m.x = s.x; m.y = s.y; L.mons.push(m) } }
     for (const m of L.mons) if (!m.follow) { m.aware = false; m.lost = 0 }
     this.arrivals(key)
+    this.trade(key)
     this.past = []
     this.look()
     if (S.paradox && S.mod.echo && !L.echo && key !== 'hub') { L.echo = 1; L.echoAt = S.time + 45 }
@@ -1081,24 +1084,40 @@ class Game {
     const m = this.byId(id), p = this.p
     if (!m || !this.sees(m) || !this.clear(p, m)) { this.say('No clear shot.'); return false }
     if (p.g === 'none') { this.say('You have no gun yet.'); return false }
-    if (!(p.items.cells > 0)) { this.say('No power cells left.', 'bad'); return false }
+    const a = this.round()
+    if (!(p.items[a] > 0)) { this.say('No power cells left.', 'bad'); return false }
     if (!this.begin()) return false
-    p.items.cells--; this.count('used', 'shot fired')
-    this.shoot(m, 1)
+    if (this.up('feed') && this.rnd() < .25 * this.up('feed')) this.say('The recycler catches the spent round.', 'item'); else p.items[a]--
+    this.count('used', 'shot fired')
+    if (a !== 'cells' && !p.items[a]) this.say(`That was the last of the ${ITEM[a].n}.`, 'item')
+    this.shoot(m, 1, a)
+    if (this.up('twin') && m.hp > 0 && !this.S.over && this.rnd() < .2 * this.up('twin')) { this.say('The twin feed fires again.', 'item'); this.shoot(m, 1, a) }
     this.noise(9)
     return this.end()
   }
-  shoot(m, mult) {
-    const p = this.p, g = GEAR[p.g]
-    this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: '#9ff3ff' })
+  // What the gun fires next: the rounds you loaded while they last, then plain cells, then whatever is left.
+  round() { const p = this.p, has = k => p.items[k] > 0; return p.ammo && has(p.ammo) ? p.ammo : has('cells') ? 'cells' : Object.keys(ITEM).find(k => ITEM[k].ammo && has(k)) || 'cells' }
+  shots() { return this.p.items[this.round()] || 0 }
+  // Choose what to load. It takes no time, and 'cells' goes back to plain power cells.
+  load(k) {
+    const p = this.p
+    if (k !== 'cells' && !(ITEM[k] && ITEM[k].ammo && p.items[k] > 0)) return false
+    if (k === 'cells') delete p.ammo; else p.ammo = k
+    this.say(`You load the ${ITEM[k].n}.`, 'item')
+    return true
+  }
+  shoot(m, mult, round) {
+    const p = this.p, g = GEAR[p.g], a = (round && ITEM[round]) || {}
+    this.fx.push({ k: 'shot', x: p.x, y: p.y, tx: m.x, ty: m.y, c: a.col || '#9ff3ff' })
     this.provoke(m)
     this.spark(p, m, 1)
     const tank = this.L.feats.find(f => f.k === 'tank' && !f.open && cheb(f, m) <= 1)
     if (tank && this.rnd() < .5) this.burst(tank, 1)
     if (!(m.hp > 0) || this.S.over) return
-    if (this.rnd() > this.odds(this.hitGun() - (cheb(m, p) > 6 ? 2 : 0), this.stats(m.k, this.L.danger).ev) && !m.asleep) { this.say(`Your shot misses ${the(this.def(m))}.`); return }
-    this.hurt(m, this.roll(this.gunDmg() * mult * (m.asleep ? 1.5 : 1)), 'You shoot')
+    if (this.rnd() > this.odds(this.hitGun() + (a.acc || 0) - (cheb(m, p) > 6 ? 2 : 0), this.stats(m.k, this.L.danger).ev) && !m.asleep) { this.say(`Your shot misses ${the(this.def(m))}.`); return }
+    this.hurt(m, this.roll(this.gunDmg() * mult * (a.mult || 1) * (m.asleep ? 1.5 : 1)), 'You shoot', 0, a.pierce)
     if (g.stun && this.rnd() < g.stun && m.hp > 0 && !this.def(m).boss) m.stun = 2
+    if (a.stun && m.hp > 0 && !this.def(m).boss && this.rnd() < a.stun) { m.stun = 2; this.say(`${The(this.def(m))} is stunned.`, 'good') }
   }
   roll(max) { return 1 + Math.floor(max * (.35 + .65 * (this.rnd() + this.rnd()) / 2 * 1.25)) }
 
@@ -1125,9 +1144,9 @@ class Game {
     this.deed(old, -1)
   }
 
-  hurt(m, dmg, verb, byPal) {
+  hurt(m, dmg, verb, byPal, pierce) {
     const d = this.def(m), s = this.stats(m.k, this.L.danger)
-    const ac = m.weak ? s.ac * .6 : s.ac
+    const ac = pierce ? 0 : m.weak ? s.ac * .6 : s.ac
     dmg = Math.max(1, dmg - Math.floor(this.rnd() * (ac + 1)))
     m.hp -= dmg
     const seen = byPal !== 2 || this.sees(m)
@@ -1191,6 +1210,91 @@ class Game {
     this.gain(rest)
   }
 
+  // ---- money. Coins lie about on every level but the last, and a vending unit stands on
+  // Deck 3 and once in each past. Both are laid out the first time you arrive, with their
+  // own dice, so nothing else on a map people know moves, and a run saved before this
+  // existed gets them on its next level. The boss mode has neither.
+  trade(key) {
+    const L = this.L, S = this.S, p = this.p
+    if (S.w || key === 'dock') return
+    const era = this.era(), depth = +key.split(':')[1] || 0
+    if (!L.mart) {
+      L.mart = 1
+      const r = mulberry(hash(S.seed + '/trade/' + key)), b = new Builder(L.w, L.h, r), entry = L.feats.find(f => f.k === 'back' || f.k === 'start')
+      b.g = L.g
+      const reach = b.flood(entry.y * L.w + entry.x), at = (x, y) => this.tile(x, y), wall = (x, y) => at(x, y) === T.WALL
+      const empty = (x, y) => at(x, y) === T.FLOOR && !this.sealed(x, y) && !this.mon(x, y) && !this.feat(x, y) && !L.items.some(t => t.x === x && t.y === y) && !(x === p.x && y === p.y)
+      const spots = (gap, nook) => {
+        const list = []
+        for (let i = 0; i < L.g.length; i++) {
+          const x = i % L.w, y = (i / L.w) | 0
+          if (reach[i] < gap || !empty(x, y)) continue
+          const solid = DIRS.slice(0, 4).filter(([dx, dy]) => wall(x + dx, y + dy)).length
+          if (nook && (solid < 1 || solid > 2 || DIRS.some(([dx, dy]) => at(x + dx, y + dy) === T.DOOR) || (wall(x - 1, y) && wall(x + 1, y)) || (wall(x, y - 1) && wall(x, y + 1)))) continue
+          list.push({ x, y })
+        }
+        return list
+      }
+      if (key === 'hub' || (era && hash(S.seed + '/unit/' + era) % 2 + 1 === depth)) {
+        const gap = key === 'hub' ? 4 : 8, list = spots(gap, 1), s = b.pick(list.length ? list : spots(gap, 0))
+        if (s) L.feats.push({ ...s, k: 'shop', gen: -1, stock: [] })
+      }
+      for (let n = key === 'hub' ? 2 : SHOP.piles; n > 0; n--) {
+        const list = spots(5, 0), s = list.length && b.pick(list)
+        if (s) L.items.push({ ...s, k: 'coin', n: Math.round((SHOP.coin[0] + b.int(SHOP.coin[1])) * (1 + L.danger * SHOP.deep)) })
+      }
+    }
+    const f = L.feats.find(q => q.k === 'shop')
+    if (f && f.gen !== S.parts.length) { if (f.gen >= 0) this.say('The vending unit has restocked.', 'item'); this.restock(f, key) }
+  }
+  // What a unit holds. The one on Deck 3 fills up again each time you bring a part back.
+  restock(f, key) {
+    const n = this.S.parts.length, r = mulberry(hash(this.S.seed + '/stock/' + key + '/' + n)), hub = key === 'hub'
+    const some = (list, q) => { const l = [...list], out = []; while (q-- > 0 && l.length) out.push(l.splice(Math.floor(r() * l.length), 1)[0]); return out }
+    const top = clamp(hub ? 1 + n : Math.floor(this.L.danger / 9 * 3.4) + 2, 1, 3), rounds = Object.keys(ITEM).filter(k => ITEM[k].ammo)
+    const gear = some(Object.keys(GEAR).filter(k => GEAR[k].tier <= top && GEAR[k].tier >= top - 1 && GEAR[k].tier > 0), hub ? 3 : 2)
+    f.stock = [{ k: 'stim', n: hub ? 3 : 1 }, { k: 'cells', n: hub ? 4 : 2 }, ...(hub ? rounds : some(rounds, 2)).map(k => ({ k, n: 2 })), ...(hub ? [{ k: 'nade', n: 2 }] : []),
+      ...some(['blink', 'stasis', 'cloak', 'scan', 'lure', 'ration', 'purge', ...(hub ? [] : ['nade'])], hub ? 3 : 2).map(k => ({ k, n: 1 })),
+      ...(r() < (hub ? .15 : .25) ? [{ k: 'serum', n: 1 }] : []), ...(r() < (hub ? .4 : .2) ? [{ k: 'chrono', n: 1 }] : []), ...gear.map(k => ({ gear: k, n: 1 }))]
+    f.gen = n
+  }
+  shop() { const f = this.feat(this.p.x, this.p.y); return f && f.k === 'shop' && !this.S.over && !this.S.prompt ? f : null }
+  has(k) { const p = this.p; return p.pack.includes(k) || [p.w, p.g, p.s].includes(k) }
+  // What a unit asks for one line of its stock, and what it pays for one thing of yours.
+  cost(o) { return o.gear ? SHOP.gear[GEAR[o.gear].tier] : SHOP.price[o.k] * (SHOP.lot[o.k] || 1) }
+  worth(k) { return k === 'coin' ? 0 : Math.floor((GEAR[k] ? SHOP.gear[Math.max(0, GEAR[k].tier)] : SHOP.price[k] || 0) * SHOP.back) }
+  pay(n) { if (this.coins() < n) { this.say(`That costs ${n} coins. You have ${this.coins()}.`, 'bad'); return false } this.p.items.coin -= n; this.count('coins', 'spent', n); return true }
+  // Trading takes no time. A rewind that reaches back past it undoes it with everything else.
+  buy(i) {
+    const f = this.shop(), o = f && f.stock[i]
+    if (!o || !(o.n > 0)) return false
+    if (o.gear && this.has(o.gear)) { this.say(`You already have ${/^[aeiou]/.test(GEAR[o.gear].n) ? 'an' : 'a'} ${GEAR[o.gear].n}.`); return false }
+    if (!this.pay(this.cost(o))) return false
+    o.n--
+    this.take(o.gear ? { gear: o.gear } : { k: o.k, n: SHOP.lot[o.k] || 1 })
+    this.fx.push({ k: 'pick' })
+    return true
+  }
+  sell(k) {
+    const p = this.p, w = this.worth(k), i = p.pack.indexOf(k)
+    if (!this.shop() || !w || (GEAR[k] ? i < 0 : !(p.items[k] > 0))) return false
+    if (GEAR[k]) p.pack.splice(i, 1); else p.items[k]--
+    p.items.coin = this.coins() + w; this.letter('coin'); this.count('coins', 'from sales', w)
+    this.say(`The unit takes the ${(GEAR[k] || ITEM[k]).n} and pays out ${w} ${w === 1 ? 'coin' : 'coins'}.`, 'item')
+    this.fx.push({ k: 'pick' })
+    return true
+  }
+  upCost(k) { return UPGRADES[k].cost * (this.up(k) + 1) }
+  upgrade(k) {
+    const u = UPGRADES[k], p = this.p
+    if (!this.shop() || !u || this.up(k) >= u.max || !this.pay(this.upCost(k))) return false
+    p.up = p.up || {}; p.up[k] = this.up(k) + 1
+    this.count('used', 'upgrade fitted'); this.mark(`Fitted ${u.n.toLowerCase()}, level ${p.up[k]}`)
+    this.say(`The unit goes to work. ${u.n}, level ${p.up[k]}: ${u.d}`, 'good')
+    this.fx.push({ k: 'level-up' })
+    return true
+  }
+
   // ---- things on the floor
   pickup() {
     const L = this.L, p = this.p, i = L.items.findIndex(t => t.x === p.x && t.y === p.y)
@@ -1207,7 +1311,11 @@ class Game {
       p.pack.push(it.gear)
       this.say(`${this.letter(it.gear)} - ${g.n}. Press e to equip it, or salvage it from your inventory.`, 'item')
     } else if (it.k === 'chrono') { this.S.rewinds++; this.say('A chrono cell. One more rewind.', 'time') }
-    else { p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`${this.letter(it.k)} - ${ITEM[it.k].n}${p.items[it.k] > 1 ? `, you now have ${p.items[it.k]}` : ''}.`, 'item') }
+    else if (it.k === 'coin') { p.items.coin = this.coins() + it.n; this.letter('coin'); this.count('coins', 'found', it.n); this.say(`${it.n} coins. You have ${p.items.coin}.`, 'item') }
+    else {
+      // Special rounds go straight into the gun, unless another kind is in it.
+      if (ITEM[it.k].ammo && !(p.ammo && p.items[p.ammo] > 0)) p.ammo = it.k
+      p.items[it.k] = (p.items[it.k] || 0) + it.n; this.say(`${this.letter(it.k)} - ${ITEM[it.k].n}${p.items[it.k] > 1 ? `, you now have ${p.items[it.k]}` : ''}.`, 'item') }
   }
   // Every item keeps the letter it was first given, even after you use up the last one.
   letter(k) {

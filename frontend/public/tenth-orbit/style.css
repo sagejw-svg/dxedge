@@ -145,6 +145,7 @@ dialog td:not(:first-child), dialog th:not(:first-child) { text-align: right; pa
 .inv small.long { grid-column: 3 / -1 } .inv button:has(.long) { row-gap: 2px; padding-block: 8px } .inv button:has(.long) canvas { grid-row: span 2 } .inv .power { grid-template-columns: 1.4em 0 1fr } .inv .power[disabled] { opacity: .45 }
 .chart { display: block; max-width: 100%; margin: 0 auto; image-rendering: pixelated; cursor: pointer }
 .cmp { margin-top: 18px } .foot { margin-top: 14px }
+dialog p.said { color: var(--time); font-weight: 600 } #stats .coin dd { color: #ffd34a }
 
 @media (max-width: 900px) {
   .front { grid-template-columns: minmax(0, 1fr); padding: 32px 16px 16px; gap: 28px }

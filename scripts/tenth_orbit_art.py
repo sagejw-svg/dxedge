@@ -364,6 +364,51 @@ def lure():
     return p.done()
 
 
+# -- money, the unit that takes it, and the rounds it sells
+def coins():
+    p = Pad()
+    for x, y in ((6, 19), (15, 21), (10, 13), (19, 14)):
+        p.d.ellipse([x, y + 2, x + 9, y + 7], fill=GOLD[3]); p.d.ellipse([x, y, x + 9, y + 5], fill=GOLD[1]); p.d.ellipse([x + 2, y + 1, x + 7, y + 4], fill=GOLD[2]); p.box(x + 2, y + 1, 3, 1, GOLD[0])
+    return p.done()
+
+
+def kiosk():
+    p = Pad(); p.post(5, 2, 22, 28, STEEL); p.bar(5, 2, 22, 3, GOLD); p.box(7, 6, 13, 15, '#0b2430')
+    for i, c in enumerate((BLUE[1], GOLD[1], RED[1], GREEN[1])):
+        p.box(8, 7 + i * 4 - (i > 2), 11, 1, STEEL[3]); p.box(9 + (i * 3) % 7, 8 + i * 3, 3, 2, c)
+    p.box(22, 7, 3, 5, '#0b2430'); p.box(22, 8, 3, 1, GOLD[1]); p.box(22, 14, 3, 2, GREEN[1]); p.box(22, 18, 3, 2, RED[1])
+    p.bar(8, 23, 16, 5, DARK); p.box(10, 25, 12, 1, INK)
+    return p.done(glow=GOLD[1])
+
+
+def _rounds(r, tip):
+    p = Pad()
+    for x, y in ((5, 9), (13, 6), (21, 9)):
+        p.post(x, y, 7, 17, DARK); p.box(x + 1, y + 4, 5, 8, r[2]); p.box(x + 1, y + 4, 2, 8, r[0]); p.box(x + 2, y - 2, 3, 2, tip); p.box(x, y + 14, 7, 1, tip)
+    return p
+
+
+def hot():
+    p = _rounds(WARM, RED[1])
+    for x in (8, 16, 24):
+        p.poly([(x - 2, 6), (x, 1), (x + 2, 6)], WARM[0])
+    return p.done(glow=WARM[1])
+
+
+def pierce():
+    p = _rounds(WHITE, STEEL[0])
+    for x, y in ((8, 7), (16, 4), (24, 7)):
+        p.poly([(x - 2, y), (x, y - 6), (x + 2, y)], STEEL[1])
+    return p.done()
+
+
+def shock():
+    p = _rounds(VIOLET, VIOLET[0])
+    for x, y in ((6, 14), (14, 11), (22, 14)):
+        p.d.line([(x + 4, y), (x + 1, y + 4), (x + 4, y + 4), (x + 1, y + 8)], fill='#ffffff')
+    return p.done(glow=VIOLET[1])
+
+
 def sprites():
     skip = {'sprites'}
     return {'own/' + n: f() for n, f in globals().items() if callable(f) and not n.startswith('_') and n not in skip and getattr(f, '__module__', '') == __name__ and not isinstance(f, type)}
