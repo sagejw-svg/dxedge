@@ -1,0 +1,608 @@
+namespace bulkhead
+
+// Builds every picture the game uses, once, when the page loads.
+// Nothing is drawn by hand or loaded from a file: walls and floors are made from
+// noise and rules, creatures are small 3D shapes lit and photographed into sprites.
+
+pub const TEX: i32 = 128
+pub const WALLS: i32 = 6
+pub const SPRITES: i32 = 15
+pub const TEX_BYTES: u64 = 1376256
+
+// Alpha says how a pixel is drawn: 255 lit by the room, 200 glows by itself,
+// 100 is light added on top, 0 is empty.
+pub const A_LIT: u8 = 255
+pub const A_GLOW: u8 = 200
+pub const A_ADD: u8 = 100
+
+pub fn hash2(x: i32, y: i32, seed: i32) -> f64 {
+    let h: u32 = x.to_u32().wrapping_mul(374761393) ^ y.to_u32().wrapping_mul(668265263) ^ seed.to_u32().wrapping_mul(2246822519)
+    h = (h ^ (h >> 13)).wrapping_mul(1274126177)
+    h ^= h >> 16
+    (h % 65536).to_f64() / 65536.0
+}
+
+pub fn wrap(v: i32, n: i32) -> i32 {
+    ((v % n) + n) % n
+}
+
+/// Smooth noise that repeats every `period` cells, so textures tile without a seam.
+pub fn vnoise(x: f64, y: f64, period: i32, seed: i32) -> f64 {
+    let xf = std.f64.floor(x)
+    let yf = std.f64.floor(y)
+    let xi = xf.to_i32()
+    let yi = yf.to_i32()
+    let tx = x - xf
+    let ty = y - yf
+    let sx = tx * tx * (3.0 - 2.0 * tx)
+    let sy = ty * ty * (3.0 - 2.0 * ty)
+    let a = hash2(wrap(xi, period), wrap(yi, period), seed)
+    let b = hash2(wrap(xi + 1, period), wrap(yi, period), seed)
+    let c = hash2(wrap(xi, period), wrap(yi + 1, period), seed)
+    let d = hash2(wrap(xi + 1, period), wrap(yi + 1, period), seed)
+    let top = a + (b - a) * sx
+    let bot = c + (d - c) * sx
+    top + (bot - top) * sy
+}
+
+/// Layered noise in 0..1. u and v run 0..1 across the texture.
+pub fn fbm(u: f64, v: f64, cells_u: i32, cells_v: i32, seed: i32) -> f64 {
+    let sum: f64 = 0.0
+    let amp: f64 = 0.5
+    let fu = cells_u
+    let fv = cells_v
+    for o in 0..4i32 {
+        let period = if fu > fv { fu } else { fv }
+        sum += amp * vnoise(u * fu.to_f64(), v * fv.to_f64(), period, seed + o * 17)
+        amp *= 0.5
+        fu *= 2
+        fv *= 2
+    }
+    sum / 0.9375
+}
+
+pub fn clamp01(v: f64) -> f64 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+pub fn to_byte(v: f64) -> u8 {
+    (clamp01(v) * 255.0).to_u8()
+}
+
+pub fn put(mut tex: [u8], id: i32, x: i32, y: i32, r: f64, g: f64, b: f64, a: u8) {
+    let i = (((id * TEX + y) * TEX + x) * 4).to_u64()
+    tex[i] = to_byte(r)
+    tex[i + 1] = to_byte(g)
+    tex[i + 2] = to_byte(b)
+    tex[i + 3] = a
+}
+
+/// 1 inside a groove of half-width w around position at, fading to 0 outside.
+pub fn groove(v: f64, at: f64, w: f64) -> f64 {
+    let d = std.f64.abs(v - at)
+    clamp01(1.0 - d / w)
+}
+
+/// Steel wall panels. lit adds a glowing light strip.
+pub fn wall_tex(mut tex: [u8], id: i32, lit: bool) {
+    for y in 0..TEX {
+        for x in 0..TEX {
+            let u = (x.to_f64() + 0.5) / 128.0
+            let v = (y.to_f64() + 0.5) / 128.0
+            // Brushed steel: fine horizontal grain plus slow blotches.
+            let grain = fbm(u, v, 4, 64, 11)
+            let blotch = fbm(u, v, 4, 4, 23)
+            let base = 0.34 + 0.10 * (grain - 0.5) + 0.16 * (blotch - 0.5)
+            // Panel seams: one across the middle, one skirting line, one down the edge.
+            let seam = groove(v, 0.52, 0.012) + groove(v, 0.86, 0.010) + groove(u, 0.0, 0.010) + groove(u, 1.0, 0.010) + groove(v, 0.04, 0.010)
+            let edge = groove(v, 0.535, 0.012) + groove(v, 0.875, 0.010) + groove(u, 0.022, 0.010) + groove(v, 0.055, 0.010)
+            let k = base * (1.0 - 0.75 * clamp01(seam)) + 0.10 * clamp01(edge)
+            // Rivets near the panel corners.
+            for ry in 0..4i32 {
+                for rx in 0..2i32 {
+                    let cu = if rx == 0 { 0.07 } else { 0.93 }
+                    let cv = if ry == 0 { 0.10 } else if ry == 1 { 0.46 } else if ry == 2 { 0.59 } else { 0.81 }
+                    let du = u - cu
+                    let dv = v - cv
+                    let d = std.f64.sqrt(du * du + dv * dv)
+                    if d < 0.022 { k = k + 0.16 * (1.0 - d / 0.022) - 0.10 * (dv / 0.022) }
+                }
+            }
+            // Grime: streaks running down, and a dirty kick plate at the bottom.
+            let streak = fbm(u, v, 24, 2, 41)
+            let dirt = clamp01((streak - 0.55) * 3.0) * clamp01(v * 1.4)
+            k = k * (1.0 - 0.45 * dirt)
+            if v > 0.87 { k = k * 0.62 }
+            let r = k * 0.92
+            let g = k * 0.98
+            let b = k * 1.08
+            // A faded hazard band above the middle seam.
+            if v > 0.555 && v < 0.60 {
+                let wear = fbm(u, v, 16, 16, 57)
+                if wear > 0.38 {
+                    r = r * 0.55 + 0.30
+                    g = g * 0.55 + 0.19
+                    b = b * 0.55 + 0.03
+                }
+            }
+            let a = A_LIT
+            if lit {
+                // Light strip in a dark housing.
+                if v > 0.19 && v < 0.37 && u > 0.10 && u < 0.90 {
+                    r = 0.10
+                    g = 0.11
+                    b = 0.12
+                    if v > 0.225 && v < 0.335 && u > 0.14 && u < 0.86 {
+                        let soft = 1.0 - std.f64.abs(v - 0.28) / 0.055 * 0.25
+                        r = 0.80 * soft
+                        g = 0.93 * soft
+                        b = 1.0 * soft
+                        a = A_GLOW
+                    }
+                }
+            }
+            put(mut tex, id, x, y, r, g, b, a)
+        }
+    }
+}
+
+/// A heavy sliding door. locked gives it a red lock light instead of a green one.
+pub fn door_tex(mut tex: [u8], id: i32, locked: bool) {
+    for y in 0..TEX {
+        for x in 0..TEX {
+            let u = (x.to_f64() + 0.5) / 128.0
+            let v = (y.to_f64() + 0.5) / 128.0
+            let grain = fbm(u, v, 48, 4, 71)
+            let blotch = fbm(u, v, 4, 4, 83)
+            let k = 0.40 + 0.10 * (grain - 0.5) + 0.14 * (blotch - 0.5)
+            // Frame, the seam where the two leaves meet, and cross ribs.
+            let frame: f64 = if u < 0.07 || u > 0.93 || v < 0.06 { 1.0 } else { 0.0 }
+            let seam = groove(u, 0.5, 0.012)
+            let ribs = groove(v, 0.30, 0.014) + groove(v, 0.62, 0.014)
+            k = k * (1.0 - 0.8 * seam) * (1.0 - 0.45 * clamp01(ribs)) + 0.08 * groove(u, 0.52, 0.012)
+            if frame > 0.5 { k = k * 0.55 }
+            let r = k * 0.95
+            let g = k
+            let b = k * 1.06
+            // Hazard chevrons along the bottom.
+            if v > 0.80 && v < 0.93 && frame < 0.5 {
+                let band = std.f64.floor((u + v) * 14.0).to_i32() % 2
+                let wear = fbm(u, v, 12, 12, 97)
+                if band == 0 && wear > 0.3 {
+                    r = 0.62
+                    g = 0.44
+                    b = 0.06
+                } else {
+                    r = r * 0.35
+                    g = g * 0.35
+                    b = b * 0.35
+                }
+            }
+            let a = A_LIT
+            // The lock light beside the seam.
+            let du = u - 0.60
+            let dv = v - 0.46
+            let d = std.f64.sqrt(du * du + dv * dv)
+            if d < 0.05 {
+                r = 0.08
+                g = 0.08
+                b = 0.09
+            }
+            if d < 0.032 {
+                a = A_GLOW
+                if locked {
+                    r = 1.0
+                    g = 0.16
+                    b = 0.10
+                } else {
+                    r = 0.25
+                    g = 1.0
+                    b = 0.45
+                }
+            }
+            if locked && v > 0.40 && v < 0.52 && u > 0.10 && u < 0.50 && frame < 0.5 {
+                // A locking bar across one leaf.
+                r = 0.22
+                g = 0.07
+                b = 0.06
+            }
+            put(mut tex, id, x, y, r, g, b, a)
+        }
+    }
+}
+
+/// Deck plates with a raised anti-slip pattern.
+pub fn floor_tex(mut tex: [u8], id: i32) {
+    for y in 0..TEX {
+        for x in 0..TEX {
+            let u = (x.to_f64() + 0.5) / 128.0
+            let v = (y.to_f64() + 0.5) / 128.0
+            let blotch = fbm(u, v, 4, 4, 131)
+            let fine = fbm(u, v, 32, 32, 137)
+            let k = 0.25 + 0.14 * (blotch - 0.5) + 0.07 * (fine - 0.5)
+            let seam = groove(u, 0.0, 0.012) + groove(u, 1.0, 0.012) + groove(v, 0.0, 0.012) + groove(v, 1.0, 0.012) + groove(u, 0.5, 0.008)
+            k = k * (1.0 - 0.7 * clamp01(seam))
+            // Small raised dashes, alternating direction, like tread plate.
+            let cu = u * 8.0
+            let cv = v * 8.0
+            let iu = std.f64.floor(cu).to_i32()
+            let iv = std.f64.floor(cv).to_i32()
+            let lu = cu - std.f64.floor(cu) - 0.5
+            let lv = cv - std.f64.floor(cv) - 0.5
+            let along = if (iu + iv) % 2 == 0 { lu + lv } else { lu - lv }
+            let across = if (iu + iv) % 2 == 0 { lu - lv } else { lu + lv }
+            if std.f64.abs(along) < 0.42 && std.f64.abs(across) < 0.10 {
+                k = k + 0.07 - 0.5 * across
+            }
+            let stain = fbm(u, v, 3, 3, 149)
+            k = k * (1.0 - 0.5 * clamp01((stain - 0.6) * 4.0))
+            put(mut tex, id, x, y, k * 0.95, k, k * 1.05, A_LIT)
+        }
+    }
+}
+
+/// Ceiling panels with a run of pipes.
+pub fn ceil_tex(mut tex: [u8], id: i32) {
+    for y in 0..TEX {
+        for x in 0..TEX {
+            let u = (x.to_f64() + 0.5) / 128.0
+            let v = (y.to_f64() + 0.5) / 128.0
+            let blotch = fbm(u, v, 4, 4, 163)
+            let k = 0.20 + 0.10 * (blotch - 0.5)
+            let seam = groove(u, 0.0, 0.014) + groove(u, 1.0, 0.014) + groove(v, 0.0, 0.014) + groove(v, 1.0, 0.014)
+            k = k * (1.0 - 0.7 * clamp01(seam))
+            let r = k
+            let g = k
+            let b = k * 1.08
+            // Two pipes: round shading across each.
+            for p in 0..2i32 {
+                let c = if p == 0 { 0.30 } else { 0.42 }
+                let d = (u - c) / 0.045
+                if d > -1.0 && d < 1.0 {
+                    let round = std.f64.sqrt(1.0 - d * d)
+                    let shade = 0.10 + 0.30 * round * (0.6 - 0.4 * d)
+                    r = if p == 0 { shade * 1.5 } else { shade }
+                    g = if p == 0 { shade * 0.9 } else { shade }
+                    b = if p == 0 { shade * 0.6 } else { shade * 1.1 }
+                    if groove(v, 0.5, 0.03) > 0.0 {
+                        r = r * 0.6
+                        g = g * 0.6
+                        b = b * 0.6
+                    }
+                }
+            }
+            // A vent grille.
+            if u > 0.60 && u < 0.90 && v > 0.25 && v < 0.75 {
+                let slat = std.f64.floor(v * 32.0).to_i32() % 2
+                let m = if slat == 0 { 0.35 } else { 1.1 }
+                r = r * m
+                g = g * m
+                b = b * m
+            }
+            put(mut tex, id, x, y, r, g, b, A_LIT)
+        }
+    }
+}
+
+// ---- Creatures and things: 3D shapes, photographed into sprites ----
+
+/// One solid shape. shape 0 is a ball stretched by (bx, by, bz), 1 is a rod from
+/// a to b of thickness r, 2 is a box of half-size b with corners rounded by r.
+@derive(Copy)
+pub struct Prim {
+    shape: i32
+    ax: f64
+    ay: f64
+    az: f64
+    bx: f64
+    by: f64
+    bz: f64
+    r: f64
+    cr: f64
+    cg: f64
+    cb: f64
+    glow: bool
+    shine: f64
+}
+
+pub fn ball(x: f64, y: f64, z: f64, rx: f64, ry: f64, rz: f64, col: i32, shine: f64) -> Prim {
+    Prim {
+        shape: 0, ax: x, ay: y, az: z, bx: rx, by: ry, bz: rz, r: 0.0,
+        cr: ((col / 65536) % 256).to_f64() / 255.0, cg: ((col / 256) % 256).to_f64() / 255.0, cb: (col % 256).to_f64() / 255.0,
+        glow: false, shine,
+    }
+}
+
+pub fn rod(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64, r: f64, col: i32, shine: f64) -> Prim {
+    Prim { shape: 1, ax: x0, ay: y0, az: z0, bx: x1, by: y1, bz: z1, r, ..ball(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, col, shine) }
+}
+
+pub fn slab(x: f64, y: f64, z: f64, hx: f64, hy: f64, hz: f64, r: f64, col: i32, shine: f64) -> Prim {
+    Prim { shape: 2, ax: x, ay: y, az: z, bx: hx, by: hy, bz: hz, r, ..ball(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, col, shine) }
+}
+
+pub fn glowing(p: Prim) -> Prim {
+    Prim { glow: true, ..p }
+}
+
+/// Distance from a point to the surface of a shape. Negative inside.
+pub fn Prim.sd(p: Prim, x: f64, y: f64, z: f64) -> f64 {
+    if p.shape == 0 {
+        let qx = (x - p.ax) / p.bx
+        let qy = (y - p.ay) / p.by
+        let qz = (z - p.az) / p.bz
+        let k0 = std.f64.sqrt(qx * qx + qy * qy + qz * qz)
+        let rx = qx / p.bx
+        let ry = qy / p.by
+        let rz = qz / p.bz
+        let k1 = std.f64.sqrt(rx * rx + ry * ry + rz * rz)
+        if k1 < 0.000001 { return 0.0 - std.f64.min(p.bx, std.f64.min(p.by, p.bz)) }
+        return k0 * (k0 - 1.0) / k1
+    }
+    if p.shape == 1 {
+        let ex = p.bx - p.ax
+        let ey = p.by - p.ay
+        let ez = p.bz - p.az
+        let px = x - p.ax
+        let py = y - p.ay
+        let pz = z - p.az
+        let t = clamp01((px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez))
+        let dx = px - ex * t
+        let dy = py - ey * t
+        let dz = pz - ez * t
+        return std.f64.sqrt(dx * dx + dy * dy + dz * dz) - p.r
+    }
+    let qx = std.f64.abs(x - p.ax) - p.bx + p.r
+    let qy = std.f64.abs(y - p.ay) - p.by + p.r
+    let qz = std.f64.abs(z - p.az) - p.bz + p.r
+    let ox = std.f64.max(qx, 0.0)
+    let oy = std.f64.max(qy, 0.0)
+    let oz = std.f64.max(qz, 0.0)
+    std.f64.sqrt(ox * ox + oy * oy + oz * oz) + std.f64.min(std.f64.max(qx, std.f64.max(qy, qz)), 0.0) - p.r
+}
+
+pub fn scene_sd(ps: Vec<Prim>, x: f64, y: f64, z: f64) -> f64 {
+    let d: f64 = 9.0
+    for p in ps {
+        let e = p.sd(x, y, z)
+        if e < d { d = e }
+    }
+    d
+}
+
+/// Photographs a set of shapes into sprite `id`. The sprite is one unit wide and
+/// one unit tall, feet at the bottom, lit from the upper left like a lamp you carry.
+pub fn snap(mut tex: [u8], id: i32, ps: Vec<Prim>) {
+    for py in 0..TEX {
+        for px in 0..TEX {
+            let x = (px.to_f64() + 0.5) / 128.0 - 0.5
+            let y = 1.0 - (py.to_f64() + 0.5) / 128.0
+            let z: f64 = 0.6
+            let hit = false
+            for step in 0..40i32 {
+                let d = scene_sd(ps, x, y, z)
+                if d < 0.002 {
+                    hit = true
+                    break
+                }
+                z -= d
+                if z < -0.6 { break }
+            }
+            if !hit {
+                put(mut tex, id, px, py, 0.0, 0.0, 0.0, 0)
+                continue
+            }
+            // Which shape is this, and which way does its surface face?
+            let best = ps[0]
+            let bd: f64 = 9.0
+            for p in ps {
+                let e = p.sd(x, y, z)
+                if e < bd {
+                    bd = e
+                    best = p
+                }
+            }
+            if best.glow {
+                put(mut tex, id, px, py, best.cr, best.cg, best.cb, A_GLOW)
+                continue
+            }
+            let e: f64 = 0.004
+            let nx = scene_sd(ps, x + e, y, z) - scene_sd(ps, x - e, y, z)
+            let ny = scene_sd(ps, x, y + e, z) - scene_sd(ps, x, y - e, z)
+            let nz = scene_sd(ps, x, y, z + e) - scene_sd(ps, x, y, z - e)
+            let nl = std.f64.sqrt(nx * nx + ny * ny + nz * nz) + 0.0000001
+            nx = nx / nl
+            ny = ny / nl
+            nz = nz / nl
+            let diff = clamp01(nx * -0.37 + ny * 0.56 + nz * 0.74)
+            let fill = clamp01(nx * 0.6 + ny * -0.2 + nz * 0.5) * 0.25
+            // Crevices are darker: how much room is there just off the surface?
+            let room = clamp01(scene_sd(ps, x + nx * 0.05, y + ny * 0.05, z + nz * 0.05) / 0.05)
+            let ground = clamp01(0.45 + y * 4.0)
+            let hx = nx * -0.21 + ny * 0.32 + nz * 0.92
+            let spec = if hx > 0.0 { std.f64.pow(hx, 28.0) * best.shine } else { 0.0 }
+            let rim = clamp01(1.0 - nz) * clamp01(1.0 - nz) * 0.18
+            let light = (0.16 + 0.84 * diff + fill) * (0.35 + 0.65 * room) * ground
+            put(mut tex, id, px, py, best.cr * light + spec + rim * 0.6, best.cg * light + spec + rim * 0.8, best.cb * light + spec + rim, A_LIT)
+        }
+    }
+}
+
+/// A column of light, for the lift and the escape pod.
+pub fn beam(mut tex: [u8], id: i32, r: f64, g: f64, b: f64) {
+    for py in 0..TEX {
+        for px in 0..TEX {
+            let x = (px.to_f64() + 0.5) / 128.0 - 0.5
+            let y = 1.0 - (py.to_f64() + 0.5) / 128.0
+            let core = std.f64.exp(0.0 - (x * x) / 0.012)
+            let halo = std.f64.exp(0.0 - (x * x) / 0.08) * 0.35
+            let fade = clamp01(1.15 - y) * clamp01(y * 6.0 + 0.4)
+            let k = (core + halo) * fade
+            let a: u8 = if k > 0.02 { A_ADD } else { 0 }
+            put(mut tex, id, px, py, r * k, g * k, b * k, a)
+        }
+    }
+}
+
+/// A burst of light, for a shot.
+pub fn flash(mut tex: [u8], id: i32) {
+    for py in 0..TEX {
+        for px in 0..TEX {
+            let x = (px.to_f64() + 0.5) / 128.0 - 0.5
+            let y = (py.to_f64() + 0.5) / 128.0 - 0.5
+            let d2 = x * x + y * y
+            let spikes = std.f64.abs(x * y) * 60.0
+            let k = std.f64.exp(0.0 - d2 / 0.02) * 1.4 + std.f64.exp(0.0 - d2 / 0.09) * clamp01(1.0 - spikes) * 0.6
+            let a: u8 = if k > 0.02 { A_ADD } else { 0 }
+            put(mut tex, id, px, py, 0.7 * k, 0.9 * k, 1.0 * k, a)
+        }
+    }
+}
+
+pub fn person(suit: i32, hair: i32) -> Vec<Prim> {
+    [
+        rod(-0.07, 0.03, 0.0, -0.06, 0.36, 0.0, 0.05, suit, 0.05),
+        rod(0.07, 0.03, 0.0, 0.06, 0.36, 0.0, 0.05, suit, 0.05),
+        slab(-0.07, 0.025, 0.03, 0.05, 0.025, 0.08, 0.02, 0x1c1c20, 0.2),
+        slab(0.07, 0.025, 0.03, 0.05, 0.025, 0.08, 0.02, 0x1c1c20, 0.2),
+        rod(0.0, 0.42, 0.0, 0.0, 0.60, 0.0, 0.105, suit, 0.05),
+        rod(-0.15, 0.62, 0.0, -0.19, 0.38, 0.03, 0.04, suit, 0.05),
+        rod(0.15, 0.62, 0.0, 0.19, 0.38, 0.03, 0.04, suit, 0.05),
+        ball(-0.19, 0.34, 0.03, 0.04, 0.045, 0.04, 0xc99a7a, 0.05),
+        ball(0.19, 0.34, 0.03, 0.04, 0.045, 0.04, 0xc99a7a, 0.05),
+        rod(0.0, 0.66, 0.0, 0.0, 0.72, 0.0, 0.04, 0xc99a7a, 0.05),
+        ball(0.0, 0.79, 0.0, 0.075, 0.09, 0.08, 0xc99a7a, 0.08),
+        ball(0.0, 0.82, -0.02, 0.082, 0.085, 0.08, hair, 0.1),
+        ball(-0.03, 0.795, 0.072, 0.012, 0.012, 0.01, 0x101010, 0.6),
+        ball(0.03, 0.795, 0.072, 0.012, 0.012, 0.01, 0x101010, 0.6),
+        slab(0.0, 0.36, 0.0, 0.11, 0.02, 0.09, 0.01, 0x2a2a30, 0.3),
+    ]
+}
+
+/// Fills the whole picture store. Slow (about a second), so it runs once.
+pub fn build_textures(mut tex: [u8]) {
+    wall_tex(mut tex, 0, false)
+    wall_tex(mut tex, 1, true)
+    door_tex(mut tex, 2, false)
+    door_tex(mut tex, 3, true)
+    floor_tex(mut tex, 4)
+    ceil_tex(mut tex, 5)
+    let s = WALLS
+
+    // 1 scrap drone: a hovering shell with one red eye.
+    snap(mut tex, s + 0, [
+        ball(0.0, 0.58, 0.0, 0.17, 0.13, 0.17, 0x4a5058, 0.5),
+        slab(0.0, 0.46, 0.04, 0.08, 0.03, 0.08, 0.015, 0xc9a227, 0.2),
+        rod(-0.31, 0.67, 0.0, 0.31, 0.67, 0.0, 0.016, 0x2a2d32, 0.4),
+        ball(-0.31, 0.70, 0.0, 0.13, 0.012, 0.13, 0x8a9098, 0.6),
+        ball(0.31, 0.70, 0.0, 0.13, 0.012, 0.13, 0x8a9098, 0.6),
+        rod(-0.08, 0.47, 0.0, -0.13, 0.36, 0.05, 0.012, 0x2a2d32, 0.3),
+        rod(0.08, 0.47, 0.0, 0.13, 0.36, 0.05, 0.012, 0x2a2d32, 0.3),
+        ball(0.0, 0.58, 0.14, 0.065, 0.065, 0.05, 0x15171a, 0.8),
+        glowing(ball(0.0, 0.58, 0.17, 0.035, 0.035, 0.03, 0xff3020, 0.0)),
+    ])
+    // 2 rad roach: low, glossy, with glowing spots.
+    snap(mut tex, s + 1, [
+        ball(0.0, 0.12, -0.02, 0.25, 0.10, 0.20, 0x2e3a20, 0.7),
+        ball(0.0, 0.10, 0.17, 0.09, 0.07, 0.08, 0x1c2414, 0.6),
+        glowing(ball(-0.11, 0.195, 0.04, 0.028, 0.02, 0.028, 0x8cff3a, 0.0)),
+        glowing(ball(0.11, 0.195, 0.04, 0.028, 0.02, 0.028, 0x8cff3a, 0.0)),
+        glowing(ball(0.0, 0.215, -0.02, 0.03, 0.02, 0.03, 0x8cff3a, 0.0)),
+        rod(-0.20, 0.10, 0.10, -0.34, 0.0, 0.16, 0.014, 0x14180e, 0.4),
+        rod(0.20, 0.10, 0.10, 0.34, 0.0, 0.16, 0.014, 0x14180e, 0.4),
+        rod(-0.23, 0.10, 0.0, -0.38, 0.0, 0.02, 0.014, 0x14180e, 0.4),
+        rod(0.23, 0.10, 0.0, 0.38, 0.0, 0.02, 0.014, 0x14180e, 0.4),
+        rod(-0.04, 0.13, 0.23, -0.12, 0.24, 0.30, 0.008, 0x14180e, 0.3),
+        rod(0.04, 0.13, 0.23, 0.12, 0.24, 0.30, 0.008, 0x14180e, 0.3),
+    ])
+    // 3 sentry turret: a gun on a tripod.
+    snap(mut tex, s + 2, [
+        rod(0.0, 0.32, 0.0, -0.22, 0.0, 0.12, 0.022, 0x3a3e44, 0.4),
+        rod(0.0, 0.32, 0.0, 0.22, 0.0, 0.12, 0.022, 0x3a3e44, 0.4),
+        rod(0.0, 0.32, 0.0, 0.0, 0.0, -0.22, 0.022, 0x3a3e44, 0.4),
+        rod(0.0, 0.30, 0.0, 0.0, 0.42, 0.0, 0.04, 0x50555c, 0.4),
+        slab(0.0, 0.52, 0.0, 0.15, 0.09, 0.12, 0.025, 0x6a7078, 0.5),
+        rod(0.0, 0.51, 0.10, 0.0, 0.51, 0.30, 0.04, 0x202226, 0.7),
+        ball(0.0, 0.51, 0.31, 0.03, 0.03, 0.02, 0x050505, 0.2),
+        slab(0.0, 0.62, -0.02, 0.06, 0.02, 0.07, 0.01, 0x30343a, 0.4),
+        glowing(ball(0.10, 0.57, 0.115, 0.022, 0.022, 0.015, 0xff2a1a, 0.0)),
+    ])
+    // 4 cargo loader: a walking forklift.
+    snap(mut tex, s + 3, [
+        slab(-0.14, 0.16, 0.0, 0.07, 0.16, 0.09, 0.02, 0x3a3d42, 0.4),
+        slab(0.14, 0.16, 0.0, 0.07, 0.16, 0.09, 0.02, 0x3a3d42, 0.4),
+        slab(-0.14, 0.03, 0.04, 0.09, 0.03, 0.13, 0.015, 0x26282c, 0.3),
+        slab(0.14, 0.03, 0.04, 0.09, 0.03, 0.13, 0.015, 0x26282c, 0.3),
+        slab(0.0, 0.54, 0.0, 0.24, 0.20, 0.16, 0.04, 0xb8891c, 0.35),
+        slab(0.0, 0.50, 0.155, 0.16, 0.10, 0.012, 0.01, 0x2a2c30, 0.3),
+        slab(0.0, 0.82, 0.02, 0.10, 0.07, 0.09, 0.02, 0x2e3136, 0.5),
+        glowing(slab(0.0, 0.82, 0.11, 0.07, 0.018, 0.01, 0.005, 0xffa020, 0.0)),
+        ball(-0.30, 0.66, 0.0, 0.08, 0.08, 0.08, 0x50545a, 0.5),
+        ball(0.30, 0.66, 0.0, 0.08, 0.08, 0.08, 0x50545a, 0.5),
+        rod(-0.31, 0.62, 0.0, -0.35, 0.30, 0.10, 0.055, 0x44484e, 0.5),
+        rod(0.31, 0.62, 0.0, 0.35, 0.30, 0.10, 0.055, 0x44484e, 0.5),
+        slab(-0.35, 0.22, 0.14, 0.05, 0.07, 0.03, 0.01, 0x1e2024, 0.6),
+        slab(0.35, 0.22, 0.14, 0.05, 0.07, 0.03, 0.01, 0x1e2024, 0.6),
+    ])
+    // 5 deck quokka: small and round.
+    snap(mut tex, s + 4, [
+        ball(0.0, 0.15, -0.03, 0.14, 0.14, 0.17, 0x8a6a45, 0.04),
+        ball(0.0, 0.29, 0.10, 0.085, 0.08, 0.09, 0x94744e, 0.04),
+        ball(-0.065, 0.365, 0.08, 0.03, 0.035, 0.02, 0x6e5234, 0.04),
+        ball(0.065, 0.365, 0.08, 0.03, 0.035, 0.02, 0x6e5234, 0.04),
+        ball(0.0, 0.265, 0.185, 0.03, 0.025, 0.02, 0x2a1e16, 0.5),
+        ball(-0.04, 0.31, 0.165, 0.013, 0.013, 0.01, 0x0a0a0a, 0.9),
+        ball(0.04, 0.31, 0.165, 0.013, 0.013, 0.01, 0x0a0a0a, 0.9),
+        ball(-0.07, 0.03, 0.10, 0.04, 0.03, 0.07, 0x6e5234, 0.04),
+        ball(0.07, 0.03, 0.10, 0.04, 0.03, 0.07, 0x6e5234, 0.04),
+        ball(0.0, 0.17, 0.11, 0.09, 0.09, 0.06, 0xb09672, 0.04),
+    ])
+    // 6 hull walker: a tall three-legged machine that minds its own business.
+    snap(mut tex, s + 5, [
+        ball(0.0, 0.72, 0.0, 0.15, 0.12, 0.15, 0x9aa3a8, 0.6),
+        ball(0.0, 0.80, 0.0, 0.10, 0.06, 0.10, 0x7c868c, 0.5),
+        rod(-0.08, 0.64, 0.05, -0.20, 0.36, 0.14, 0.024, 0x5c646a, 0.5),
+        rod(-0.20, 0.36, 0.14, -0.26, 0.0, 0.12, 0.02, 0x5c646a, 0.5),
+        rod(0.08, 0.64, 0.05, 0.20, 0.36, 0.14, 0.024, 0x5c646a, 0.5),
+        rod(0.20, 0.36, 0.14, 0.26, 0.0, 0.12, 0.02, 0x5c646a, 0.5),
+        rod(0.0, 0.64, -0.08, 0.0, 0.36, -0.16, 0.024, 0x5c646a, 0.5),
+        rod(0.0, 0.36, -0.16, 0.0, 0.0, -0.22, 0.02, 0x5c646a, 0.5),
+        ball(0.0, 0.71, 0.125, 0.06, 0.06, 0.04, 0x1a1c20, 0.8),
+        glowing(ball(0.0, 0.71, 0.15, 0.034, 0.034, 0.025, 0x40b0ff, 0.0)),
+    ])
+    // 7 medic and 8 survivor.
+    let medic = person(0xd8dde0, 0x3a2a1c)
+    medic.push(glowing(slab(0.0, 0.55, 0.105, 0.045, 0.014, 0.008, 0.003, 0x30e070, 0.0)))
+    medic.push(glowing(slab(0.0, 0.55, 0.105, 0.014, 0.045, 0.008, 0.003, 0x30e070, 0.0)))
+    snap(mut tex, s + 6, medic)
+    snap(mut tex, s + 7, person(0xb5562a, 0xd8c070))
+    // Things to pick up: medkit, power cell, keycard.
+    snap(mut tex, s + 8, [
+        slab(0.0, 0.11, 0.0, 0.15, 0.10, 0.08, 0.02, 0xdfe3e6, 0.3),
+        slab(0.0, 0.11, 0.08, 0.06, 0.02, 0.006, 0.003, 0xd02020, 0.2),
+        slab(0.0, 0.11, 0.08, 0.02, 0.06, 0.006, 0.003, 0xd02020, 0.2),
+        rod(-0.05, 0.22, 0.0, 0.05, 0.22, 0.0, 0.012, 0x40444a, 0.5),
+    ])
+    snap(mut tex, s + 9, [
+        rod(0.0, 0.05, 0.0, 0.0, 0.30, 0.0, 0.06, 0x30343a, 0.7),
+        glowing(rod(0.0, 0.10, 0.0, 0.0, 0.25, 0.0, 0.064, 0x3aa0ff, 0.0)),
+        slab(0.0, 0.34, 0.0, 0.03, 0.02, 0.03, 0.005, 0x9a9ea4, 0.8),
+    ])
+    snap(mut tex, s + 10, [
+        slab(0.0, 0.20, 0.0, 0.13, 0.085, 0.01, 0.01, 0xe0c040, 0.5),
+        glowing(slab(0.0, 0.17, 0.011, 0.13, 0.016, 0.004, 0.002, 0xfff0a0, 0.0)),
+        slab(-0.07, 0.235, 0.011, 0.035, 0.03, 0.004, 0.002, 0x705810, 0.6),
+    ])
+    beam(mut tex, s + 11, 0.25, 1.0, 0.5)
+    beam(mut tex, s + 12, 0.3, 0.85, 1.0)
+    // 13: the sidearm you carry, seen from behind.
+    snap(mut tex, s + 13, [
+        slab(0.0, 0.62, 0.0, 0.085, 0.10, 0.20, 0.02, 0x2c2f34, 0.6),
+        slab(0.0, 0.725, 0.0, 0.02, 0.015, 0.20, 0.004, 0x15171a, 0.4),
+        rod(0.01, 0.52, 0.0, 0.05, 0.22, 0.0, 0.075, 0x202226, 0.3),
+        ball(0.03, 0.38, 0.02, 0.12, 0.13, 0.11, 0x3a3c40, 0.1),
+        rod(0.08, 0.30, 0.0, 0.34, -0.10, 0.0, 0.10, 0x5a4a32, 0.05),
+        glowing(slab(0.0, 0.62, 0.20, 0.05, 0.012, 0.004, 0.002, 0x40c8ff, 0.0)),
+    ])
+    flash(mut tex, s + 14)
+}

@@ -1,0 +1,47 @@
+namespace bulkhead
+
+// The doors between the game and the web page. The page owns the memory:
+// st holds the game, tex the pictures, lm the light, fb the screen pixels.
+
+fn emit(s: str, mut out: [u8]) -> i32 {
+    let n = if s.len() < out.len() { s.len() } else { out.len() }
+    for i in 0..n { out[i] = s.byte(i) }
+    n.to_i32()
+}
+
+@export("bh_textures")
+pub fn bh_textures(mut tex: [u8]) -> i32 {
+    build_textures(mut tex)
+    WALLS + SPRITES
+}
+
+@export("bh_new")
+pub fn bh_new(mut st: [i32], seed: i32, cls: i32, repeats: i32, mut out: [u8]) -> i32 {
+    let g = Game.new(seed, cls, repeats)
+    g.save(mut st)
+    emit(g.log, mut out)
+}
+
+@export("bh_tick")
+pub fn bh_tick(mut st: [i32], buttons: i32, spin: i32, mut out: [u8]) -> i32 {
+    let g = Game.load(st)
+    g.tick(buttons, spin)
+    g.save(mut st)
+    emit(g.log, mut out)
+}
+
+@export("bh_draw")
+pub fn bh_draw(st: [i32], tex: [u8], mut lm: [i32], mut fb: [u8], w: i32, h: i32, frac: i32, ms: i32) -> i32 {
+    let g = Game.load(st)
+    g.build_light(mut lm)
+    g.draw(tex, lm, mut fb, w, h, frac.to_f64() / 1000.0, ms)
+    0
+}
+
+/// Words for the page: 0 the goal, 1 the Use button, 2 what is ahead, 3 the deck, 4 your class.
+@export("bh_text")
+pub fn bh_text(st: [i32], what: i32, mut out: [u8]) -> i32 {
+    let g = Game.load(st)
+    let s = if what == 0 { g.goal() } else if what == 1 { g.use_label() } else if what == 2 { g.ahead() } else if what == 3 { "Deck ${g.deck + 1}: ${deck_name(g.deck)}" } else { class_name(g.cls) }
+    emit(s, mut out)
+}

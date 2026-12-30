@@ -1,0 +1,987 @@
+namespace bulkhead
+
+// Rules of the game. Nothing here knows about the screen.
+// Distances are in units: 256 units are one deck square. Angles: 4096 make a full turn.
+// Time is in ticks, 30 to a second. In turn-based play the page only sends a tick
+// while you hold a button, so the world moves only when you do.
+
+pub const MAXW: i32 = 32
+pub const MAXH: i32 = 32
+pub const HEAD: u64 = 40
+pub const GRID: u64 = 1024
+pub const MONW: u64 = 12
+pub const MAXMON: u64 = 24
+pub const STATE_LEN: u64 = 1400
+pub const U: i32 = 256
+
+// Tiles. A grid cell is tile + item * 16 + seen * 256.
+pub const T_FLOOR: i32 = 0
+pub const T_WALL: i32 = 1
+pub const T_DOOR: i32 = 2
+pub const T_OPEN: i32 = 3
+pub const T_LOCK: i32 = 4
+pub const T_LIFT: i32 = 5
+pub const T_POD: i32 = 6
+pub const T_WALL2: i32 = 8
+
+pub const I_KIT: i32 = 1
+pub const I_CELL: i32 = 2
+pub const I_KEY: i32 = 3
+
+pub const HOSTILE: i32 = 0
+pub const INDIFFERENT: i32 = 1
+pub const FRIENDLY: i32 = 2
+
+// Buttons held during a tick, added together.
+pub const B_FWD: i32 = 1
+pub const B_BACK: i32 = 2
+pub const B_TURN_L: i32 = 4
+pub const B_TURN_R: i32 = 8
+pub const B_LEFT: i32 = 16
+pub const B_RIGHT: i32 = 32
+pub const B_STRIKE: i32 = 64
+pub const B_FIRE: i32 = 128
+pub const B_USE: i32 = 256
+pub const B_KIT: i32 = 512
+/// Looking around only: the world holds still for this tick.
+pub const B_FREE: i32 = 1024
+
+// Tuning. Change these to make the game easier or harder.
+pub const WALK: i32 = 20
+pub const TURN: i32 = 44
+pub const BODY: i32 = 92
+pub const REACH: i32 = 330
+pub const STRIKE_TICKS: i32 = 14
+pub const FIRE_TICKS: i32 = 12
+pub const SHOT_COST: i32 = 3
+pub const SHOT_DMG: i32 = 6
+pub const KIT_HEAL: i32 = 12
+pub const XP_PER_MON: i32 = 10
+pub const DECK_REST: i32 = 5
+pub const NOISE_RANGE: i32 = 7
+
+@derive(Copy)
+pub struct Mon {
+    kind: i32
+    x: i32
+    y: i32
+    ox: i32
+    oy: i32
+    hp: i32
+    mood: i32
+    awake: i32
+    used: i32
+    hit: i32
+    cool: i32
+    way: i32
+}
+
+pub struct Game {
+    deck: i32
+    px: i32
+    py: i32
+    ang: i32
+    ox: i32
+    oy: i32
+    oang: i32
+    hp: i32
+    maxhp: i32
+    en: i32
+    maxen: i32
+    lvl: i32
+    xp: i32
+    ticks: i32
+    charge: i32
+    keys: i32
+    kits: i32
+    rng: i32
+    over: i32
+    w: i32
+    h: i32
+    total: i32
+    hurt: i32
+    cool: i32
+    shot: i32
+    shotd: i32
+    kills: i32
+    cls: i32
+    mult: i32
+    score: i32
+    seed: i32
+    swing: i32
+    walked: i32
+    grid: Vec<i32>
+    mons: Vec<Mon>
+    log: str
+}
+
+pub fn class_name(c: i32) -> str {
+    match c {
+        0 => "Marine",
+        1 => "Engineer",
+        _ => "Scout",
+    }
+}
+
+pub fn kind_name(k: i32) -> str {
+    match k {
+        1 => "scrap drone",
+        2 => "rad roach",
+        3 => "sentry turret",
+        4 => "cargo loader",
+        5 => "deck quokka",
+        6 => "hull walker",
+        7 => "medic",
+        _ => "survivor",
+    }
+}
+
+pub fn kind_hp(k: i32) -> i32 {
+    match k {
+        1 => 5,
+        2 => 8,
+        3 => 6,
+        4 => 16,
+        5 => 4,
+        6 => 14,
+        _ => 10,
+    }
+}
+
+pub fn kind_dmg(k: i32) -> i32 {
+    match k {
+        1 => 2,
+        2 => 3,
+        3 => 2,
+        4 => 5,
+        5 => 1,
+        6 => 4,
+        _ => 1,
+    }
+}
+
+/// Units a creature moves in one tick. You walk 20, so you can outrun all of them.
+pub fn kind_speed(k: i32) -> i32 {
+    match k {
+        1 => 13,
+        2 => 11,
+        3 => 0,
+        4 => 7,
+        5 => 6,
+        _ => 5,
+    }
+}
+
+pub fn kind_mood(k: i32) -> i32 {
+    match k {
+        5 => INDIFFERENT,
+        6 => INDIFFERENT,
+        7 => FRIENDLY,
+        8 => FRIENDLY,
+        _ => HOSTILE,
+    }
+}
+
+pub fn mood_name(m: i32) -> str {
+    match m {
+        0 => "hostile",
+        1 => "indifferent",
+        _ => "friendly",
+    }
+}
+
+pub fn dir_dx(d: i32) -> i32 {
+    match d {
+        1 => 1,
+        3 => -1,
+        _ => 0,
+    }
+}
+
+pub fn dir_dy(d: i32) -> i32 {
+    match d {
+        0 => -1,
+        2 => 1,
+        _ => 0,
+    }
+}
+
+pub fn abs(v: i32) -> i32 {
+    if v < 0 { 0 - v } else { v }
+}
+
+pub fn radians(ang: i32) -> f64 {
+    ang.to_f64() * std.f64.TAU / 4096.0
+}
+
+pub fn dist(ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
+    let dx = (ax - bx).to_f64()
+    let dy = (ay - by).to_f64()
+    std.f64.sqrt(dx * dx + dy * dy).to_i32()
+}
+
+/// A new run. The seed fixes every deck, so the same seed is the same world.
+/// repeats is how many times this world was played before; points grow 1.5 times for each.
+pub fn Game.new(seed: i32, cls: i32, repeats: i32) -> Game {
+    let g = Game {
+        deck: 0, px: U, py: U, ang: 0, ox: U, oy: U, oang: 0,
+        hp: 26, maxhp: 26, en: 6, maxen: 10,
+        lvl: 1, xp: 0, ticks: 0, charge: 0, keys: 0, kits: 1,
+        rng: 1, over: 0, w: 1, h: 1, total: 0, hurt: -99, cool: 0, shot: -99, shotd: 0,
+        kills: 0, cls, mult: 100, score: 0, seed: if seed == 0 { 1019 } else { seed },
+        swing: -99, walked: 0,
+        grid: [], mons: [], log: "",
+    }
+    if cls == 0 {
+        g.maxhp = 30
+        g.hp = 30
+    } else if cls == 1 {
+        g.maxen = 14
+        g.en = 10
+    } else {
+        g.maxhp = 22
+        g.hp = 22
+        g.kits = 2
+    }
+    for i in 0..repeats { g.mult = g.mult * 3 / 2 }
+    g.enter(0)
+    g.say("I wake in a cryo pod. The station is breaking up. I need a way off.")
+    g
+}
+
+pub fn Game.say(mut g: Game, s: str) {
+    g.log.push(s)
+    g.log.push("\n")
+}
+
+/// A sound for the page to play. It is a log line that starts with @.
+pub fn Game.cue(mut g: Game, s: str) {
+    g.log.push("@")
+    g.log.push(s)
+    g.log.push("\n")
+}
+
+pub fn Game.roll(mut g: Game, n: i32) -> i32 {
+    let x: u32 = g.rng.to_u32()
+    x ^= x << 13
+    x ^= x >> 17
+    x ^= x << 5
+    g.rng = x.to_i32()
+    (x % n.to_u32()).to_i32()
+}
+
+pub fn Game.inside(g: Game, x: i32, y: i32) -> bool {
+    x >= 0 && y >= 0 && x < g.w && y < g.h
+}
+
+pub fn Game.idx(g: Game, x: i32, y: i32) -> u64 {
+    (y * MAXW + x).to_u64()
+}
+
+pub fn Game.tile(g: Game, x: i32, y: i32) -> i32 {
+    if !g.inside(x, y) { return T_WALL }
+    g.grid[g.idx(x, y)] % 16
+}
+
+pub fn Game.item(g: Game, x: i32, y: i32) -> i32 {
+    if !g.inside(x, y) { return 0 }
+    (g.grid[g.idx(x, y)] / 16) % 16
+}
+
+pub fn Game.seen(g: Game, x: i32, y: i32) -> bool {
+    if !g.inside(x, y) { return false }
+    g.grid[g.idx(x, y)] >= 256
+}
+
+pub fn Game.set_tile(mut g: Game, x: i32, y: i32, t: i32) {
+    let i = g.idx(x, y)
+    let c = g.grid[i]
+    g.grid[i] = c - c % 16 + t
+}
+
+pub fn Game.set_item(mut g: Game, x: i32, y: i32, it: i32) {
+    let i = g.idx(x, y)
+    let c = g.grid[i]
+    g.grid[i] = c - ((c / 16) % 16) * 16 + it * 16
+}
+
+pub fn open_tile(t: i32) -> bool {
+    t == T_FLOOR || t == T_OPEN || t == T_LIFT || t == T_POD
+}
+
+/// True when a point, in units, is on open deck.
+pub fn Game.open_at(g: Game, x: i32, y: i32) -> bool {
+    open_tile(g.tile(x / U, y / U))
+}
+
+/// True when a body of the given half-width fits at a point.
+pub fn Game.fits(g: Game, x: i32, y: i32, r: i32) -> bool {
+    g.open_at(x - r, y - r) && g.open_at(x + r, y - r) && g.open_at(x - r, y + r) && g.open_at(x + r, y + r)
+}
+
+/// The live creature in a deck square, or -1.
+pub fn Game.mon_at(g: Game, x: i32, y: i32) -> i32 {
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.hp > 0 && m.x / U == x && m.y / U == y { return i.to_i32() }
+    }
+    -1
+}
+
+pub fn Game.free(g: Game, x: i32, y: i32) -> bool {
+    open_tile(g.tile(x, y)) && g.mon_at(x, y) < 0 && !(x == g.px / U && y == g.py / U)
+}
+
+pub fn Game.has_lock(g: Game) -> bool {
+    for y in 0..g.h {
+        for x in 0..g.w {
+            if g.tile(x, y) == T_LOCK { return true }
+        }
+    }
+    false
+}
+
+/// True when nothing solid lies strictly between two deck squares.
+pub fn Game.los(g: Game, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    let dx = abs(x1 - x0)
+    let dy = abs(y1 - y0)
+    let sx = if x0 < x1 { 1 } else { -1 }
+    let sy = if y0 < y1 { 1 } else { -1 }
+    let err = dx - dy
+    let x = x0
+    let y = y0
+    while !(x == x1 && y == y1) {
+        if !(x == x0 && y == y0) && !open_tile(g.tile(x, y)) { return false }
+        let e2 = err * 2
+        if e2 > 0 - dy {
+            err -= dy
+            x += sx
+        }
+        if e2 < dx {
+            err += dx
+            y += sy
+        }
+    }
+    true
+}
+
+pub fn Game.sees(g: Game, m: Mon) -> bool {
+    g.los(m.x / U, m.y / U, g.px / U, g.py / U)
+}
+
+/// Marks what you can see. Newly seen ground recharges energy.
+pub fn Game.look(mut g: Game) {
+    let fresh: i32 = 0
+    let cx = g.px / U
+    let cy = g.py / U
+    for y in (cy - 8)..(cy + 9) {
+        for x in (cx - 8)..(cx + 9) {
+            if !g.inside(x, y) || g.seen(x, y) { continue }
+            if g.los(cx, cy, x, y) {
+                let i = g.idx(x, y)
+                g.grid[i] = g.grid[i] + 256
+                if open_tile(g.grid[i] % 16) { fresh += 1 }
+            }
+        }
+    }
+    g.charge += fresh
+    let need = if g.cls == 1 { 4 } else { 6 }
+    while g.charge >= need {
+        g.charge -= need
+        if g.en < g.maxen { g.en += 1 }
+    }
+}
+
+pub fn Game.strike_dmg(g: Game) -> i32 {
+    3 + g.lvl + if g.cls == 0 { 1 } else { 0 }
+}
+
+/// Everything of this kind on the deck remembers what you did.
+pub fn Game.anger(mut g: Game, kind: i32) {
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.kind == kind && m.hp > 0 {
+            m.mood = HOSTILE
+            m.awake = 1
+            g.mons[i] = m
+        }
+    }
+}
+
+pub fn Game.hurt_mon(mut g: Game, i: u64, dmg: i32) {
+    let m = g.mons[i]
+    let name = kind_name(m.kind)
+    if m.mood != HOSTILE {
+        g.say("The ${name}s on this deck will remember that.")
+        g.anger(m.kind)
+        m = g.mons[i]
+    }
+    m.hp -= dmg
+    m.hit = g.ticks
+    m.awake = 1
+    g.mons[i] = m
+    if m.hp <= 0 {
+        g.kills += 1
+        g.say("The $name goes down.")
+        g.cue("die")
+    } else {
+        g.say("I hit the $name for $dmg.")
+        g.cue("hit")
+    }
+}
+
+pub fn Game.talk(mut g: Game, i: u64) {
+    let m = g.mons[i]
+    if m.used != 0 {
+        g.say("The ${kind_name(m.kind)} has nothing more to give.")
+        return
+    }
+    m.used = 1
+    g.mons[i] = m
+    if m.kind == 7 {
+        g.hp = g.maxhp
+        g.say("The medic patches me up. Full health.")
+    } else if g.has_lock() && g.keys == 0 {
+        g.keys += 1
+        g.say("\"The way out is locked. Take my keycard.\"")
+    } else {
+        g.kits += 1
+        g.say("\"Take this medkit. Good luck.\"")
+    }
+    g.cue("pick")
+}
+
+pub fn Game.pickup(mut g: Game) {
+    let cx = g.px / U
+    let cy = g.py / U
+    let it = g.item(cx, cy)
+    if it == 0 { return }
+    g.set_item(cx, cy, 0)
+    if it == I_KIT {
+        g.kits += 1
+        g.say("A medkit. I have ${g.kits} now.")
+    } else if it == I_CELL {
+        g.en = g.maxen
+        g.say("A power cell. Energy is full.")
+    } else {
+        g.keys += 1
+        g.say("A keycard. That should open the locked door.")
+    }
+    g.cue("pick")
+}
+
+pub fn Game.next_deck(mut g: Game) {
+    let gain = g.total * XP_PER_MON
+    g.xp += gain
+    g.score += 100 + gain
+    g.say("Deck clear. $gain XP for the ${g.total} creatures here, fought or not.")
+    while g.xp >= g.lvl * 50 {
+        g.xp -= g.lvl * 50
+        g.lvl += 1
+        g.maxhp += 4
+        g.hp += 8
+        g.say("Level ${g.lvl}. I hit harder and can take more.")
+        g.cue("level")
+    }
+    g.hp += DECK_REST
+    if g.hp > g.maxhp { g.hp = g.maxhp }
+    g.enter(g.deck + 1)
+    g.say("Deck ${g.deck + 1}: ${deck_name(g.deck)}.")
+}
+
+/// Opens or unlocks the door in a deck square. True when something happened.
+pub fn Game.try_door(mut g: Game, x: i32, y: i32) -> bool {
+    let t = g.tile(x, y)
+    if t == T_DOOR {
+        g.set_tile(x, y, T_OPEN)
+        g.say("The door slides open.")
+        g.cue("door")
+        return true
+    }
+    if t == T_LOCK {
+        if g.keys > 0 {
+            g.keys -= 1
+            g.set_tile(x, y, T_OPEN)
+            g.say("The keycard works. The lock opens.")
+            g.cue("door")
+            return true
+        }
+        g.say("Locked. It wants a keycard.")
+        return true
+    }
+    false
+}
+
+/// How far ahead a creature is and how far off to the side, in units.
+/// Ahead is negative when it is behind you.
+pub fn Game.ahead_side(g: Game, x: i32, y: i32) -> (i32, i32) {
+    let a = radians(g.ang)
+    let (s, c) = std.f64.sin_cos(a)
+    let dx = (x - g.px).to_f64()
+    let dy = (y - g.py).to_f64()
+    ((dx * c + dy * s).to_i32(), abs((dy * c - dx * s).to_i32()))
+}
+
+/// The creature you would hit or talk to: the nearest one in front within reach, or -1.
+pub fn Game.facing(g: Game, reach: i32) -> i32 {
+    let best: i32 = -1
+    let bestd = reach + 1
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.hp <= 0 { continue }
+        let (ah, side) = g.ahead_side(m.x, m.y)
+        if ah > 0 && ah <= reach && side <= ah / 2 + 90 && ah < bestd {
+            bestd = ah
+            best = i.to_i32()
+        }
+    }
+    best
+}
+
+pub fn Game.strike(mut g: Game) {
+    g.cool = STRIKE_TICKS
+    g.swing = g.ticks
+    let mi = g.facing(REACH)
+    if mi < 0 {
+        g.cue("swing")
+        return
+    }
+    let m = g.mons[mi.to_u64()]
+    if m.mood != HOSTILE {
+        g.say("I hold back. The ${kind_name(m.kind)} is ${mood_name(m.mood)}.")
+        return
+    }
+    g.hurt_mon(mi.to_u64(), g.strike_dmg())
+}
+
+pub fn Game.fire(mut g: Game) {
+    if g.en < SHOT_COST {
+        g.cool = FIRE_TICKS
+        g.say("Not enough energy to fire. Exploring recharges it.")
+        return
+    }
+    g.en -= SHOT_COST
+    g.cool = FIRE_TICKS
+    g.shot = g.ticks
+    g.cue("shot")
+    // How far the shot flies before a wall stops it.
+    let a = radians(g.ang)
+    let (s, c) = std.f64.sin_cos(a)
+    let far: i32 = 0
+    while far < 12 * U {
+        let x = g.px + (c * (far + 32).to_f64()).to_i32()
+        let y = g.py + (s * (far + 32).to_f64()).to_i32()
+        if !g.open_at(x, y) { break }
+        far += 32
+    }
+    let best: i32 = -1
+    let bestd = far + 1
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.hp <= 0 { continue }
+        let (ah, side) = g.ahead_side(m.x, m.y)
+        if ah > 0 && ah < bestd && side <= 80 {
+            bestd = ah
+            best = i.to_i32()
+        }
+    }
+    g.shotd = if best >= 0 { bestd } else { far }
+    if best >= 0 {
+        g.hurt_mon(best.to_u64(), SHOT_DMG + g.lvl)
+    } else {
+        g.say("The shot hits nothing.")
+    }
+    // A shot is loud. Hostile things nearby wake up.
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.hp > 0 && m.mood == HOSTILE && m.awake == 0 && dist(m.x, m.y, g.px, g.py) <= NOISE_RANGE * U {
+            m.awake = 1
+            g.mons[i] = m
+        }
+    }
+}
+
+/// The Use button: talk to who is in front, or open the door ahead.
+pub fn Game.use_front(mut g: Game) {
+    let mi = g.facing(REACH + 60)
+    if mi >= 0 {
+        let m = g.mons[mi.to_u64()]
+        if m.mood == FRIENDLY {
+            g.talk(mi.to_u64())
+            return
+        }
+    }
+    let a = radians(g.ang)
+    let (s, c) = std.f64.sin_cos(a)
+    for step in 1..4i32 {
+        let x = (g.px + (c * (step * 100).to_f64()).to_i32()) / U
+        let y = (g.py + (s * (step * 100).to_f64()).to_i32()) / U
+        if g.try_door(x, y) { return }
+    }
+    g.say("Nothing to use here.")
+}
+
+pub fn Game.use_kit(mut g: Game) {
+    if g.kits <= 0 {
+        g.say("No medkits left.")
+        return
+    }
+    if g.hp >= g.maxhp {
+        g.say("I am not hurt.")
+        return
+    }
+    g.kits -= 1
+    g.hp += KIT_HEAL
+    if g.hp > g.maxhp { g.hp = g.maxhp }
+    g.say("Medkit used. ${g.kits} left.")
+    g.cue("pick")
+}
+
+pub fn Game.hit_player(mut g: Game, kind: i32, dmg: i32, how: str) {
+    g.hp -= dmg
+    g.hurt = g.ticks
+    g.say("The ${kind_name(kind)} $how me for $dmg.")
+    g.cue("ouch")
+    if g.hp <= 0 {
+        g.hp = 0
+        g.over = 1
+        g.say("I die on Deck ${g.deck + 1}. Everything starts over.")
+        g.cue("dead")
+    }
+}
+
+/// Steps from every deck square to you, for creatures that chase.
+pub fn Game.dist_map(g: Game) -> Vec<i32> {
+    let dm: Vec<i32> = []
+    for i in 0..GRID { dm.push(9999) }
+    let queue: Vec<i32> = []
+    let cx = g.px / U
+    let cy = g.py / U
+    dm[g.idx(cx, cy)] = 0
+    queue.push(cy * MAXW + cx)
+    let head: u64 = 0
+    while head < queue.len() {
+        let c = queue[head]
+        head += 1
+        let dcur = dm[c.to_u64()]
+        for d in 0..4i32 {
+            let nx = c % MAXW + dir_dx(d)
+            let ny = c / MAXW + dir_dy(d)
+            if !open_tile(g.tile(nx, ny)) { continue }
+            let ni = g.idx(nx, ny)
+            if dm[ni] > dcur + 1 {
+                dm[ni] = dcur + 1
+                queue.push(ny * MAXW + nx)
+            }
+        }
+    }
+    dm
+}
+
+/// Moves a creature toward a point, sliding along walls and keeping off other bodies.
+pub fn Game.walk_mon(g: Game, i: u64, tx: i32, ty: i32, speed: i32) -> Mon {
+    let m = g.mons[i]
+    let d = dist(m.x, m.y, tx, ty)
+    if d < 4 { return m }
+    let nx = m.x + (tx - m.x) * speed / d
+    let ny = m.y + (ty - m.y) * speed / d
+    for j in 0..g.mons.len() {
+        let o = g.mons[j]
+        if j != i && o.hp > 0 && dist(nx, ny, o.x, o.y) < 150 && dist(nx, ny, o.x, o.y) < dist(m.x, m.y, o.x, o.y) { return m }
+    }
+    if dist(nx, ny, g.px, g.py) < 170 { return m }
+    if g.fits(nx, m.y, 70) { m.x = nx }
+    if g.fits(m.x, ny, 70) { m.y = ny }
+    m
+}
+
+pub fn Game.monsters_tick(mut g: Game) {
+    let dm = g.dist_map()
+    let wake = if g.cls == 2 { 3 * U + 128 } else { 5 * U }
+    for i in 0..g.mons.len() {
+        if g.over != 0 { return }
+        let m = g.mons[i]
+        if m.hp <= 0 { continue }
+        m.ox = m.x
+        m.oy = m.y
+        if m.cool > 0 { m.cool -= 1 }
+        g.mons[i] = m
+        if m.mood == FRIENDLY { continue }
+        let near = dist(m.x, m.y, g.px, g.py)
+        if m.mood == INDIFFERENT {
+            if m.cool == 0 {
+                m.cool = 40 + g.roll(80)
+                m.way = g.roll(8)
+            }
+            if m.way < 4 && m.cool > 30 {
+                g.mons[i] = m
+                m = g.walk_mon(i, m.x + dir_dx(m.way) * U, m.y + dir_dy(m.way) * U, kind_speed(m.kind))
+            }
+            g.mons[i] = m
+            continue
+        }
+        if m.awake == 0 {
+            if near <= wake && (g.ticks + i.to_i32()) % 6 == 0 && g.sees(m) {
+                m.awake = 1
+                m.cool = 12
+                g.mons[i] = m
+                g.say("A ${kind_name(m.kind)} notices me.")
+                g.cue("alert")
+            }
+            continue
+        }
+        if m.kind == 3 {
+            if m.cool == 0 && near <= 6 * U && g.sees(m) {
+                m.cool = 50
+                g.mons[i] = m
+                if g.roll(4) != 0 {
+                    g.hit_player(m.kind, kind_dmg(m.kind), "shoots")
+                } else {
+                    g.say("The sentry turret misses.")
+                    g.cue("shot")
+                }
+            }
+            continue
+        }
+        if near <= 290 {
+            if m.cool == 0 {
+                m.cool = if m.kind == 4 { 45 } else { 32 }
+                g.mons[i] = m
+                g.hit_player(m.kind, kind_dmg(m.kind) + g.roll(2), "hits")
+            }
+            continue
+        }
+        // Head straight for you when it can see you, else follow the shortest way round.
+        let tx = g.px
+        let ty = g.py
+        let cx = m.x / U
+        let cy = m.y / U
+        if !g.sees(m) || near > 3 * U {
+            let best = dm[g.idx(cx, cy)]
+            for d in 0..4i32 {
+                let nx = cx + dir_dx(d)
+                let ny = cy + dir_dy(d)
+                if !open_tile(g.tile(nx, ny)) { continue }
+                let dn = dm[g.idx(nx, ny)]
+                if dn < best {
+                    best = dn
+                    tx = nx * U + 128
+                    ty = ny * U + 128
+                }
+            }
+            // Get to the middle of the corridor before turning a corner.
+            let offx = abs(m.x - (cx * U + 128))
+            let offy = abs(m.y - (cy * U + 128))
+            if tx / U != cx && offy > 24 { tx = cx * U + 128 }
+            if ty / U != cy && offx > 24 { ty = cy * U + 128 }
+        }
+        m = g.walk_mon(i, tx, ty, kind_speed(m.kind))
+        g.mons[i] = m
+    }
+}
+
+/// One tick: 1/30 of a second. buttons is the sum of the buttons held,
+/// spin is extra turning from a drag, in angle units.
+pub fn Game.tick(mut g: Game, buttons: i32, spin: i32) {
+    if g.over != 0 { return }
+    g.ox = g.px
+    g.oy = g.py
+    g.oang = g.ang
+    let deck = g.deck
+    let cell = (g.py / U) * MAXW + g.px / U
+
+    let turn = spin
+    if buttons & B_TURN_L != 0 { turn -= TURN }
+    if buttons & B_TURN_R != 0 { turn += TURN }
+    g.ang = (g.ang + turn + 8192) % 4096
+
+    let fwd: i32 = 0
+    let side: i32 = 0
+    if buttons & B_FWD != 0 { fwd += 1 }
+    if buttons & B_BACK != 0 { fwd -= 1 }
+    if buttons & B_RIGHT != 0 { side += 1 }
+    if buttons & B_LEFT != 0 { side -= 1 }
+    if fwd != 0 || side != 0 {
+        let speed = if g.cls == 2 { WALK + 4 } else { WALK }
+        let pace = if fwd != 0 && side != 0 { speed * 7 / 10 } else if fwd < 0 { speed * 7 / 10 } else { speed }
+        let (s, c) = std.f64.sin_cos(radians(g.ang))
+        let mx = ((c * fwd.to_f64() - s * side.to_f64()) * pace.to_f64()).to_i32()
+        let my = ((s * fwd.to_f64() + c * side.to_f64()) * pace.to_f64()).to_i32()
+        let nx = g.px + mx
+        let ny = g.py + my
+        let blocked = false
+        for i in 0..g.mons.len() {
+            let m = g.mons[i]
+            if m.hp > 0 && dist(nx, ny, m.x, m.y) < 170 && dist(nx, ny, m.x, m.y) < dist(g.px, g.py, m.x, m.y) { blocked = true }
+        }
+        if !blocked {
+            if g.fits(nx, g.py, BODY) { g.px = nx }
+            if g.fits(g.px, ny, BODY) { g.py = ny }
+            g.walked += abs(g.px - g.ox) + abs(g.py - g.oy)
+        }
+    }
+
+    if g.cool > 0 { g.cool -= 1 }
+    if buttons & B_USE != 0 { g.use_front() }
+    if buttons & B_KIT != 0 { g.use_kit() }
+    if g.cool == 0 && buttons & B_STRIKE != 0 { g.strike() }
+    if g.cool == 0 && buttons & B_FIRE != 0 { g.fire() }
+
+    g.pickup()
+    let t = g.tile(g.px / U, g.py / U)
+    if t == T_LIFT {
+        g.next_deck()
+    } else if t == T_POD {
+        g.over = 2
+        g.score += 600
+        g.say("The pod seals and kicks free. I am off the station.")
+        g.cue("win")
+    }
+    if g.over == 0 && g.deck == deck {
+        if buttons & B_FREE != 0 {
+            for i in 0..g.mons.len() {
+                let m = g.mons[i]
+                m.ox = m.x
+                m.oy = m.y
+                g.mons[i] = m
+            }
+        } else {
+            g.ticks += 1
+            g.monsters_tick()
+        }
+        if (g.py / U) * MAXW + g.px / U != cell { g.look() }
+    }
+}
+
+/// The points shown to the player. They do nothing except invite another go.
+pub fn Game.points(g: Game) -> i32 {
+    g.score * g.mult / 100
+}
+
+/// The line that always says what to do next.
+pub fn Game.goal(g: Game) -> str {
+    if g.over == 1 { return "You died. Be reborn in this world, or start a new one." }
+    if g.over == 2 { return "You escaped the station." }
+    if g.has_lock() && g.keys == 0 { return "Goal: find a keycard for the locked door." }
+    if g.deck == DECKS - 1 { return "Goal: reach the escape pod." }
+    "Goal: reach the lift down to Deck ${g.deck + 2}."
+}
+
+/// What the Use button would do right now.
+pub fn Game.use_label(g: Game) -> str {
+    let mi = g.facing(REACH + 60)
+    if mi >= 0 && g.mons[mi.to_u64()].mood == FRIENDLY { return "Talk" }
+    let (s, c) = std.f64.sin_cos(radians(g.ang))
+    for step in 1..4i32 {
+        let t = g.tile((g.px + (c * (step * 100).to_f64()).to_i32()) / U, (g.py + (s * (step * 100).to_f64()).to_i32()) / U)
+        if t == T_DOOR { return "Open" }
+        if t == T_LOCK { return "Unlock" }
+    }
+    "Use"
+}
+
+/// What you are looking at, in words.
+pub fn Game.ahead(g: Game) -> str {
+    let mi = g.facing(8 * U)
+    if mi >= 0 {
+        let m = g.mons[mi.to_u64()]
+        if g.sees(m) {
+            let state = if m.mood == HOSTILE && m.awake == 0 { "hostile, has not noticed you" } else { mood_name(m.mood) }
+            return "Ahead: ${kind_name(m.kind)}, $state, ${m.hp} health."
+        }
+    }
+    let (s, c) = std.f64.sin_cos(radians(g.ang))
+    for step in 1..40i32 {
+        let x = (g.px + (c * (step * 50).to_f64()).to_i32()) / U
+        let y = (g.py + (s * (step * 50).to_f64()).to_i32()) / U
+        let t = g.tile(x, y)
+        if t == T_DOOR { return "Ahead: a door." }
+        if t == T_LOCK { return "Ahead: a locked door. It needs a keycard." }
+        if t == T_LIFT { return "Ahead: the lift down." }
+        if t == T_POD { return "Ahead: the escape pod." }
+        if !open_tile(t) { return "Ahead: a wall." }
+        let it = g.item(x, y)
+        if it == I_KIT { return "Ahead: a medkit." }
+        if it == I_CELL { return "Ahead: a power cell." }
+        if it == I_KEY { return "Ahead: a keycard." }
+    }
+    "Ahead: open deck."
+}
+
+/// Writes the game into the page's memory, so it lasts between calls.
+pub fn Game.save(g: Game, mut st: [i32]) {
+    st[0] = g.deck
+    st[1] = g.px
+    st[2] = g.py
+    st[3] = g.ang
+    st[4] = g.ox
+    st[5] = g.oy
+    st[6] = g.oang
+    st[7] = g.hp
+    st[8] = g.maxhp
+    st[9] = g.en
+    st[10] = g.maxen
+    st[11] = g.lvl
+    st[12] = g.xp
+    st[13] = g.ticks
+    st[14] = g.charge
+    st[15] = g.keys
+    st[16] = g.kits
+    st[17] = g.rng
+    st[18] = g.over
+    st[19] = g.w
+    st[20] = g.h
+    st[21] = g.mons.len().to_i32()
+    st[22] = g.hurt
+    st[23] = g.total
+    st[24] = g.cool
+    st[25] = g.shot
+    st[26] = g.shotd
+    st[27] = g.kills
+    st[28] = g.cls
+    st[29] = g.mult
+    st[30] = g.score
+    st[31] = g.seed
+    st[32] = g.swing
+    st[33] = g.walked
+    st[34] = g.points()
+    for i in 0..GRID { st[HEAD + i] = g.grid[i] }
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        let b = HEAD + GRID + i * MONW
+        st[b] = m.kind
+        st[b + 1] = m.x
+        st[b + 2] = m.y
+        st[b + 3] = m.ox
+        st[b + 4] = m.oy
+        st[b + 5] = m.hp
+        st[b + 6] = m.mood
+        st[b + 7] = m.awake
+        st[b + 8] = m.used
+        st[b + 9] = m.hit
+        st[b + 10] = m.cool
+        st[b + 11] = m.way
+    }
+}
+
+pub fn Game.load(st: [i32]) -> Game {
+    let g = Game {
+        deck: st[0], px: st[1], py: st[2], ang: st[3], ox: st[4], oy: st[5], oang: st[6],
+        hp: st[7], maxhp: st[8], en: st[9], maxen: st[10], lvl: st[11], xp: st[12],
+        ticks: st[13], charge: st[14], keys: st[15], kits: st[16], rng: st[17], over: st[18],
+        w: st[19], h: st[20], total: st[23], hurt: st[22], cool: st[24], shot: st[25],
+        shotd: st[26], kills: st[27], cls: st[28], mult: st[29], score: st[30], seed: st[31],
+        swing: st[32], walked: st[33], grid: [], mons: [], log: "",
+    }
+    for i in 0..GRID { g.grid.push(st[HEAD + i]) }
+    let n = st[21].to_u64()
+    for i in 0..n {
+        let b = HEAD + GRID + i * MONW
+        g.mons.push(Mon {
+            kind: st[b], x: st[b + 1], y: st[b + 2], ox: st[b + 3], oy: st[b + 4], hp: st[b + 5],
+            mood: st[b + 6], awake: st[b + 7], used: st[b + 8], hit: st[b + 9], cool: st[b + 10],
+            way: st[b + 11],
+        })
+    }
+    g
+}

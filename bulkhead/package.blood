@@ -1,0 +1,5 @@
+Package {
+    name: "bulkhead"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bh_*"] }
+}

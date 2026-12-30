@@ -1,0 +1,256 @@
+namespace bulkhead
+
+// Builds each deck from the run's seed. The same seed always gives the same decks,
+// so a world can be replayed exactly.
+
+pub const DECKS: i32 = 5
+pub const SECT: i32 = 8
+
+pub fn deck_name(d: i32) -> str {
+    match d {
+        0 => "Cryo Bay",
+        1 => "Hydroponics",
+        2 => "Machine Deck",
+        3 => "Cargo Hold",
+        _ => "Launch Ring",
+    }
+}
+
+@derive(Copy)
+pub struct Room {
+    x0: i32
+    y0: i32
+    x1: i32
+    y1: i32
+}
+
+pub fn mix(seed: i32, n: i32) -> i32 {
+    let x: u32 = seed.to_u32() ^ (n.to_u32() + 1).wrapping_mul(2654435761)
+    x ^= x << 13
+    x ^= x >> 17
+    x ^= x << 5
+    if x == 0 { x = 1019 }
+    x.to_i32()
+}
+
+pub fn Game.carve(mut g: Game, x: i32, y: i32) {
+    let i = g.idx(x, y)
+    if g.grid[i] % 16 != T_DOOR { g.grid[i] = T_FLOOR }
+}
+
+pub fn Game.door(mut g: Game, x: i32, y: i32) {
+    g.grid[g.idx(x, y)] = T_DOOR
+}
+
+/// Joins two rooms that sit side by side (a is left of b).
+pub fn Game.join_h(mut g: Game, a: Room, b: Room) {
+    let ya = a.y0 + g.roll(a.y1 - a.y0 + 1)
+    let yb = b.y0 + g.roll(b.y1 - b.y0 + 1)
+    let bend = a.x1 + 2 + g.roll(b.x0 - a.x1 - 3)
+    for x in (a.x1 + 1)..(bend + 1) { g.carve(x, ya) }
+    let lo = if ya < yb { ya } else { yb }
+    let hi = if ya < yb { yb } else { ya }
+    for y in lo..(hi + 1) { g.carve(bend, y) }
+    for x in bend..b.x0 { g.carve(x, yb) }
+    g.door(a.x1 + 1, ya)
+    g.door(b.x0 - 1, yb)
+}
+
+/// Joins two rooms that sit one above the other (a is above b).
+pub fn Game.join_v(mut g: Game, a: Room, b: Room) {
+    let xa = a.x0 + g.roll(a.x1 - a.x0 + 1)
+    let xb = b.x0 + g.roll(b.x1 - b.x0 + 1)
+    let bend = a.y1 + 2 + g.roll(b.y0 - a.y1 - 3)
+    for y in (a.y1 + 1)..(bend + 1) { g.carve(xa, y) }
+    let lo = if xa < xb { xa } else { xb }
+    let hi = if xa < xb { xb } else { xa }
+    for x in lo..(hi + 1) { g.carve(x, bend) }
+    for y in bend..b.y0 { g.carve(xb, y) }
+    g.door(xa, a.y1 + 1)
+    g.door(xb, b.y0 - 1)
+}
+
+pub fn Game.join(mut g: Game, rooms: Vec<Room>, a: i32, b: i32) {
+    let lo = if a < b { a } else { b }
+    let hi = if a < b { b } else { a }
+    if hi - lo == 1 {
+        g.join_h(rooms[lo.to_u64()], rooms[hi.to_u64()])
+    } else {
+        g.join_v(rooms[lo.to_u64()], rooms[hi.to_u64()])
+    }
+}
+
+/// A free floor square inside a room, as y * MAXW + x, or -1 when the room is full.
+pub fn Game.spot(mut g: Game, r: Room) -> i32 {
+    for tries in 0..20i32 {
+        let x = r.x0 + g.roll(r.x1 - r.x0 + 1)
+        let y = r.y0 + g.roll(r.y1 - r.y0 + 1)
+        if g.tile(x, y) == T_FLOOR && g.item(x, y) == 0 && g.free(x, y) { return y * MAXW + x }
+    }
+    -1
+}
+
+pub fn Game.put_mon(mut g: Game, r: Room, kind: i32) {
+    let s = g.spot(r)
+    if s < 0 || g.mons.len() >= MAXMON { return }
+    let x = (s % MAXW) * U + 128
+    let y = (s / MAXW) * U + 128
+    g.mons.push(Mon {
+        kind, x, y, ox: x, oy: y, hp: kind_hp(kind), mood: kind_mood(kind),
+        awake: 0, used: 0, hit: -99, cool: 0, way: 0,
+    })
+}
+
+pub fn Game.put_item(mut g: Game, r: Room, it: i32) {
+    let s = g.spot(r)
+    if s < 0 { return }
+    g.set_item(s % MAXW, s / MAXW, it)
+}
+
+/// A hostile kind that fits the deck. Deeper decks add tougher kinds.
+pub fn Game.hostile_kind(mut g: Game, d: i32) -> i32 {
+    let top = if d >= 3 { 4 } else { d + 1 }
+    1 + g.roll(top)
+}
+
+/// Builds deck d. Your health, level and kit carry over.
+pub fn Game.enter(mut g: Game, d: i32) {
+    g.deck = d
+    g.rng = mix(g.seed, d)
+    g.grid = []
+    for i in 0..GRID { g.grid.push(T_WALL) }
+    g.mons = []
+    g.w = SECT * 3 + 2
+    g.h = SECT * 3 + 2
+    g.keys = 0
+    g.charge = 0
+
+    // Nine rooms, one in each sector of a three by three grid.
+    let rooms: Vec<Room> = []
+    for s in 0..9i32 {
+        let sx = 1 + (s % 3) * SECT
+        let sy = 1 + (s / 3) * SECT
+        let rw = 3 + g.roll(3)
+        let rh = 3 + g.roll(3)
+        let x0 = sx + g.roll(6 - rw)
+        let y0 = sy + g.roll(6 - rh)
+        let r = Room { x0, y0, x1: x0 + rw - 1, y1: y0 + rh - 1 }
+        rooms.push(r)
+        for y in r.y0..(r.y1 + 1) {
+            for x in r.x0..(r.x1 + 1) { g.grid[g.idx(x, y)] = T_FLOOR }
+        }
+    }
+
+    // A random tree joins every room. depth is steps from the start room.
+    let start = g.roll(9)
+    let depth: Vec<i32> = []
+    let links: Vec<i32> = []
+    for s in 0..9u64 {
+        depth.push(-1)
+        links.push(0)
+    }
+    depth[start.to_u64()] = 0
+    let stack: Vec<i32> = [start]
+    while stack.len() > 0 {
+        let cur = stack[stack.len() - 1]
+        let first = g.roll(4)
+        let moved = false
+        for k in 0..4i32 {
+            let dd = (first + k) % 4
+            let nx = cur % 3 + dir_dx(dd)
+            let ny = cur / 3 + dir_dy(dd)
+            if nx < 0 || ny < 0 || nx > 2 || ny > 2 { continue }
+            let nb = ny * 3 + nx
+            if depth[nb.to_u64()] >= 0 { continue }
+            depth[nb.to_u64()] = depth[cur.to_u64()] + 1
+            links[nb.to_u64()] += 1
+            links[cur.to_u64()] += 1
+            g.join(rooms, cur, nb)
+            stack.push(nb)
+            moved = true
+            break
+        }
+        if !moved { stack.truncate(stack.len() - 1) }
+    }
+
+    // The way out is the dead end farthest from the start.
+    let exit = start
+    for s in 0..9i32 {
+        if links[s.to_u64()] == 1 && s != start && (exit == start || depth[s.to_u64()] > depth[exit.to_u64()]) { exit = s }
+    }
+
+    // Two extra links make loops, so there is more than one way round.
+    for n in 0..2i32 {
+        let a = g.roll(9)
+        let dd = g.roll(2)
+        let b = if dd == 0 { a + 1 } else { a + 3 }
+        if a == exit || b == exit || b > 8 { continue }
+        if dd == 0 && a % 3 == 2 { continue }
+        if abs(depth[a.to_u64()] - depth[b.to_u64()]) == 1 { continue }
+        g.join(rooms, a, b)
+    }
+
+    let sr = rooms[start.to_u64()]
+    g.px = (sr.x0 + (sr.x1 - sr.x0) / 2) * U + 128
+    g.py = (sr.y0 + (sr.y1 - sr.y0) / 2) * U + 128
+    let er = rooms[exit.to_u64()]
+    let ex = er.x0 + (er.x1 - er.x0) / 2
+    let ey = er.y0 + (er.y1 - er.y0) / 2
+    g.grid[g.idx(ex, ey)] = if d == DECKS - 1 { T_POD } else { T_LIFT }
+
+    // From deck 2 on, the way out is usually behind a locked door.
+    let locked = d > 0 && g.roll(4) != 0
+    if locked {
+        for y in (er.y0 - 1)..(er.y1 + 2) {
+            for x in (er.x0 - 1)..(er.x1 + 2) {
+                if g.tile(x, y) == T_DOOR { g.set_tile(x, y, T_LOCK) }
+            }
+        }
+    }
+
+    // Lit panels break up the walls.
+    for i in 0..GRID {
+        if g.grid[i] == T_WALL && g.roll(6) == 0 { g.grid[i] = T_WALL2 }
+    }
+
+    // Who and what is in the rooms. The start room stays empty.
+    let others: Vec<i32> = []
+    for s in 0..9i32 {
+        if s != start && s != exit { others.push(s) }
+    }
+    let pick = others.len().to_i32()
+    if locked {
+        let giver = g.roll(2) == 0
+        let r = rooms[others[g.roll(pick).to_u64()].to_u64()]
+        if giver { g.put_mon(r, 8) } else { g.put_item(r, I_KEY) }
+    }
+    if g.roll(2) == 0 { g.put_mon(rooms[others[g.roll(pick).to_u64()].to_u64()], 7) }
+    for n in 0..(2 + d) {
+        let s = if n == 0 { exit } else { others[g.roll(pick).to_u64()] }
+        g.put_mon(rooms[s.to_u64()], g.hostile_kind(d))
+    }
+    for n in 0..(1 + g.roll(2)) {
+        let kind = if d >= 2 && g.roll(2) == 0 { 6 } else { 5 }
+        g.put_mon(rooms[others[g.roll(pick).to_u64()].to_u64()], kind)
+    }
+    for n in 0..(1 + g.roll(2)) { g.put_item(rooms[others[g.roll(pick).to_u64()].to_u64()], I_KIT) }
+    for n in 0..(1 + g.roll(2)) { g.put_item(rooms[others[g.roll(pick).to_u64()].to_u64()], I_CELL) }
+
+    // Face the longest open view.
+    let bestn: i32 = -1
+    for dd in 0..4i32 {
+        let n: i32 = 0
+        while open_tile(g.tile(g.px / U + dir_dx(dd) * (n + 1), g.py / U + dir_dy(dd) * (n + 1))) { n += 1 }
+        if n > bestn {
+            bestn = n
+            g.ang = ((dd + 3) % 4) * 1024
+        }
+    }
+    g.total = g.mons.len().to_i32()
+    g.ox = g.px
+    g.oy = g.py
+    g.oang = g.ang
+    g.rng = mix(g.seed, d + 100)
+    g.look()
+    g.charge = 0
+}

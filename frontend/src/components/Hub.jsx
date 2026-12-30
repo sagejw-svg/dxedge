@@ -19,6 +19,7 @@ const AFTER = [
   { href: '/invaders/', title: 'Invaders', blurb: 'A small arcade game.' },
   { href: '/delve/', title: 'Delve', blurb: 'A first-person grid dungeon.' },
   { href: '/tenth-orbit/', title: 'The Tenth Orbit', blurb: 'A time travel roguelike on a falling space station.' },
+  { href: '/bulkhead/', title: 'Bulkhead', blurb: 'A first-person roguelike on the same station, written in Blood.' },
   { href: '/crawl/', title: 'Hearthvault', blurb: 'Opens the page already published on this site.' },
   { href: '/planet/', title: 'Telluria', blurb: 'Opens the page already published on this site.' },
   { href: '/salvage/', title: 'Deadweight', blurb: 'Opens the page already published on this site.' },

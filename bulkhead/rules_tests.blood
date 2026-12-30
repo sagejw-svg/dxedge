@@ -1,0 +1,101 @@
+namespace bulkhead
+
+/// Squares you can walk to from the start. Locked doors count only with through_locks.
+fn reach(g: Game, through_locks: bool) -> Vec<bool> {
+    let ok: Vec<bool> = []
+    for i in 0..GRID { ok.push(false) }
+    let queue: Vec<i32> = [(g.py / U) * MAXW + g.px / U]
+    ok[queue[0].to_u64()] = true
+    let head: u64 = 0
+    while head < queue.len() {
+        let c = queue[head]
+        head += 1
+        for d in 0..4i32 {
+            let nx = c % MAXW + dir_dx(d)
+            let ny = c / MAXW + dir_dy(d)
+            let t = g.tile(nx, ny)
+            let pass = open_tile(t) || t == T_DOOR || (through_locks && t == T_LOCK)
+            if !pass || ok[g.idx(nx, ny)] { continue }
+            ok[g.idx(nx, ny)] = true
+            queue.push(ny * MAXW + nx)
+        }
+    }
+    ok
+}
+
+fn exit_square(g: Game) -> u64 {
+    for i in 0..GRID {
+        let t = g.grid[i] % 16
+        if t == T_LIFT || t == T_POD { return i }
+    }
+    0
+}
+
+test "a new run starts on deck 1 in one piece" {
+    let g = Game.new(7, 0, 0)
+    assert g.deck == 0 && g.hp == 30 && g.over == 0
+    assert g.total >= 3
+    assert g.fits(g.px, g.py, BODY)
+}
+
+test "the same seed builds the same world" {
+    let a = Game.new(4242, 0, 0)
+    let b = Game.new(4242, 2, 1)
+    assert a.px == b.px && a.py == b.py && a.mons.len() == b.mons.len()
+    for i in 0..GRID { assert a.grid[i] == b.grid[i] }
+    let c = Game.new(4243, 0, 0)
+    let same = true
+    for i in 0..GRID {
+        if a.grid[i] % 256 != c.grid[i] % 256 { same = false }
+    }
+    assert !same
+}
+
+test "points grow one and a half times for each repeat of a world" {
+    assert Game.new(1, 0, 0).mult == 100
+    assert Game.new(1, 0, 1).mult == 150
+    assert Game.new(1, 0, 2).mult == 225
+}
+
+test "every deck of 300 worlds can be finished" {
+    for seed in 1..301i32 {
+        let g = Game.new(seed, 0, 0)
+        for d in 0..DECKS {
+            g.enter(d)
+            let all = reach(g, true)
+            let ex = exit_square(g)
+            assert ex > 0 && all[ex]
+            if g.has_lock() {
+                // The key, or someone who gives one, is on your side of the lock.
+                let near = reach(g, false)
+                assert !near[ex]
+                let found = false
+                for i in 0..GRID {
+                    if near[i] && (g.grid[i] / 16) % 16 == I_KEY { found = true }
+                }
+                for m in g.mons {
+                    if m.kind == 8 && near[g.idx(m.x / U, m.y / U)] { found = true }
+                }
+                assert found
+            }
+        }
+    }
+}
+
+test "walking into a wall stops you and time still passes" {
+    let g = Game.new(7, 0, 0)
+    for i in 0..400i32 { g.tick(B_FWD, 0) }
+    assert g.ticks == 400 || g.over != 0 || g.deck > 0
+    assert g.open_at(g.px, g.py)
+}
+
+test "a saved game loads back the same" {
+    let g = Game.new(99, 1, 0)
+    for i in 0..50i32 { g.tick(B_FWD | B_TURN_R, 0) }
+    let st: Vec<i32> = []
+    for i in 0..STATE_LEN { st.push(0) }
+    g.save(mut st)
+    let h = Game.load(st)
+    assert h.px == g.px && h.ang == g.ang && h.en == g.en && h.mons.len() == g.mons.len()
+    assert h.rng == g.rng && h.cls == 1
+}

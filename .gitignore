@@ -33,3 +33,6 @@ crane-cab-dev/node_modules
 # Audiobook chapter audio lives on the droplet (/var/lib/dxedge/audiobooks),
 # uploaded by .github/workflows/audiobook-media.yml. Never commit it.
 frontend/public/audiobooks/media/
+
+# Blood compiler store, made by `blood test` and `blood build` in bulkhead/.
+bulkhead/.blood/

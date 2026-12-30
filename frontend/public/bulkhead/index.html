@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bulkhead</title>
+<meta name="description" content="A first-person roguelike on a failing space station, written in the Blood programming language.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header>
+    <div id="deck" title="The deck you are on. There are five. The escape pod is on the last.">Bulkhead</div>
+    <div id="goal" title="What to do next. It changes as you find things.">Loading the station...</div>
+  </header>
+
+  <div id="view">
+    <canvas id="screen" width="480" height="300" title="Drag here to look around. Looking is free: time does not pass."></canvas>
+    <canvas id="map" width="104" height="104" title="Map of the ground you have seen. The bright dot is you. Green is the way out, red a locked door."></canvas>
+    <div id="hurt"></div>
+    <div id="mode" title="Turn-based: the world moves only while you move or act. Live: time runs by itself. Press Enter to switch."></div>
+    <div id="panel" hidden>
+      <h1 id="panelTitle">Bulkhead</h1>
+      <p id="panelText"></p>
+      <div id="classes"></div>
+      <div id="panelButtons"></div>
+      <p id="panelNote"></p>
+    </div>
+  </div>
+
+  <section id="hud">
+    <div class="bar" title="Health. At zero you die and start again from Deck 1. Medkits and the medic restore it."><span>Health</span><i><b id="hpBar"></b></i><em id="hpText"></em></div>
+    <div class="bar" title="Energy for the sidearm. Each shot costs 3. Seeing new ground recharges it. A power cell fills it."><span>Energy</span><i><b id="enBar" class="en"></b></i><em id="enText"></em></div>
+    <div id="stats">
+      <span id="lvl" title="Your level. You get full experience for every creature on a deck when you leave it, fought or not."></span>
+      <span id="kits" title="Medkits. Each restores 12 health."></span>
+      <span id="keys" title="Keycards. One opens one locked door."></span>
+      <span id="points" title="Points do nothing. They grow 1.5 times each time you are reborn into the same world."></span>
+    </div>
+  </section>
+
+  <div id="ahead" title="What you are looking at."></div>
+  <div id="log" title="What just happened. Newest at the bottom."></div>
+
+  <section id="pads">
+    <div class="pad">
+      <button data-b="4" title="Turn left. Free: time does not pass. Key: A or Left arrow.">&#8630;<small>turn</small></button>
+      <button data-b="1" title="Walk forward. Hold to keep walking. Key: W or Up arrow.">&#9650;<small>forward</small></button>
+      <button data-b="8" title="Turn right. Free: time does not pass. Key: D or Right arrow.">&#8631;<small>turn</small></button>
+      <button data-b="16" title="Step left without turning. Key: Z.">&#9664;<small>step</small></button>
+      <button data-b="2" title="Walk backward. Slower than forward. Key: S or Down arrow.">&#9660;<small>back</small></button>
+      <button data-b="32" title="Step right without turning. Key: C.">&#9654;<small>step</small></button>
+    </div>
+    <div class="pad">
+      <button data-b="64" class="act" title="Strike the hostile creature in front of you. Hold to keep striking. Key: Q.">Strike<small>Q</small></button>
+      <button data-b="128" class="act" title="Fire the sidearm. Costs 3 energy and is loud: nearby hostile creatures wake. Hold to keep firing. Key: F.">Fire<small>F</small></button>
+      <button data-once="256" class="act" id="useBtn" title="Open the door ahead, or talk to a friendly creature. Key: E or Space.">Use<small>E</small></button>
+      <button data-once="512" title="Use a medkit: restores 12 health. Key: H.">Medkit<small>H</small></button>
+      <button data-wait="1" title="Wait. Hold to let time pass. Key: X or full stop.">Wait<small>X</small></button>
+      <button id="modeBtn" title="Switch between turn-based and live. Key: Enter.">Live<small>Enter</small></button>
+    </div>
+  </section>
+
+  <footer>
+    <button id="soundBtn" title="Turn sound effects on or off.">Sound: on</button>
+    <button id="helpBtn" title="How to play.">How to play</button>
+    <span id="world" title="The number of this world. The same number always builds the same decks."></span>
+  </footer>
+</main>
+<script src="game.js"></script>
+</body>
+</html>
