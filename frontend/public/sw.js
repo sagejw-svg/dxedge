@@ -1,7 +1,7 @@
 // DXEdge Service Worker
 // Caches static assets for offline/fast load. Never caches API responses.
 
-const CACHE_NAME = 'dxedge-v247'
+const CACHE_NAME = 'dxedge-v248'
 const STATIC_ASSETS = [
   '/',
   '/world.json',
@@ -94,6 +94,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/planet/') ||
     url.pathname.startsWith('/salvage/') ||
     url.pathname.startsWith('/tenth-orbit/') ||
+    url.pathname.startsWith('/bulkhead/') ||
     url.pathname.startsWith('/forever-zoom/') ||
     url.pathname.startsWith('/eob/') ||
     url.pathname.startsWith('/eob2/') ||

@@ -317,7 +317,7 @@ jobs:
           # GET, not HEAD: these paths proxy to the backend, which answers 405
           # to HEAD, and a 405 carries no cache-control at all - the check would
           # pass by finding nothing.
-          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/planet/ https://dxedge.net/salvage/ https://dxedge.net/tenth-orbit/ https://dxedge.net/tenth-orbit/engine.js https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
+          for U in https://dxedge.net/sw.js https://dxedge.net/crane-cab/js/main.js https://dxedge.net/news/ https://dxedge.net/delve/ https://dxedge.net/delve/engine.js https://dxedge.net/dm/ https://dxedge.net/eob/ https://dxedge.net/eob2/ https://dxedge.net/crawl/ https://dxedge.net/planet/ https://dxedge.net/salvage/ https://dxedge.net/tenth-orbit/ https://dxedge.net/tenth-orbit/engine.js https://dxedge.net/bulkhead/ https://dxedge.net/bulkhead/game.js https://dxedge.net/bulkhead/bulkhead.wasm https://dxedge.net/forever-zoom/ https://dxedge.net/forever-zoom/app.js https://dxedge.net/forever-zoom/style.css; do
             CC=$(curl -s -D- -o /dev/null "$U" | tr -d '\r' | grep -i '^cache-control:' | tr '\n' ' ')
             if [ -z "$CC" ]; then
               echo "ERROR: $U returned no cache-control header at all."
@@ -450,6 +450,21 @@ jobs:
             [ "$code" = "200" ] || { echo "ERROR: /tenth-orbit/$F is not 200"; exit 1; }
             ! grep -q 'id="root"' /tmp/orbit || { echo "ERROR: /tenth-orbit/$F fell through to the dashboard"; exit 1; }
           done
+
+      - name: Verify Bulkhead is live
+        run: |
+          html=$(curl -sf https://dxedge.net/bulkhead/)
+          echo "$html" | grep -q '<title>Bulkhead</title>' || { echo "ERROR: /bulkhead/ is not the game"; exit 1; }
+          for F in game.js style.css bulkhead.wasm audio/shot.mp3 NOTICE.txt; do
+            code=$(curl -s -o /tmp/bulkhead -w '%{http_code}' "https://dxedge.net/bulkhead/$F")
+            echo "/bulkhead/$F $code"
+            [ "$code" = "200" ] || { echo "ERROR: /bulkhead/$F is not 200"; exit 1; }
+            ! grep -q 'id="root"' /tmp/bulkhead || { echo "ERROR: /bulkhead/$F fell through to the dashboard"; exit 1; }
+          done
+          # The file must be WebAssembly: it starts with a zero byte and "asm".
+          curl -s -o /tmp/bulkhead.wasm https://dxedge.net/bulkhead/bulkhead.wasm
+          [ "$(head -c 4 /tmp/bulkhead.wasm | od -An -tx1 | tr -d ' ')" = "0061736d" ] || { echo "ERROR: /bulkhead/bulkhead.wasm is not WebAssembly"; exit 1; }
+          curl -s -D- -o /dev/null https://dxedge.net/bulkhead/ | tr -d '\r' | grep -i '^content-security-policy:' | grep -q "wasm-unsafe-eval" || { echo "ERROR: /bulkhead/ is missing its content policy"; exit 1; }
 
       - name: Verify Forever Zoom is live
         run: |

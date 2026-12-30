@@ -1,0 +1,46 @@
+:root { color-scheme: dark; --bg: #0b0e12; --panel: #141a21; --line: #2a3541; --text: #d7e0e8; --dim: #8796a5; --accent: #5cc8ff; --warn: #ff5a48; --good: #4fe08a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+#app { max-width: 980px; margin: 0 auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+header { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+#deck { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+#goal { color: #ffd87a; font-weight: 600; }
+#view { position: relative; background: #000; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; touch-action: none; }
+#screen { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; cursor: grab; }
+#map { position: absolute; left: 6px; top: 6px; width: 22%; max-width: 156px; min-width: 78px; aspect-ratio: 1; background: rgba(4, 8, 12, .55); border: 1px solid rgba(120, 160, 190, .35); image-rendering: pixelated; }
+#mode { position: absolute; right: 6px; top: 6px; font-size: 12px; padding: 2px 7px; border-radius: 3px; background: rgba(4, 8, 12, .6); color: var(--dim); border: 1px solid rgba(120, 160, 190, .3); }
+#mode.live { color: #ffb347; border-color: #ffb347; }
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; box-shadow: inset 0 0 90px 30px rgba(255, 30, 20, .75); }
+#hurt.on { opacity: 1; transition: none; }
+#panel { position: fixed; inset: 0; z-index: 5; background: rgba(6, 9, 13, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; text-align: center; overflow-y: auto; }
+#panel[hidden] { display: none; }
+#panel h1 { margin: 0; font-size: 24px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+#panel p { margin: 0; max-width: 52ch; color: var(--text); }
+#panelNote { color: var(--dim); font-size: 13px; }
+#classes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+#classes button { width: 150px; min-height: 64px; }
+#classes button.on { border-color: var(--accent); background: #17303f; }
+#panelButtons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-height: 44px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button small { display: block; color: var(--dim); font-size: 11px; }
+button:active, button.held { background: #20303d; border-color: var(--accent); }
+button.primary { background: #123a52; border-color: var(--accent); font-weight: 700; }
+#hud { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.bar { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.bar span { width: 50px; color: var(--dim); }
+.bar i { flex: 1; height: 10px; background: #1c242d; border-radius: 5px; overflow: hidden; }
+.bar b { display: block; height: 100%; width: 50%; background: linear-gradient(#ff6b5a, #c8362a); }
+.bar b.en { background: linear-gradient(#6fd0ff, #2a86c8); }
+.bar em { font-style: normal; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+#stats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--dim); }
+#stats span b { color: var(--text); font-weight: 600; }
+#ahead { font-size: 13px; color: #b9c9d6; min-height: 1.35em; }
+#log { height: 5.6em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; font-size: 13px; color: var(--dim); border-top: 1px solid var(--line); padding-top: 3px; }
+#log div:last-child { color: var(--text); }
+#pads { display: flex; justify-content: space-between; gap: 10px; }
+.pad { display: grid; grid-template-columns: repeat(3, minmax(52px, 76px)); gap: 5px; }
+.pad button { min-height: 52px; padding: 2px; font-size: 15px; }
+.pad .act { border-color: #3d5266; }
+footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+footer button { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+@media (min-width: 700px) { #pads { justify-content: center; gap: 40px; } }
