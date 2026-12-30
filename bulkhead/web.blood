@@ -30,6 +30,17 @@ pub fn bh_tick(mut st: [i32], buttons: i32, spin: i32, mut out: [u8]) -> i32 {
     emit(g.log, mut out)
 }
 
+/// Looking is free and smooth: the page calls this every frame, between ticks.
+@export("bh_look")
+pub fn bh_look(mut st: [i32], yaw: i32, pitch: i32) -> i32 {
+    let g = Game.load(st)
+    g.gaze(yaw, pitch)
+    st[3] = g.ang
+    st[6] = g.oang
+    st[35] = g.pitch
+    g.pitch
+}
+
 @export("bh_draw")
 pub fn bh_draw(st: [i32], tex: [u8], mut lm: [i32], mut fb: [u8], w: i32, h: i32, frac: i32, ms: i32) -> i32 {
     let g = Game.load(st)

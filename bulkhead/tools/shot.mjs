@@ -29,4 +29,4 @@ for (let i = 0; i < s[21]; i++) { const b = 40 + 1024 + i * 12; console.log('mon
 snap('a');
 const script = (process.argv[5] || '').split(',').filter(Boolean);
 let k = 0;
-for (const step of script) { if (step.startsWith('tp')) { const [, x, y, a] = step.split(':').map(Number); const m = S(); m[1] = m[4] = x * 256 + 128; m[2] = m[5] = y * 256 + 128; m[3] = m[6] = a; snap('s' + (k++)); continue; } const [btn, n] = step.split('x').map(Number); for (let i = 0; i < n; i++) { const len = e.bh_tick(st, ST, btn, 0, out, OUT); if (len) console.log(text(len).trim()); } snap('s' + (k++)); }
+for (const step of script) { if (step.startsWith('look')) { const [, yaw, pitch] = step.split(':').map(Number); e.bh_look(st, ST, yaw, pitch); snap('s' + (k++)); continue; } if (step.startsWith('tp')) { const [, x, y, a] = step.split(':').map(Number); const m = S(); m[1] = m[4] = x * 256 + 128; m[2] = m[5] = y * 256 + 128; m[3] = m[6] = a; snap('s' + (k++)); continue; } const [btn, n] = step.split('x').map(Number); for (let i = 0; i < n; i++) { const len = e.bh_tick(st, ST, btn, 0, out, OUT); if (len) console.log(text(len).trim()); } snap('s' + (k++)); }

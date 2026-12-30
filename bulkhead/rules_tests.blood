@@ -99,3 +99,17 @@ test "a saved game loads back the same" {
     assert h.px == g.px && h.ang == g.ang && h.en == g.en && h.mons.len() == g.mons.len()
     assert h.rng == g.rng && h.cls == 1
 }
+
+test "looking is outside of time and stops at its limits" {
+    let g = Game.new(7, 0, 0)
+    let x = g.px
+    let a = g.ang
+    g.gaze(100, 50)
+    assert g.ticks == 0 && g.px == x
+    assert g.ang == (a + 100) % 4096 && g.oang == g.ang && g.pitch == 50
+    g.gaze(0 - 300, 5000)
+    assert g.pitch == PITCH_MAX
+    assert g.ang == (a + 4096 - 200) % 4096
+    g.gaze(0, 0 - 9000)
+    assert g.pitch == 0 - PITCH_MAX
+}

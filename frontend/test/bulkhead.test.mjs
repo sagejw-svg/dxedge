@@ -25,7 +25,7 @@ async function load() {
 
 test('the page script and the build agree on the functions', async () => {
   const g = await load();
-  for (const name of ['bh_textures', 'bh_new', 'bh_tick', 'bh_draw', 'bh_text', 'blood_alloc', 'memory']) {
+  for (const name of ['bh_textures', 'bh_new', 'bh_tick', 'bh_look', 'bh_draw', 'bh_text', 'blood_alloc', 'memory']) {
     assert.ok(g.ex[name], name + ' is exported');
   }
 });
@@ -73,4 +73,22 @@ test('the view draws a lit picture', async () => {
   }
   assert.equal(opaque, W * H, 'every pixel is drawn');
   assert.ok(lit > W * H / 4, 'the room is not dark');
+});
+
+test('looking around and up and down costs no time, and still draws', async () => {
+  const g = await load();
+  g.start(7);
+  g.ex.bh_textures(g.tex, TEXB);
+  const a = g.state()[3];
+  assert.equal(g.ex.bh_look(g.st, ST, 100, 50), 50, 'tilted up');
+  assert.equal(g.state()[3], (a + 100) % 4096, 'turned');
+  assert.equal(g.state()[13], 0, 'no time passed');
+  assert.equal(g.ex.bh_look(g.st, ST, 0, 9000), 380, 'stops at the top');
+  g.ex.bh_draw(g.st, ST, g.tex, TEXB, g.lm, LM, g.fb, W * H * 4, W, H, 1000, 0);
+  assert.equal(g.ex.bh_look(g.st, ST, 0, -9000), -380, 'stops at the bottom');
+  g.ex.bh_draw(g.st, ST, g.tex, TEXB, g.lm, LM, g.fb, W * H * 4, W, H, 1000, 0);
+  const px = new Uint8Array(g.ex.memory.buffer, g.fb, W * H * 4);
+  let lit = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] > 0) lit++;
+  assert.ok(lit > W * H / 2, 'most of the screen is drawn');
 });
