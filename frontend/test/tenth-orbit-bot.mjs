@@ -140,11 +140,13 @@ export function playRun(game, opt = {}) {
     const explore = !hurry && !foes.length && !game.L.raid && game.L.born + (at === 'dock' ? 0 : opt.linger || 330) > turn
     if (at === 'hub') {
       if (explore && game.exploreStep()) continue
-      if (s.parts.length >= 3) { const h = near('hatch'); if (go(h)) continue; break }
+      // Its own turret can stand in a doorway of a generated deck. It folds up in a few turns: wait for that.
+      const wait = () => game.L.mons.some(m => m.k === 'turret') && stuck++ < 400 && (game.wait(), true)
+      if (s.parts.length >= 3) { const h = near('hatch'); if (go(h) || wait()) continue; break }
       const g = near('gate')
       if (p.x === g.x && p.y === g.y) { const e = want.find(k => !s.parts.includes(k)); game.interact(e); continue }
       if (known(g) ? go(g) : game.exploreStep()) continue
-      if (go(g)) continue
+      if (go(g) || wait()) continue
       break
     }
     if (at === 'dock') {
