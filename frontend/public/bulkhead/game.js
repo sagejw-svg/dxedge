@@ -10,6 +10,11 @@ const KEYS = {
   ArrowUp: B.FWD, KeyW: B.FWD, ArrowDown: B.BACK, KeyS: B.BACK, ArrowLeft: B.TL, KeyA: B.TL,
   ArrowRight: B.TR, KeyD: B.TR, KeyZ: B.SL, KeyC: B.SR, KeyQ: B.STRIKE, KeyF: B.FIRE,
 };
+// Looking follows OpenYAMM: keys turn at 1.75 and tilt at 1.25 radians a second, a drag
+// turns 0.0045 radians for each pixel. Angles are 4096 to the full turn.
+const RAD = 4096 / (2 * Math.PI), YAW_RATE = 1.75 * RAD, PITCH_RATE = 1.25 * RAD, DRAG = 0.0045 * RAD;
+const LOOK = { PageDown: 1, KeyR: 1, Delete: 2, KeyV: 2 };
+const SPEEDS = [['slow', 0.6], ['normal', 1], ['fast', 1.6]];
 const ONCE = { KeyE: B.USE, Space: B.USE, KeyH: B.KIT };
 const CLASSES = [
   ['Marine', '30 health. Strikes harder.'],
@@ -25,7 +30,9 @@ const store = {
 };
 
 let ex, st, tex, lm, fb, out, image, ctx, mapCtx;
-let held = 0, once = 0, waitHeld = false, spin = 0, live = false, running = false;
+let held = 0, once = 0, waitHeld = false, live = false, running = false;
+let lookHeld = 0, dragYaw = 0, dragPitch = 0, yawAcc = 0, pitchAcc = 0, centering = false, lookDirty = false;
+let speed = Math.min(2, Math.max(0, store.get('turn', 1) | 0));
 let acc = 0, last = 0, ticked = false, lastHurt = -99, soundOn = store.get('sound', true);
 let world = { seed: 0, repeats: 0, cls: store.get('cls', 0) };
 const logLines = [];
@@ -97,24 +104,44 @@ function drawMap(s) {
 }
 
 function step() {
-  let b = held | once;
-  const turn = spin; spin = 0;
-  const acting = (b & ~(B.TL | B.TR)) !== 0 || waitHeld;
-  const looking = (b & (B.TL | B.TR)) !== 0 || turn !== 0;
-  if (!live && !acting) {
-    if (!looking) return false;
-    b |= B.FREE;
+  const b = (held | once) & ~(B.TL | B.TR);
+  if (!live && b === 0 && !waitHeld) {
+    if (lookDirty) { lookDirty = false; hud(); }
+    return false;
   }
-  once = 0;
-  takeLog(ex.bh_tick(st, ST, b, turn, out, OUT));
+  once = 0; lookDirty = false;
+  takeLog(ex.bh_tick(st, ST, b, 0, out, OUT));
   hud();
   return true;
+}
+
+// Turning and tilting the view happen every frame, outside of time, in both modes.
+function look(dt) {
+  const k = SPEEDS[speed][1];
+  if (lookHeld || dragPitch) centering = false;
+  yawAcc += dragYaw * k; pitchAcc += dragPitch * k; dragYaw = 0; dragPitch = 0;
+  if (held & B.TL) yawAcc -= YAW_RATE * k * dt;
+  if (held & B.TR) yawAcc += YAW_RATE * k * dt;
+  if (lookHeld & 1) pitchAcc += PITCH_RATE * k * dt;
+  if (lookHeld & 2) pitchAcc -= PITCH_RATE * k * dt;
+  if (centering) {
+    const p = mem32()[35];
+    if (p === 0) centering = false;
+    else pitchAcc = -Math.sign(p) * Math.max(1, Math.abs(p) * Math.min(1, dt * 8));
+  }
+  const yaw = Math.trunc(yawAcc), pitch = Math.trunc(pitchAcc);
+  if (!yaw && !pitch) return;
+  yawAcc -= yaw; pitchAcc -= pitch;
+  ex.bh_look(st, ST, yaw, pitch);
+  lookDirty = true;
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
   if (!ex) return;
-  acc += Math.min(200, now - last); last = now;
+  const dt = Math.min(200, now - last); last = now;
+  acc += dt;
+  if (running) look(Math.min(dt, 50) / 1000);
   while (acc >= TICK) { acc -= TICK; ticked = running && step(); }
   const frac = ticked ? Math.round(1000 * acc / TICK) : 1000;
   ex.bh_draw(st, ST, tex, TEXB, lm, LM, fb, W * H * 4, W, H, frac, now | 0);
@@ -128,7 +155,7 @@ function startRun(seed, repeats) {
   logLines.length = 0; lastHurt = -99;
   new Int32Array(ex.memory.buffer, lm, LM).fill(0);
   takeLog(ex.bh_new(st, ST, seed, world.cls, repeats, out, OUT));
-  $('panel').hidden = true; running = true; held = 0; once = 0;
+  $('panel').hidden = true; running = true; held = 0; once = 0; lookHeld = 0; centering = false;
   $('world').textContent = 'World ' + seed + (repeats ? ', life ' + (repeats + 1) : '');
   hud();
 }
@@ -178,15 +205,18 @@ function wire() {
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
     if (KEYS[e.code]) { held |= KEYS[e.code]; e.preventDefault(); }
+    else if (LOOK[e.code]) { lookHeld |= LOOK[e.code]; e.preventDefault(); }
+    else if (e.code === 'End' || e.code === 'KeyG') { centering = true; e.preventDefault(); }
     else if (ONCE[e.code]) { if (!e.repeat) once |= ONCE[e.code]; e.preventDefault(); }
     else if (e.code === 'KeyX' || e.code === 'Period') { waitHeld = true; e.preventDefault(); }
     else if (e.code === 'Enter' && running) { setMode(!live); e.preventDefault(); }
   });
   addEventListener('keyup', e => {
     if (KEYS[e.code]) held &= ~KEYS[e.code];
+    if (LOOK[e.code]) lookHeld &= ~LOOK[e.code];
     if (e.code === 'KeyX' || e.code === 'Period') waitHeld = false;
   });
-  addEventListener('blur', () => { held = 0; waitHeld = false; });
+  addEventListener('blur', () => { held = 0; lookHeld = 0; waitHeld = false; });
   for (const btn of document.querySelectorAll('.pad button')) {
     const bit = Number(btn.dataset.b || 0), one = Number(btn.dataset.once || 0), wait = btn.dataset.wait;
     const down = e => { e.preventDefault(); btn.classList.add('held'); if (bit) held |= bit; if (one) once |= one; if (wait) waitHeld = true; };
@@ -203,13 +233,21 @@ function wire() {
     showPanel('How to play',
       'Reach the lift on each deck, then the escape pod on Deck 5. Not everything is hostile: some creatures ignore you and some help. You get full experience for a deck when you leave it, even if you slip past everything. Dying sends you back to Deck 1.',
       [button('Back', true, () => { $('panel').hidden = true; running = wasRunning; }, 'Close this and carry on.')],
-      'Move: W A S D or arrows, Z and C to sidestep. Q strike, F fire, E use, H medkit, X wait, Enter switches turn-based and live. Drag the view to look.');
+      'Move: W A S D or arrows, Z and C to sidestep. Q strike, F fire, E use, H medkit, X wait, Enter switches turn-based and live. Drag the view to look around, up and down. R or Page Down looks up, V or Delete looks down, G or End looks level again. Looking never costs time.');
     $('classes').replaceChildren();
   });
-  const view = $('screen'); let dragX = null;
-  view.addEventListener('pointerdown', e => { dragX = e.clientX; view.setPointerCapture(e.pointerId); });
-  view.addEventListener('pointermove', e => { if (dragX === null) return; spin += Math.round((e.clientX - dragX) * 2600 / view.clientWidth); dragX = e.clientX; });
-  for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, () => { dragX = null; });
+  const view = $('screen'); let drag = null;
+  view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); });
+  view.addEventListener('pointermove', e => {
+    if (!drag) return;
+    dragYaw += (e.clientX - drag[0]) * DRAG; dragPitch -= (e.clientY - drag[1]) * DRAG;
+    drag = [e.clientX, e.clientY];
+  });
+  for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, () => { drag = null; });
+  const showSpeed = () => { $('turnBtn').textContent = 'Turn speed: ' + SPEEDS[speed][0]; };
+  $('turnBtn').addEventListener('click', () => { speed = (speed + 1) % SPEEDS.length; store.set('turn', speed); showSpeed(); });
+  showSpeed();
+  $('levelBtn').addEventListener('click', () => { centering = true; });
 }
 
 async function boot() {

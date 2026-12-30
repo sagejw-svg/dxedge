@@ -232,7 +232,8 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
     let hf = h.to_f64()
     let hscale = wf / (2.0 * FOV)
     let bob = std.f64.sin(g.walked.to_f64() / 256.0 * 5.2) * hf * 0.007
-    let horizon = hf / 2.0 + bob
+    // Looking up or down slides the horizon (the walls stay upright, as in the old 3D games).
+    let horizon = hf / 2.0 + bob + std.f64.tan(radians(g.pitch)) * hscale
     let shot_age = g.ticks - g.shot
     let burst = if shot_age < 3 { 1.6 } else { 0.0 }
     let amb: f64 = 0.035
@@ -293,9 +294,9 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
         let hy = camy + ry * d
         let line = hscale / d
         let y0f = horizon - line / 2.0
-        let ys = if y0f < 0.0 { 0 } else { y0f.to_i32() }
+        let ys = if y0f < 0.0 { 0 } else if y0f > hf { h } else { y0f.to_i32() }
         let yef = horizon + line / 2.0
-        let ye = if yef > hf { h } else { yef.to_i32() }
+        let ye = if yef > hf { h } else if yef < 0.0 { 0 } else { yef.to_i32() }
         top.push(ys)
         bot.push(ye)
         if tid < 0 { continue }
@@ -353,11 +354,13 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
     for p in 1..(most + 1) {
         let yf = hz + p
         let yc = hz - p
+        if (yf < 0 || yf >= h) && (yc < 0 || yc >= h) { continue }
         let dist_row = 0.5 * hscale / (p.to_f64() - 0.5)
         if dist_row > 30.0 { continue }
         let fog = std.f64.exp(0.0 - 0.09 * dist_row)
         let lamp = (1.5 / (1.0 + 0.30 * dist_row * dist_row) + burst / (1.0 + 0.2 * dist_row * dist_row)) * std.f64.min(1.0, 0.75 / dist_row + 0.2)
-        let sy = (p.to_f64()) / (wf / 2.0)
+        let syf = (yf.to_f64() - hf / 2.0) / (wf / 2.0)
+        let syc = (yc.to_f64() - hf / 2.0) / (wf / 2.0)
         let wx = camx + dist_row * (dirx - plx)
         let wy = camy + dist_row * (diry - ply)
         let stx = dist_row * 2.0 * plx / wf
@@ -366,8 +369,8 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
             wx += stx
             wy += sty
             let xi = x.to_u64()
-            let do_floor = yf < h && yf >= bot[xi]
-            let do_ceil = yc >= 0 && yc < top[xi]
+            let do_floor = yf >= 0 && yf < h && yf >= bot[xi]
+            let do_ceil = yc >= 0 && yc < h && yc < top[xi]
             if !do_floor && !do_ceil { continue }
             let fx = std.f64.floor(wx)
             let fy = std.f64.floor(wy)
@@ -379,12 +382,11 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
             let tx = (ux * 128.0).to_i32() % TEX
             let ty = (uy * 128.0).to_i32() % TEX
             let sx = 2.0 * (x.to_f64() + 0.5) / wf - 1.0
-            let cone = std.f64.max(0.12, 1.0 - 0.75 * (sx * sx + sy * sy))
-            let l = lamp * cone
             let lr = light_at(lm, wx, wy, 0) + amb
             let lg = light_at(lm, wx, wy, 1) + amb
             let lb = light_at(lm, wx, wy, 2) + amb * 1.3
             if do_floor {
+                let l = lamp * std.f64.max(0.12, 1.0 - 0.75 * (sx * sx + syf * syf))
                 let t = tex_at(4, tx, ty)
                 let o = ((yf * w + x) * 4).to_u64()
                 let r = lin[tex[t].to_u64()]
@@ -414,6 +416,7 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
                 fb[o + 3] = 255
             }
             if do_ceil {
+                let l = lamp * std.f64.max(0.12, 1.0 - 0.75 * (sx * sx + syc * syc))
                 let t = tex_at(5, tx, ty)
                 let o = ((yc * w + x) * 4).to_u64()
                 fb[o] = shade(tone, lin[tex[t].to_u64()] * (lr + l * 0.8) * fog)

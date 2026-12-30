@@ -48,7 +48,9 @@ pub const B_FREE: i32 = 1024
 
 // Tuning. Change these to make the game easier or harder.
 pub const WALK: i32 = 20
-pub const TURN: i32 = 44
+// Turning and looking follow OpenYAMM's keyboard rates: 1.75 and 1.25 radians a second.
+pub const TURN: i32 = 38
+pub const PITCH_MAX: i32 = 380
 pub const BODY: i32 = 92
 pub const REACH: i32 = 330
 pub const STRIKE_TICKS: i32 = 14
@@ -110,6 +112,7 @@ pub struct Game {
     seed: i32
     swing: i32
     walked: i32
+    pitch: i32
     grid: Vec<i32>
     mons: Vec<Mon>
     log: str
@@ -229,7 +232,7 @@ pub fn Game.new(seed: i32, cls: i32, repeats: i32) -> Game {
         lvl: 1, xp: 0, ticks: 0, charge: 0, keys: 0, kits: 1,
         rng: 1, over: 0, w: 1, h: 1, total: 0, hurt: -99, cool: 0, shot: -99, shotd: 0,
         kills: 0, cls, mult: 100, score: 0, seed: if seed == 0 { 1019 } else { seed },
-        swing: -99, walked: 0,
+        swing: -99, walked: 0, pitch: 0,
         grid: [], mons: [], log: "",
     }
     if cls == 0 {
@@ -780,6 +783,19 @@ pub fn Game.monsters_tick(mut g: Game) {
     }
 }
 
+/// Looking around, outside of time: turn by yaw angle units and tilt the view by pitch
+/// angle units (up is positive). The view can tilt about 33 degrees each way.
+pub fn Game.gaze(mut g: Game, yaw: i32, pitch: i32) {
+    if g.over != 0 { return }
+    let y = yaw % 4096
+    g.ang = (g.ang + y + 8192) % 4096
+    g.oang = (g.oang + y + 8192) % 4096
+    let p = g.pitch + pitch
+    if p > PITCH_MAX { p = PITCH_MAX }
+    if p < 0 - PITCH_MAX { p = 0 - PITCH_MAX }
+    g.pitch = p
+}
+
 /// One tick: 1/30 of a second. buttons is the sum of the buttons held,
 /// spin is extra turning from a drag, in angle units.
 pub fn Game.tick(mut g: Game, buttons: i32, spin: i32) {
@@ -945,6 +961,7 @@ pub fn Game.save(g: Game, mut st: [i32]) {
     st[32] = g.swing
     st[33] = g.walked
     st[34] = g.points()
+    st[35] = g.pitch
     for i in 0..GRID { st[HEAD + i] = g.grid[i] }
     for i in 0..g.mons.len() {
         let m = g.mons[i]
@@ -971,7 +988,7 @@ pub fn Game.load(st: [i32]) -> Game {
         ticks: st[13], charge: st[14], keys: st[15], kits: st[16], rng: st[17], over: st[18],
         w: st[19], h: st[20], total: st[23], hurt: st[22], cool: st[24], shot: st[25],
         shotd: st[26], kills: st[27], cls: st[28], mult: st[29], score: st[30], seed: st[31],
-        swing: st[32], walked: st[33], grid: [], mons: [], log: "",
+        swing: st[32], walked: st[33], pitch: st[35], grid: [], mons: [], log: "",
     }
     for i in 0..GRID { g.grid.push(st[HEAD + i]) }
     let n = st[21].to_u64()
