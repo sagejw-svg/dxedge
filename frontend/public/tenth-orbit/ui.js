@@ -185,7 +185,7 @@ function title() {
   const r = store.get('record', { runs: 0, wins: 0 })
   $('#seed').value = ''
   const best = store.get('history', []).filter(h => h.daily === today()).sort(rank)[0]
-  $('#daily-d').textContent = `One new map a day, the same for everyone.${best ? ` Your best today: ${outcome(best).toLowerCase()}.` : ''}`
+  $('#daily-d').textContent = `One new station and new moons a day, the same for everyone.${best ? ` Your best today: ${outcome(best).toLowerCase()}.` : ''}`
   const rw = store.get('record-w', { runs: 0, wins: 0 })
   $('#record').textContent = (rw.runs ? `Warrant: all three served in ${rw.wins} of ${rw.runs} run${rw.runs === 1 ? '' : 's'}. Escape: ` : '') + (r.runs ? `Your record: ${r.wins} escape${r.wins === 1 ? '' : 's'} in ${r.runs} run${r.runs === 1 ? '' : 's'}. About one run in ten is meant to make it.` : (rw.runs ? 'about one run in ten is meant to make it out.' : 'About one run in ten is meant to make it out.'))
   drawPoster()
@@ -1211,7 +1211,7 @@ function over() {
 
 // ---- run reports
 const REPORTS = 40, LOGS = 8   // full reports for the last 40 runs, and the whole message history for the last 8
-const BUILD = '2026-12-29.1'  // goes into every run log, so a log says which rules it was played under
+const BUILD = '2026-12-29.2'  // goes into every run log, so a log says which rules it was played under
 
 // The run as plain text, the way a DCSS morgue file tells it: to read later, or to hand to someone else.
 function morgue(h) {
