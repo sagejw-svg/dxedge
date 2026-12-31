@@ -50,7 +50,10 @@ pub const B_FREE: i32 = 1024
 pub const WALK: i32 = 20
 // Turning and looking follow OpenYAMM's keyboard rates: 1.75 and 1.25 radians a second.
 pub const TURN: i32 = 38
-pub const PITCH_MAX: i32 = 380
+pub const PITCH_MAX: i32 = 1000
+// Walking eases in and out. Speeds are kept in sixteenths of a unit a tick.
+pub const ACCEL: i32 = 80
+pub const BRAKE: i32 = 128
 pub const BODY: i32 = 92
 pub const REACH: i32 = 330
 pub const STRIKE_TICKS: i32 = 14
@@ -113,6 +116,8 @@ pub struct Game {
     swing: i32
     walked: i32
     pitch: i32
+    vx: i32
+    vy: i32
     grid: Vec<i32>
     mons: Vec<Mon>
     log: str
@@ -232,7 +237,7 @@ pub fn Game.new(seed: i32, cls: i32, repeats: i32) -> Game {
         lvl: 1, xp: 0, ticks: 0, charge: 0, keys: 0, kits: 1,
         rng: 1, over: 0, w: 1, h: 1, total: 0, hurt: -99, cool: 0, shot: -99, shotd: 0,
         kills: 0, cls, mult: 100, score: 0, seed: if seed == 0 { 1019 } else { seed },
-        swing: -99, walked: 0, pitch: 0,
+        swing: -99, walked: 0, pitch: 0, vx: 0, vy: 0,
         grid: [], mons: [], log: "",
     }
     if cls == 0 {
@@ -783,8 +788,15 @@ pub fn Game.monsters_tick(mut g: Game) {
     }
 }
 
+/// Moves v toward goal by at most step.
+pub fn toward(v: i32, goal: i32, step: i32) -> i32 {
+    if v < goal - step { return v + step }
+    if v > goal + step { return v - step }
+    goal
+}
+
 /// Looking around, outside of time: turn by yaw angle units and tilt the view by pitch
-/// angle units (up is positive). The view can tilt about 33 degrees each way.
+/// angle units (up is positive). The view can tilt almost straight up and down.
 pub fn Game.gaze(mut g: Game, yaw: i32, pitch: i32) {
     if g.over != 0 { return }
     let y = yaw % 4096
@@ -817,22 +829,32 @@ pub fn Game.tick(mut g: Game, buttons: i32, spin: i32) {
     if buttons & B_BACK != 0 { fwd -= 1 }
     if buttons & B_RIGHT != 0 { side += 1 }
     if buttons & B_LEFT != 0 { side -= 1 }
+    let tvx: i32 = 0
+    let tvy: i32 = 0
     if fwd != 0 || side != 0 {
         let speed = if g.cls == 2 { WALK + 4 } else { WALK }
         let pace = if fwd != 0 && side != 0 { speed * 7 / 10 } else if fwd < 0 { speed * 7 / 10 } else { speed }
         let (s, c) = std.f64.sin_cos(radians(g.ang))
-        let mx = ((c * fwd.to_f64() - s * side.to_f64()) * pace.to_f64()).to_i32()
-        let my = ((s * fwd.to_f64() + c * side.to_f64()) * pace.to_f64()).to_i32()
-        let nx = g.px + mx
-        let ny = g.py + my
+        tvx = ((c * fwd.to_f64() - s * side.to_f64()) * pace.to_f64() * 16.0).to_i32()
+        tvy = ((s * fwd.to_f64() + c * side.to_f64()) * pace.to_f64() * 16.0).to_i32()
+    }
+    let rate = if fwd != 0 || side != 0 { ACCEL } else { BRAKE }
+    g.vx = toward(g.vx, tvx, rate)
+    g.vy = toward(g.vy, tvy, rate)
+    if g.vx != 0 || g.vy != 0 {
+        let nx = g.px + g.vx / 16
+        let ny = g.py + g.vy / 16
         let blocked = false
         for i in 0..g.mons.len() {
             let m = g.mons[i]
             if m.hp > 0 && dist(nx, ny, m.x, m.y) < 170 && dist(nx, ny, m.x, m.y) < dist(g.px, g.py, m.x, m.y) { blocked = true }
         }
-        if !blocked {
-            if g.fits(nx, g.py, BODY) { g.px = nx }
-            if g.fits(g.px, ny, BODY) { g.py = ny }
+        if blocked {
+            g.vx = 0
+            g.vy = 0
+        } else {
+            if g.fits(nx, g.py, BODY) { g.px = nx } else { g.vx = 0 }
+            if g.fits(g.px, ny, BODY) { g.py = ny } else { g.vy = 0 }
             g.walked += abs(g.px - g.ox) + abs(g.py - g.oy)
         }
     }
@@ -847,6 +869,8 @@ pub fn Game.tick(mut g: Game, buttons: i32, spin: i32) {
     let t = g.tile(g.px / U, g.py / U)
     if t == T_LIFT {
         g.next_deck()
+        g.vx = 0
+        g.vy = 0
     } else if t == T_POD {
         g.over = 2
         g.score += 600
@@ -962,6 +986,8 @@ pub fn Game.save(g: Game, mut st: [i32]) {
     st[33] = g.walked
     st[34] = g.points()
     st[35] = g.pitch
+    st[36] = g.vx
+    st[37] = g.vy
     for i in 0..GRID { st[HEAD + i] = g.grid[i] }
     for i in 0..g.mons.len() {
         let m = g.mons[i]
@@ -988,7 +1014,7 @@ pub fn Game.load(st: [i32]) -> Game {
         ticks: st[13], charge: st[14], keys: st[15], kits: st[16], rng: st[17], over: st[18],
         w: st[19], h: st[20], total: st[23], hurt: st[22], cool: st[24], shot: st[25],
         shotd: st[26], kills: st[27], cls: st[28], mult: st[29], score: st[30], seed: st[31],
-        swing: st[32], walked: st[33], pitch: st[35], grid: [], mons: [], log: "",
+        swing: st[32], walked: st[33], pitch: st[35], vx: st[36], vy: st[37], grid: [], mons: [], log: "",
     }
     for i in 0..GRID { g.grid.push(st[HEAD + i]) }
     let n = st[21].to_u64()

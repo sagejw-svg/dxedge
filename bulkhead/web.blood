@@ -41,6 +41,15 @@ pub fn bh_look(mut st: [i32], yaw: i32, pitch: i32) -> i32 {
     g.pitch
 }
 
+/// Works out the deck's light for a page that draws the view itself.
+@export("bh_light")
+pub fn bh_light(st: [i32], mut lm: [i32]) -> i32 {
+    // Nothing to do while the deck has not changed since the last call.
+    let g = Game.load(st)
+    g.build_light(mut lm)
+    lm[0]
+}
+
 @export("bh_draw")
 pub fn bh_draw(st: [i32], tex: [u8], mut lm: [i32], mut fb: [u8], w: i32, h: i32, frac: i32, ms: i32) -> i32 {
     let g = Game.load(st)

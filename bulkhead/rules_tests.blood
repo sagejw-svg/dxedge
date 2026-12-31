@@ -113,3 +113,20 @@ test "looking is outside of time and stops at its limits" {
     g.gaze(0, 0 - 9000)
     assert g.pitch == 0 - PITCH_MAX
 }
+
+test "walking eases in, and glides to a stop when the key is let go" {
+    let g = Game.new(7, 0, 0)
+    let x = g.px
+    let y = g.py
+    g.tick(B_FWD, 0)
+    let first = abs(g.px - x) + abs(g.py - y)
+    assert first > 0 && first < WALK
+    for i in 0..8i32 { g.tick(B_FWD, 0) }
+    let px = g.px
+    let py = g.py
+    g.tick(0, 0)
+    let glide = abs(g.px - px) + abs(g.py - py)
+    assert glide > 0 && glide < WALK
+    for i in 0..5i32 { g.tick(0, 0) }
+    assert g.vx == 0 && g.vy == 0
+}

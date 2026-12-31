@@ -16,9 +16,11 @@
   </header>
 
   <div id="view">
-    <canvas id="screen" width="480" height="300" title="Drag here to look around, up and down. Looking is free: time does not pass."></canvas>
+    <canvas id="screen" width="480" height="300" title="Click here to look with the mouse; Esc frees it. On a phone, drag to look. Looking is free: time does not pass."></canvas>
     <canvas id="map" width="104" height="104" title="Map of the ground you have seen. The bright dot is you. Green is the way out, red a locked door."></canvas>
     <div id="hurt"></div>
+    <div id="aim" title="Where you are aiming."></div>
+    <div id="hint" title="Click the view and the mouse stays in the window, so moving it looks around. Esc frees it. Then the left button fires and the right button strikes.">Click the view to look with the mouse</div>
     <div id="mode" title="Turn-based: the world moves only while you move or act. Live: time runs by itself. Press Enter to switch."></div>
     <div id="panel" hidden>
       <h1 id="panelTitle">Bulkhead</h1>
@@ -45,12 +47,12 @@
 
   <section id="pads">
     <div class="pad">
-      <button data-b="4" title="Turn left. Free: time does not pass. Key: A or Left arrow.">&#8630;<small>turn</small></button>
+      <button data-b="4" title="Turn left. Free: time does not pass. Key: Left arrow.">&#8630;<small>turn</small></button>
       <button data-b="1" title="Walk forward. Hold to keep walking. Key: W or Up arrow.">&#9650;<small>forward</small></button>
-      <button data-b="8" title="Turn right. Free: time does not pass. Key: D or Right arrow.">&#8631;<small>turn</small></button>
-      <button data-b="16" title="Step left without turning. Key: Z.">&#9664;<small>step</small></button>
+      <button data-b="8" title="Turn right. Free: time does not pass. Key: Right arrow.">&#8631;<small>turn</small></button>
+      <button data-b="16" title="Step left without turning. Key: A or Z.">&#9664;<small>step</small></button>
       <button data-b="2" title="Walk backward. Slower than forward. Key: S or Down arrow.">&#9660;<small>back</small></button>
-      <button data-b="32" title="Step right without turning. Key: C.">&#9654;<small>step</small></button>
+      <button data-b="32" title="Step right without turning. Key: D or C.">&#9654;<small>step</small></button>
     </div>
     <div class="pad">
       <button data-b="64" class="act" title="Strike the hostile creature in front of you. Hold to keep striking. Key: Q.">Strike<small>Q</small></button>
@@ -70,6 +72,7 @@
     <span id="world" title="The number of this world. The same number always builds the same decks."></span>
   </footer>
 </main>
+<script src="view.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
