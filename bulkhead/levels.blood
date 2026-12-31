@@ -107,6 +107,52 @@ pub fn Game.put_item(mut g: Game, r: Room, it: i32) {
     g.set_item(s % MAXW, s / MAXW, it)
 }
 
+/// True while every open square and door can still be walked to from where you stand.
+pub fn Game.connected(g: Game) -> bool {
+    let ok: Vec<bool> = []
+    let want: i32 = 0
+    for i in 0..GRID {
+        ok.push(false)
+        let t = g.grid[i] % 16
+        if open_tile(t) || t == T_DOOR || t == T_LOCK { want += 1 }
+    }
+    let queue: Vec<i32> = [(g.py / U) * MAXW + g.px / U]
+    ok[queue[0].to_u64()] = true
+    let head: u64 = 0
+    while head < queue.len() {
+        let c = queue[head]
+        head += 1
+        for d in 0..4i32 {
+            let nx = c % MAXW + dir_dx(d)
+            let ny = c / MAXW + dir_dy(d)
+            let t = g.tile(nx, ny)
+            if !(open_tile(t) || t == T_DOOR || t == T_LOCK) || ok[g.idx(nx, ny)] { continue }
+            ok[g.idx(nx, ny)] = true
+            queue.push(ny * MAXW + nx)
+        }
+    }
+    queue.len().to_i32() == want
+}
+
+/// Stands a thing against a wall of a room, where it cuts nothing off and blocks no door.
+pub fn Game.put_prop(mut g: Game, r: Room, t: i32) {
+    for tries in 0..8i32 {
+        let x = r.x0 + g.roll(r.x1 - r.x0 + 1)
+        let y = r.y0 + g.roll(r.y1 - r.y0 + 1)
+        if g.tile(x, y) != T_FLOOR || g.item(x, y) != 0 || !g.free(x, y) { continue }
+        let walls: i32 = 0
+        let bad = false
+        for d in 0..4i32 {
+            let n = g.tile(x + dir_dx(d), y + dir_dy(d))
+            if n == T_WALL || n == T_WALL2 { walls += 1 } else if n != T_FLOOR { bad = true }
+        }
+        if bad || walls == 0 { continue }
+        g.set_tile(x, y, t)
+        if g.connected() { return }
+        g.set_tile(x, y, T_FLOOR)
+    }
+}
+
 /// A hostile kind that fits the deck. Deeper decks add tougher kinds.
 pub fn Game.hostile_kind(mut g: Game, d: i32) -> i32 {
     let top = if d >= 3 { 4 } else { d + 1 }
@@ -225,16 +271,26 @@ pub fn Game.enter(mut g: Game, d: i32) {
         if giver { g.put_mon(r, 8) } else { g.put_item(r, I_KEY) }
     }
     if g.roll(2) == 0 { g.put_mon(rooms[others[g.roll(pick).to_u64()].to_u64()], 7) }
-    for n in 0..(2 + d) {
+    for n in 0..(3 + d + g.roll(2)) {
         let s = if n == 0 { exit } else { others[g.roll(pick).to_u64()] }
         g.put_mon(rooms[s.to_u64()], g.hostile_kind(d))
     }
-    for n in 0..(1 + g.roll(2)) {
+    for n in 0..(2 + g.roll(3)) {
         let kind = if d >= 2 && g.roll(2) == 0 { 6 } else { 5 }
         g.put_mon(rooms[others[g.roll(pick).to_u64()].to_u64()], kind)
     }
     for n in 0..(1 + g.roll(2)) { g.put_item(rooms[others[g.roll(pick).to_u64()].to_u64()], I_KIT) }
     for n in 0..(1 + g.roll(2)) { g.put_item(rooms[others[g.roll(pick).to_u64()].to_u64()], I_CELL) }
+
+    // Furniture against the walls of every room, and a few things worth a look.
+    for s in 0..9i32 {
+        let r = rooms[s.to_u64()]
+        for n in 0..(2 + g.roll(3)) { g.put_prop(r, T_SCENE) }
+    }
+    for n in 0..(2 + g.roll(2)) { g.put_prop(rooms[others[g.roll(pick).to_u64()].to_u64()], T_CRATE) }
+    for n in 0..(1 + g.roll(2)) { g.put_prop(rooms[others[g.roll(pick).to_u64()].to_u64()], T_LOCKER) }
+    if g.roll(10) < 6 { g.put_prop(rooms[others[g.roll(pick).to_u64()].to_u64()], T_TERM) }
+    if g.roll(2) == 0 { g.put_prop(rooms[others[g.roll(pick).to_u64()].to_u64()], T_MED) }
 
     // Face the longest open view.
     let bestn: i32 = -1

@@ -23,6 +23,15 @@ pub const T_LOCK: i32 = 4
 pub const T_LIFT: i32 = 5
 pub const T_POD: i32 = 6
 pub const T_WALL2: i32 = 8
+// Things that stand in the rooms. You walk around them and see over them.
+pub const T_MED: i32 = 7
+pub const T_SCENE: i32 = 9
+pub const T_CRATE: i32 = 10
+pub const T_CRATE_OPEN: i32 = 11
+pub const T_LOCKER: i32 = 12
+pub const T_LOCKER_OPEN: i32 = 13
+pub const T_TERM: i32 = 14
+pub const T_DEAD: i32 = 15
 
 pub const I_KIT: i32 = 1
 pub const I_CELL: i32 = 2
@@ -146,10 +155,10 @@ pub fn kind_name(k: i32) -> str {
 
 pub fn kind_hp(k: i32) -> i32 {
     match k {
-        1 => 5,
-        2 => 8,
-        3 => 6,
-        4 => 16,
+        1 => 7,
+        2 => 10,
+        3 => 9,
+        4 => 24,
         5 => 4,
         6 => 14,
         _ => 10,
@@ -158,10 +167,10 @@ pub fn kind_hp(k: i32) -> i32 {
 
 pub fn kind_dmg(k: i32) -> i32 {
     match k {
-        1 => 2,
-        2 => 3,
-        3 => 2,
-        4 => 5,
+        1 => 4,
+        2 => 5,
+        3 => 4,
+        4 => 9,
         5 => 1,
         6 => 4,
         _ => 1,
@@ -317,6 +326,19 @@ pub fn open_tile(t: i32) -> bool {
     t == T_FLOOR || t == T_OPEN || t == T_LIFT || t == T_POD
 }
 
+pub fn scene_name(d: i32) -> str {
+    if d == 0 { return "an empty cryo pod" }
+    if d == 1 { return "a grow bed" }
+    if d == 2 { return "a machine housing" }
+    if d == 3 { return "stacked cargo" }
+    "launch equipment"
+}
+
+/// Furniture and fittings: in the way, but not a wall.
+pub fn prop_tile(t: i32) -> bool {
+    t == T_MED || t >= T_SCENE
+}
+
 /// True when a point, in units, is on open deck.
 pub fn Game.open_at(g: Game, x: i32, y: i32) -> bool {
     open_tile(g.tile(x / U, y / U))
@@ -359,7 +381,7 @@ pub fn Game.los(g: Game, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
     let x = x0
     let y = y0
     while !(x == x1 && y == y1) {
-        if !(x == x0 && y == y0) && !open_tile(g.tile(x, y)) { return false }
+        if !(x == x0 && y == y0) && !open_tile(g.tile(x, y)) && !prop_tile(g.tile(x, y)) { return false }
         let e2 = err * 2
         if e2 > 0 - dy {
             err -= dy
@@ -432,6 +454,11 @@ pub fn Game.hurt_mon(mut g: Game, i: u64, dmg: i32) {
         g.kills += 1
         g.say("The $name goes down.")
         g.cue("die")
+        if m.kind == 8 && m.used == 0 && g.has_lock() {
+            // The keycard a survivor carried is never lost with them.
+            g.set_item(m.x / U, m.y / U, I_KEY)
+            g.say("A keycard falls beside the survivor.")
+        }
     } else {
         g.say("I hit the $name for $dmg.")
         g.cue("hit")
@@ -520,6 +547,59 @@ pub fn Game.try_door(mut g: Game, x: i32, y: i32) -> bool {
     false
 }
 
+/// Searching, reading or using the thing in a deck square. True when there was something there.
+pub fn Game.try_prop(mut g: Game, x: i32, y: i32) -> bool {
+    let t = g.tile(x, y)
+    if t == T_CRATE || t == T_LOCKER {
+        let what = if t == T_CRATE { "crate" } else { "locker" }
+        g.set_tile(x, y, t + 1)
+        let r = g.roll(10)
+        if r < 3 {
+            g.kits += 1
+            g.say("A medkit in the $what. I have ${g.kits} now.")
+            g.cue("pick")
+        } else if r < 6 {
+            g.en = g.maxen
+            g.say("A power cell in the $what. Energy is full.")
+            g.cue("pick")
+        } else if r < 8 {
+            g.score += 15
+            g.say("Spare parts in the $what. Worth keeping.")
+            g.cue("pick")
+        } else {
+            g.say("The $what is empty.")
+            g.cue("door")
+        }
+        return true
+    }
+    if t == T_TERM {
+        g.set_tile(x, y, T_DEAD)
+        for i in 0..GRID {
+            if g.grid[i] < 256 { g.grid[i] = g.grid[i] + 256 }
+        }
+        let left: i32 = 0
+        for m in g.mons {
+            if m.hp > 0 && m.mood == HOSTILE { left += 1 }
+        }
+        g.score += 10
+        g.say("The terminal still works. It shows me the whole deck, and $left hostile things on it. Then it dies.")
+        g.cue("door")
+        return true
+    }
+    if t == T_MED {
+        if g.hp >= g.maxhp {
+            g.say("A med station. I am not hurt, so I will save it.")
+            return true
+        }
+        g.set_tile(x, y, T_DEAD)
+        g.hp = g.maxhp
+        g.say("The med station patches me up. Health is full. It is spent now.")
+        g.cue("level")
+        return true
+    }
+    false
+}
+
 /// How far ahead a creature is and how far off to the side, in units.
 /// Ahead is negative when it is behind you.
 pub fn Game.ahead_side(g: Game, x: i32, y: i32) -> (i32, i32) {
@@ -549,7 +629,16 @@ pub fn Game.facing(g: Game, reach: i32) -> i32 {
 pub fn Game.strike(mut g: Game) {
     g.cool = STRIKE_TICKS
     g.swing = g.ticks
+    // Something hostile within reach is struck first, even past a bystander.
     let mi = g.facing(REACH)
+    for i in 0..g.mons.len() {
+        let h = g.mons[i]
+        if h.hp <= 0 || h.mood != HOSTILE { continue }
+        let (ah, side) = g.ahead_side(h.x, h.y)
+        if ah > 0 && ah <= REACH && side <= ah / 2 + 90 {
+            if mi < 0 || g.mons[mi.to_u64()].mood != HOSTILE { mi = i.to_i32() }
+        }
+    }
     if mi < 0 {
         g.cue("swing")
         return
@@ -610,21 +699,38 @@ pub fn Game.fire(mut g: Game) {
 }
 
 /// The Use button: talk to who is in front, or open the door ahead.
-pub fn Game.use_front(mut g: Game) {
-    let mi = g.facing(REACH + 60)
-    if mi >= 0 {
-        let m = g.mons[mi.to_u64()]
-        if m.mood == FRIENDLY {
-            g.talk(mi.to_u64())
-            return
+/// The nearest friendly creature in front within talking reach, or -1. Others do not get in the way.
+pub fn Game.friend_ahead(g: Game) -> i32 {
+    let best: i32 = -1
+    let bestd = REACH * 3
+    for i in 0..g.mons.len() {
+        let m = g.mons[i]
+        if m.hp <= 0 || m.mood != FRIENDLY { continue }
+        let (ah, side) = g.ahead_side(m.x, m.y)
+        // One who still has something to give counts as nearer than one who does not.
+        let d = if m.used != 0 { ah + REACH } else { ah }
+        if ah > 0 && ah <= REACH + 60 && d < bestd && side <= ah / 2 + 90 {
+            bestd = d
+            best = i.to_i32()
         }
     }
+    best
+}
+
+pub fn Game.use_front(mut g: Game) {
+    // A door or a fitting right in front comes first, so a friend standing by it is never in the way.
     let a = radians(g.ang)
     let (s, c) = std.f64.sin_cos(a)
     for step in 1..4i32 {
         let x = (g.px + (c * (step * 100).to_f64()).to_i32()) / U
         let y = (g.py + (s * (step * 100).to_f64()).to_i32()) / U
         if g.try_door(x, y) { return }
+        if g.try_prop(x, y) { return }
+    }
+    let mi = g.friend_ahead()
+    if mi >= 0 {
+        g.talk(mi.to_u64())
+        return
     }
     g.say("Nothing to use here.")
 }
@@ -847,7 +953,9 @@ pub fn Game.tick(mut g: Game, buttons: i32, spin: i32) {
         let blocked = false
         for i in 0..g.mons.len() {
             let m = g.mons[i]
-            if m.hp > 0 && dist(nx, ny, m.x, m.y) < 170 && dist(nx, ny, m.x, m.y) < dist(g.px, g.py, m.x, m.y) { blocked = true }
+            // Only what is hostile stands its ground. You can squeeze past everything else,
+            // so a friend in a doorway never traps you.
+            if m.hp > 0 && m.mood == HOSTILE && dist(nx, ny, m.x, m.y) < 170 && dist(nx, ny, m.x, m.y) < dist(g.px, g.py, m.x, m.y) { blocked = true }
         }
         if blocked {
             g.vx = 0
@@ -909,14 +1017,16 @@ pub fn Game.goal(g: Game) -> str {
 
 /// What the Use button would do right now.
 pub fn Game.use_label(g: Game) -> str {
-    let mi = g.facing(REACH + 60)
-    if mi >= 0 && g.mons[mi.to_u64()].mood == FRIENDLY { return "Talk" }
     let (s, c) = std.f64.sin_cos(radians(g.ang))
     for step in 1..4i32 {
         let t = g.tile((g.px + (c * (step * 100).to_f64()).to_i32()) / U, (g.py + (s * (step * 100).to_f64()).to_i32()) / U)
         if t == T_DOOR { return "Open" }
         if t == T_LOCK { return "Unlock" }
+        if t == T_CRATE || t == T_LOCKER { return "Search" }
+        if t == T_TERM { return "Read" }
+        if t == T_MED { return "Heal" }
     }
+    if g.friend_ahead() >= 0 { return "Talk" }
     "Use"
 }
 
@@ -939,6 +1049,14 @@ pub fn Game.ahead(g: Game) -> str {
         if t == T_LOCK { return "Ahead: a locked door. It needs a keycard." }
         if t == T_LIFT { return "Ahead: the lift down." }
         if t == T_POD { return "Ahead: the escape pod." }
+        if t == T_CRATE { return "Ahead: a sealed crate. It can be searched." }
+        if t == T_LOCKER { return "Ahead: a locker. It can be searched." }
+        if t == T_CRATE_OPEN { return "Ahead: an empty crate." }
+        if t == T_LOCKER_OPEN { return "Ahead: an empty locker." }
+        if t == T_TERM { return "Ahead: a working terminal. It can be read." }
+        if t == T_MED { return "Ahead: a med station. It heals once." }
+        if t == T_DEAD { return "Ahead: a dead console. No use now." }
+        if t == T_SCENE { return "Ahead: ${scene_name(g.deck)}. No use to me." }
         if !open_tile(t) { return "Ahead: a wall." }
         let it = g.item(x, y)
         if it == I_KIT { return "Ahead: a medkit." }

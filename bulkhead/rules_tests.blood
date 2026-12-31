@@ -130,3 +130,30 @@ test "walking eases in, and glides to a stop when the key is let go" {
     for i in 0..5i32 { g.tick(0, 0) }
     assert g.vx == 0 && g.vy == 0
 }
+
+test "rooms are furnished, nothing is cut off, and a crate can be searched once" {
+    let crates: i32 = 0
+    for seed in 1..41i32 {
+        let g = Game.new(seed, 0, 0)
+        for d in 0..DECKS {
+            g.enter(d)
+            assert g.connected()
+            let props: i32 = 0
+            for i in 0..GRID {
+                let t = g.grid[i] % 16
+                if prop_tile(t) { props += 1 }
+                if t == T_CRATE && crates == 0 {
+                    crates = 1
+                    let x = i.to_i32() % MAXW
+                    let y = i.to_i32() / MAXW
+                    assert g.try_prop(x, y)
+                    assert g.tile(x, y) == T_CRATE_OPEN
+                    assert !g.try_prop(x, y)
+                }
+            }
+            assert props >= 9
+            assert g.mons.len() <= MAXMON
+        }
+    }
+    assert crates == 1
+}
