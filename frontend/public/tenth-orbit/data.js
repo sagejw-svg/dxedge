@@ -365,7 +365,8 @@ const STATION = {
   dock: { n: 'Kestrel, Docking Ring', sub: 'The only way off', look: 'station', spawn: { h: [['keeper', 3], ['sentry', 3], ['loader', 2]], n: [['dockhand', 1]], f: [['crew', 1]] } },
 }
 
-// Hand-built decks, identical in every run of every mode.
+// Hand-built decks. The fixed timeline plays them as drawn. Every other run lays its own
+// decks (engine.js deck()), and takes from these only how many of each thing a deck holds.
 // # wall  = window  . floor  + door  C crate  ~ coolant  T planter
 // < arrival  > lift  G gate  H docking hatch  S shuttle  N causal node  P part
 // m hostile  n neutral  f friendly  i item  c cache spot  a ally spot  W Warden

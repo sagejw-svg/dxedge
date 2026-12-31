@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import '../public/tenth-orbit/data.js'
 import '../public/tenth-orbit/engine.js'
 
-const { Game, parseMap, generate, mulberry, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
+const { Game, parseMap, generate, deck, DECKS, mulberry, hash, PASS, cheb, readSeed, dailySeed, T } = globalThis.TO
 const { MAPS, ERAS, MOMENTS, MON, ITEM, GEAR, CLASSES, TUNE, HACKS, MUTATIONS, CONDITIONS, AGES, KIN, SHOP, UPGRADES } = globalThis.TO_DATA
 const start = (o = {}) => new Game({ mode: 'shifting', cls: 'marine', seed: 5, dice: 9, ...o })
 const shape = g => JSON.stringify([g.L.g, g.L.feats, g.L.items, g.L.mons.map(m => [m.k, m.x, m.y, m.hp, m.asleep])])
@@ -30,8 +30,44 @@ test('the fixed timeline is identical every run, the shifting one is not', () =>
   const c = start({ seed: 1 }), d = start({ seed: 2 })
   c.enter('pale:1', '<'); d.enter('pale:1', '<')
   assert.notEqual(shape(c), shape(d))
-  c.enter('hub', '<'); d.enter('hub', '<')
-  assert.deepEqual(c.L.g, d.L.g, 'the station keeps its layout')
+  for (const key of ['d1', 'd2', 'hub', 'dock']) {
+    c.enter(key, '<'); d.enter(key, '<'); a.enter(key, '<')
+    assert.notDeepEqual(c.L.g, d.L.g, key + ' is laid out afresh for each seed')
+    if (!a.L.vault) assert.deepEqual(a.L.g, parseMap(MAPS[key]).g, key + ' is the hand-built deck in the fixed timeline')   // a vault is cut into the hull afterwards
+    assert.equal(a.L.w, parseMap(MAPS[key]).w)
+    const again = start({ seed: 1, dice: 44, cls: 'xeno' }); again.enter(key, '<')
+    assert.equal(shape(again), shape(c), key + ' is the same deck for the same seed')
+  }
+})
+
+test('a generated deck is whole: every floor reached, everything it should hold, a real walk to the way on', () => {
+  for (const [name, plan] of Object.entries(DECKS)) for (let s = 1; s <= 150; s++) {
+    const b = deck(name, mulberry(hash(s + '/deck/' + name))), hand = parseMap(MAPS[name]), at = `${name} seed ${s}`
+    assert.notDeepEqual(b.g, hand.g, at + ' fell back to the hand-built deck')
+    const e = b.marks.find(m => m.ch === '<'), d = b.flood(e.y * b.w + e.x)
+    b.g.forEach((t, i) => assert.ok(!PASS[t] || d[i] >= 0, at + ' has a sealed cell'))
+    for (const ch of 'mnfi<>NGcaHSW') assert.equal(b.marks.filter(m => m.ch === ch).length, MAPS[name].split(ch).length - 1, `${at} holds the wrong number of ${ch}`)
+    assert.equal(new Set(b.marks.map(m => m.y * b.w + m.x)).size, b.marks.length, at + ' puts two things on one tile')
+    for (const m of b.marks) assert.equal(b.g[m.y * b.w + m.x], T.FLOOR, `${at} puts ${m.ch} off the floor`)
+    const goal = b.marks.find(m => '>GW'.includes(m.ch))
+    assert.ok(d[goal.y * b.w + goal.x] >= plan.far, at + ' has its goal too close to the arrival')
+  }
+})
+
+test('the daily deck changes with the day, and Kestrel yesterday is the deck you walked today', () => {
+  const day = d => start({ seed: dailySeed(d), daily: d })
+  const a = day('2026-12-29'), b = day('2026-12-30'), a2 = day('2026-12-29')
+  assert.notDeepEqual(a.L.g, b.L.g); assert.deepEqual(a.L.g, a2.L.g)
+  const d1 = a.L.g.slice(), wall = t => t === T.WALL || t === T.GLASS
+  a.enter('kestrel:1', '<')
+  assert.equal(a.L.w * a.L.h, d1.length)
+  assert.ok(a.L.g.filter((t, i) => wall(t) !== wall(d1[i])).length < 12, 'the walls of the past deck are the walls of the present one')
+})
+
+test('a run saved before decks were generated keeps the hand-built decks', () => {
+  const g = start(); delete g.S.decks; delete g.S.levels.d2
+  const old = new Game({ save: JSON.stringify(g.S) }); old.enter('d2', '<')
+  assert.equal(old.L.w, parseMap(MAPS.d2).w)
 })
 
 test('killing, sneaking past and mixing the two all pay the same XP', () => {

@@ -214,6 +214,158 @@ function parseMap(src) {
   return b
 }
 
+// ---- station decks, laid out fresh for each seed ----------------------------
+// Kestrel is rooms behind a hull. The deck is cut into rooms that share walls, a
+// corner room or two is left off so the outline is ragged, and doors join the rest.
+// hall: the one big room a deck is built around. far: the least walk from arrival to the way on.
+const DECKS = {
+  d1: { w: 44, h: 19, pools: 1, far: 30 },
+  d2: { w: 40, h: 20, pools: 1, far: 30 },
+  hub: { w: 38, h: 19, hall: 'gate', hw: 17, hh: 7, far: 10 },
+  dock: { w: 46, h: 19, hall: 'bay', hw: 19, hh: 8, far: 22 },
+}
+function deck(name, rnd) {
+  const src = MAPS[name], count = ch => src.split(ch).length - 1
+  for (let tries = 0; tries < 80; tries++) { const b = layDeck(name, DECKS[name], count, rnd); if (b) return b }
+  return parseMap(src)
+}
+function layDeck(name, plan, count, rnd) {
+  const M = 2, b = new Builder(plan.w + 2 * M, plan.h + 2 * M, rnd), W = b.w
+  b.g.fill(T.VOID)
+  const R = { x0: M, y0: M, x1: M + plan.w - 1, y1: M + plan.h - 1 }
+  const iw = r => r.x1 - r.x0 - 1, ih = r => r.y1 - r.y0 - 1, set = (x, y, t) => { b.g[y * W + x] = t }
+  const mid = r => ({ x: (r.x0 + r.x1) >> 1, y: (r.y0 + r.y1) >> 1 })
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = b.int(i + 1); [a[i], a[j]] = [a[j], a[i]] } return a }
+
+  // Rooms: keep cutting a rectangle in two until the pieces are room sized.
+  let rooms = []
+  const cut = r => {
+    const w = iw(r), h = ih(r), canX = w >= 7, canY = h >= 7
+    if ((!canX && !canY) || (w <= 11 && h <= 6 && (Math.max(w, h) < 8 || b.rnd() > .4))) return rooms.push(r)
+    if (canX && (!canY || w > h * 1.4 || b.rnd() < .5)) { const s = r.x0 + 4 + b.int(w - 6); cut({ ...r, x1: s }); cut({ ...r, x0: s }) }
+    else { const s = r.y0 + 4 + b.int(h - 6); cut({ ...r, y1: s }); cut({ ...r, y0: s }) }
+  }
+  let hall = null
+  if (plan.hall) {
+    const x0 = plan.hall === 'gate' ? R.x0 + 6 + b.int(plan.w - plan.hw - 11) : b.rnd() < .5 ? R.x0 + 5 + b.int(4) : R.x1 - plan.hw - 4 - b.int(4)
+    const y0 = R.y0 + 4 + b.int(plan.h - plan.hh - 7)
+    hall = { x0, y0, x1: x0 + plan.hw - 1, y1: y0 + plan.hh - 1, hall: 1 }
+    const strips = b.rnd() < .5
+      ? [{ ...R, x1: hall.x0 }, { ...R, x0: hall.x1 }, { x0: hall.x0, x1: hall.x1, y0: R.y0, y1: hall.y0 }, { x0: hall.x0, x1: hall.x1, y0: hall.y1, y1: R.y1 }]
+      : [{ ...R, y1: hall.y0 }, { ...R, y0: hall.y1 }, { y0: hall.y0, y1: hall.y1, x0: R.x0, x1: hall.x0 }, { y0: hall.y0, y1: hall.y1, x0: hall.x1, x1: R.x1 }]
+    strips.forEach(cut)
+  } else cut(R)
+
+  // Leave a corner room or two off the hull. The gap is also where a vault can hide.
+  const corners = shuffle(rooms.filter(r => (r.x0 === R.x0 || r.x1 === R.x1) && (r.y0 === R.y0 || r.y1 === R.y1)))
+  const gone = corners.slice(0, 1 + (b.rnd() < .6 ? 1 : 0))
+  rooms = rooms.filter(r => !gone.includes(r))
+  if (hall) rooms.push(hall)
+  for (const r of rooms) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++)
+    set(x, y, x === r.x0 || x === r.x1 || y === r.y0 || y === r.y1 ? T.WALL : T.FLOOR)
+
+  // Doors: enough that every room is reached, and a few more so there is a way round.
+  const edges = []
+  for (let i = 0; i < rooms.length; i++) for (let j = i + 1; j < rooms.length; j++) {
+    const p = rooms[i], q = rooms[j]
+    if (p.x1 === q.x0 || q.x1 === p.x0) { const lo = Math.max(p.y0, q.y0) + 1, hi = Math.min(p.y1, q.y1) - 1; if (lo <= hi) edges.push({ i, j, x: p.x1 === q.x0 ? p.x1 : q.x1, lo, hi, up: 1 }) }
+    if (p.y1 === q.y0 || q.y1 === p.y0) { const lo = Math.max(p.x0, q.x0) + 1, hi = Math.min(p.x1, q.x1) - 1; if (lo <= hi) edges.push({ i, j, y: p.y1 === q.y0 ? p.y1 : q.y1, lo, hi }) }
+  }
+  const group = rooms.map((_, i) => i), top = i => { while (group[i] !== i) i = group[i]; return i }
+  let parts = rooms.length
+  for (const e of shuffle(edges)) {
+    const p = top(e.i), q = top(e.j)
+    if (p === q && b.rnd() > .2) continue
+    if (p !== q) { group[p] = q; parts-- }
+    const len = e.hi - e.lo + 1, arch = len >= 5 && !rooms[e.i].hall && !rooms[e.j].hall && b.rnd() < .2, at = arch ? e.lo + 1 + b.int(len - 3) : e.lo + b.int(len)
+    for (let k = 0; k < (arch ? 2 : 1); k++) e.up ? set(e.x, at + k, arch ? T.FLOOR : T.DOOR) : set(at + k, e.y, arch ? T.FLOOR : T.DOOR)
+  }
+  if (parts > 1) return null
+
+  // Windows along the outer hull.
+  for (const r of rooms) for (const [on, x, y, dx, dy, n] of [[r.y0 === R.y0, r.x0, r.y0, 1, 0, iw(r)], [r.y1 === R.y1, r.x0, r.y1, 1, 0, iw(r)], [r.x0 === R.x0, r.x0, r.y0, 0, 1, ih(r)], [r.x1 === R.x1, r.x1, r.y0, 0, 1, ih(r)]])
+    if (on && b.rnd() < .45) for (let k = 1; k <= n; k++) if (b.at(x + dx * k, y + dy * k) === T.WALL) set(x + dx * k, y + dy * k, T.GLASS)
+
+  // Where you arrive: one end of the deck, or well away from the big room.
+  const plain = rooms.filter(r => !r.hall), side = b.rnd() < .5 ? R.x0 : R.x1, hm = hall && mid(hall)
+  const rank = r => hall ? -Math.hypot(mid(r).x - hm.x, (mid(r).y - hm.y) * 2) : Math.abs(mid(r).x - side)
+  const first = plain.slice().sort((p, q) => rank(p) - rank(q))[plan.hall === 'gate' ? b.int(Math.min(4, plain.length)) : b.int(2)]
+  if (!first) return null
+  const entry = mid(first), used = new Set(), key = (x, y) => y * W + x
+  const mark = (x, y, ch) => { used.add(key(x, y)); b.marks.push({ x, y, ch }) }
+  mark(entry.x, entry.y, '<')
+
+  // Crates and coolant stand clear of the walls, so the way round a room is always open.
+  if (hall) {
+    const c = mid(hall)
+    if (plan.hall === 'gate') {
+      for (const [x, y] of [[hall.x0 + 3, c.y - 1], [hall.x1 - 3, c.y - 1], [hall.x0 + 3, c.y + 1], [hall.x1 - 3, c.y + 1]]) set(x, y, T.BLOCK)
+      mark(c.x, c.y, 'G'); mark(c.x - 1, c.y + 2, 'c'); mark(c.x + 1, c.y + 2, 'a')
+    } else { mark(c.x, hall.y0 + 2, 'W'); mark(c.x, hall.y0 + 5, 'S'); mark(c.x + 1, hall.y0 + 5, 'S') }
+  }
+  const pools = shuffle(plain.filter(r => r !== first && iw(r) >= 7 && ih(r) >= 4)).slice(0, plan.pools || 0)
+  for (const r of pools) {
+    const c = { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }, rx = (iw(r) - 2) / 2, ry = (ih(r) - 2) / 2
+    for (let y = r.y0 + 2; y <= r.y1 - 2; y++) for (let x = r.x0 + 2; x <= r.x1 - 2; x++)
+      if (((x - c.x) / rx) ** 2 + ((y - c.y) / ry) ** 2 < .75 + b.rnd() * .35) set(x, y, T.WATER)
+  }
+  for (const r of plain) {
+    if (r === first || pools.includes(r) || iw(r) < 4 || b.rnd() > .6) continue
+    for (let n = 1 + b.int(2); n > 0; n--) {
+      const [w, h] = b.pick([[1, 1], [2, 1], [2, 2], [3, 1], [1, 2]])
+      if (w > iw(r) - 2 || h > ih(r) - 2) continue
+      const x0 = r.x0 + 2 + b.int(iw(r) - 1 - w), y0 = r.y0 + 2 + b.int(ih(r) - 1 - h)
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) set(x, y, T.BLOCK)
+    }
+  }
+  const d = b.flood(key(entry.x, entry.y))
+  for (let i = 0; i < b.g.length; i++) if (b.g[i] === T.FLOOR && d[i] < 0) b.g[i] = T.BLOCK
+
+  // The way on, as far from the arrival as the deck allows, and everything that lives here.
+  const room = (x, y) => rooms.find(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1)
+  const byDoor = (x, y) => DIRS.slice(0, 4).some(([dx, dy]) => b.at(x + dx, y + dy) === T.DOOR)
+  const byWall = (x, y) => DIRS.slice(0, 4).some(([dx, dy]) => b.at(x + dx, y + dy) === T.WALL || b.at(x + dx, y + dy) === T.GLASS)
+  const cells = []
+  for (let y = R.y0; y <= R.y1; y++) for (let x = R.x0; x <= R.x1; x++) {
+    const r = b.at(x, y) === T.FLOOR && d[key(x, y)] >= 0 && !byDoor(x, y) && room(x, y)
+    if (r && !r.hall) cells.push({ x, y, r, d: d[key(x, y)] })
+  }
+  const open = c => !used.has(key(c.x, c.y))
+  if (!plan.hall) {
+    const ends = cells.filter(c => c.r !== first && c.d >= plan.far && byWall(c.x, c.y)).sort((p, q) => q.d - p.d)
+    if (!ends.length) return null
+    const out = ends[b.int(Math.min(8, ends.length))]
+    mark(out.x, out.y, '>')
+    const near = cells.filter(c => open(c) && c.r === out.r && cheb(c, out) >= 2)
+    const node = near.length ? b.pick(near) : cells.filter(open).sort((p, q) => cheb(p, out) - cheb(q, out))[0]
+    mark(node.x, node.y, 'N')
+  }
+  if (plan.hall === 'gate') {
+    if (d[key(mid(hall).x, mid(hall).y)] < plan.far) return null
+    // The hatch to the docking ring is set against the outer hull.
+    const rim = cells.filter(c => c.r !== first && (c.x === R.x0 + 1 || c.x === R.x1 - 1 || c.y === R.y0 + 1 || c.y === R.y1 - 1))
+    const pairs = rim.filter(c => rim.some(o => o.r === c.r && o.y === c.y && o.x === c.x + 1 && (c.y === R.y0 + 1 || c.y === R.y1 - 1)))
+    if (!pairs.length) return null
+    const h = b.pick(pairs)
+    mark(h.x, h.y, 'H'); mark(h.x + 1, h.y, 'H')
+  }
+  if (plan.hall === 'bay') {
+    if (d[key(mid(hall).x, hall.y0 + 2)] < plan.far) return null
+    const pal = cells.filter(c => open(c) && c.r === first && cheb(c, entry) >= 2)
+    if (!pal.length) return null
+    const a = b.pick(pal); mark(a.x, a.y, 'a')
+  }
+  const scatter = (ch, n, gap, apart) => {
+    for (let i = 0; i < n; i++) {
+      const list = cells.filter(c => open(c) && cheb(c, entry) >= gap && (gap < 5 || c.r !== first) && b.marks.every(m => cheb(m, c) >= (m.ch === ch ? apart : 2)))
+      if (list.length) { const c = b.pick(list); mark(c.x, c.y, ch) }
+    }
+  }
+  scatter('m', count('m'), plan.hall === 'bay' ? 9 : 7, 5)
+  scatter('n', count('n'), 5, 4); scatter('f', count('f'), 5, 4); scatter('i', count('i'), 3, 4)
+  return b
+}
+
 function generate(era, depth, rnd, dims = DIMS) {
   for (let tries = 0; tries < 40; tries++) {
     const b = new Builder(dims.w, dims.h, rnd), style = era.style
@@ -276,7 +428,7 @@ class Game {
     const fixed = opts.mode === 'fixed', c = CLASSES[opts.cls]
     const seed = fixed ? TUNE.fixedSeed : (opts.seed >>> 0) || 1
     this.S = {
-      v: 1, mode: opts.mode, cls: opts.cls, seed,
+      v: 1, mode: opts.mode, cls: opts.cls, seed, decks: fixed ? 0 : 1,   // runs saved before decks were generated have no decks flag, and keep the old maps
       rng: ((opts.dice === undefined ? seed : opts.dice) ^ 0x5bd1e995) | 0, uid: 1,
       time: 0, limit: TUNE.orbits * TUNE.orbitTurns, log: [], levels: {}, at: null,
       parts: [], visited: [], changes: [], mod: freshMod(), paradox: 0, rewinds: TUNE.rewinds, over: null, prompt: null,
@@ -397,7 +549,10 @@ class Game {
     const era = depth ? ERAS[name] : null
     const rnd = mulberry(hash(S.seed + '/' + key))
     const handmade = !era || era.style === 'station'
-    const b = handmade ? parseMap(MAPS[era ? 'd' + depth : name]) : generate(era, depth, rnd)
+    // The fixed timeline keeps the hand-built decks. Every other run lays its own, from a
+    // seed stream of their own, and Kestrel's past is the same deck you walked today.
+    const plan = era ? 'd' + depth : name
+    const b = !handmade ? generate(era, depth, rnd) : S.decks ? deck(plan, mulberry(hash(S.seed + '/deck/' + plan))) : parseMap(MAPS[plan])
     const info = era || STATION[name]
     const L = {
       key, n: era ? era.n : info.n, sub: era ? (depth === 1 ? 'Arrival, ' : 'The ' + era.part + ', ') + era.when : info.sub,
@@ -1963,5 +2118,5 @@ class Game {
   save() { return JSON.stringify(this.S) }
 }
 
-globalThis.TO = { the, The, grain, AIRY, Game, Builder, parseMap, generate, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, readSeed, dailySeed, bare, FIXED_SEED, NAMES }
+globalThis.TO = { the, The, grain, AIRY, Game, Builder, parseMap, generate, deck, DECKS, T, PASS, OPAQUE, DIRS, SIGHT, cheb, mulberry, hash, readSeed, dailySeed, bare, FIXED_SEED, NAMES }
 })()
