@@ -32,3 +32,10 @@ does not build it.
 
 Blood has no global variables, so the page owns the memory and passes the game
 state, textures, light map and screen buffer into every call.
+
+## The view
+
+`frontend/public/bulkhead/view.js` draws the view on the graphics card (WebGL 2). It reads
+the game state, the light map (`bh_light`) and the pictures (`bh_textures`) that the Blood
+code builds, and adds nothing to the rules. Where WebGL 2 is missing, the page falls back
+to the software view in `draw.blood` (`bh_draw`).

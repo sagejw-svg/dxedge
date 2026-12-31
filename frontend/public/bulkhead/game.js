@@ -7,8 +7,8 @@ const W = 480, H = 300, TICK = 1000 / 30;
 const ST = 1400, TEXB = 1376256, LM = 3300, OUT = 4096, HEAD = 40, MAXW = 32;
 const B = { FWD: 1, BACK: 2, TL: 4, TR: 8, SL: 16, SR: 32, STRIKE: 64, FIRE: 128, USE: 256, KIT: 512, FREE: 1024 };
 const KEYS = {
-  ArrowUp: B.FWD, KeyW: B.FWD, ArrowDown: B.BACK, KeyS: B.BACK, ArrowLeft: B.TL, KeyA: B.TL,
-  ArrowRight: B.TR, KeyD: B.TR, KeyZ: B.SL, KeyC: B.SR, KeyQ: B.STRIKE, KeyF: B.FIRE,
+  ArrowUp: B.FWD, KeyW: B.FWD, ArrowDown: B.BACK, KeyS: B.BACK, ArrowLeft: B.TL, ArrowRight: B.TR,
+  KeyA: B.SL, KeyD: B.SR, KeyZ: B.SL, KeyC: B.SR, KeyQ: B.STRIKE, KeyF: B.FIRE,
 };
 // Looking follows OpenYAMM: keys turn at 1.75 and tilt at 1.25 radians a second, a drag
 // turns 0.0045 radians for each pixel. Angles are 4096 to the full turn.
@@ -29,7 +29,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('bulkhead.' + k, JSON.stringify(v)); } catch { /* no storage here */ } },
 };
 
-let ex, st, tex, lm, fb, out, image, ctx, mapCtx;
+let ex, st, tex, lm, fb, out, image, ctx, mapCtx, view3d = null, mouse = 0;
 let held = 0, once = 0, waitHeld = false, live = false, running = false;
 let lookHeld = 0, dragYaw = 0, dragPitch = 0, yawAcc = 0, pitchAcc = 0, centering = false, lookDirty = false;
 let speed = Math.min(2, Math.max(0, store.get('turn', 1) | 0));
@@ -54,6 +54,7 @@ function takeLog(n) {
   for (const line of text(n).split('\n')) {
     if (!line) continue;
     if (line[0] === '@') { play(line.slice(1)); continue; }
+    if (line === logLines[logLines.length - 1]) continue;
     logLines.push(line);
   }
   while (logLines.length > 5) logLines.shift();
@@ -104,8 +105,10 @@ function drawMap(s) {
 }
 
 function step() {
-  const b = (held | once) & ~(B.TL | B.TR);
-  if (!live && b === 0 && !waitHeld) {
+  const b = (held | once | mouse) & ~(B.TL | B.TR);
+  const s = mem32();
+  // In turn-based mode time also runs while you glide to a stop.
+  if (!live && b === 0 && !waitHeld && s[36] === 0 && s[37] === 0) {
     if (lookDirty) { lookDirty = false; hud(); }
     return false;
   }
@@ -144,6 +147,11 @@ function frame(now) {
   if (running) look(Math.min(dt, 50) / 1000);
   while (acc >= TICK) { acc -= TICK; ticked = running && step(); }
   const frac = ticked ? Math.round(1000 * acc / TICK) : 1000;
+  if (view3d) {
+    ex.bh_light(st, ST, lm, LM);
+    view3d.draw(mem32(), new Int32Array(ex.memory.buffer, lm, LM), frac / 1000, now);
+    return;
+  }
   ex.bh_draw(st, ST, tex, TEXB, lm, LM, fb, W * H * 4, W, H, frac, now | 0);
   if (image.data.buffer !== ex.memory.buffer) image = new ImageData(new Uint8ClampedArray(ex.memory.buffer, fb, W * H * 4), W, H);
   ctx.putImageData(image, 0, 0);
@@ -178,6 +186,7 @@ function showPanel(title, body, buttons, note) {
   });
   $('panelButtons').replaceChildren(...buttons);
   $('panel').hidden = false; running = false;
+  if (document.pointerLockElement) document.exitPointerLock();
 }
 
 const newSeed = () => 1 + Math.floor(Math.random() * 99999);
@@ -216,7 +225,7 @@ function wire() {
     if (LOOK[e.code]) lookHeld &= ~LOOK[e.code];
     if (e.code === 'KeyX' || e.code === 'Period') waitHeld = false;
   });
-  addEventListener('blur', () => { held = 0; lookHeld = 0; waitHeld = false; });
+  addEventListener('blur', () => { held = 0; lookHeld = 0; mouse = 0; waitHeld = false; });
   for (const btn of document.querySelectorAll('.pad button')) {
     const bit = Number(btn.dataset.b || 0), one = Number(btn.dataset.once || 0), wait = btn.dataset.wait;
     const down = e => { e.preventDefault(); btn.classList.add('held'); if (bit) held |= bit; if (one) once |= one; if (wait) waitHeld = true; };
@@ -233,17 +242,39 @@ function wire() {
     showPanel('How to play',
       'Reach the lift on each deck, then the escape pod on Deck 5. Not everything is hostile: some creatures ignore you and some help. You get full experience for a deck when you leave it, even if you slip past everything. Dying sends you back to Deck 1.',
       [button('Back', true, () => { $('panel').hidden = true; running = wasRunning; }, 'Close this and carry on.')],
-      'Move: W A S D or arrows, Z and C to sidestep. Q strike, F fire, E use, H medkit, X wait, Enter switches turn-based and live. Drag the view to look around, up and down. R or Page Down looks up, V or Delete looks down, G or End looks level again. Looking never costs time.');
+      'W and S walk, A and D sidestep, the arrow keys walk and turn. Click the view to look with the mouse (Esc frees it); then the left button fires and the right button strikes. On a phone, drag the view to look. Q strike, F fire, E use, H medkit, X wait, Enter switches turn-based and live. R and V look up and down, G looks level. Looking never costs time.');
     $('classes').replaceChildren();
   });
+  // On a computer a click on the view captures the mouse: it stays in the window and
+  // moving it looks around. Esc lets it go. On a phone, drag the view instead.
   const view = $('screen'); let drag = null;
-  view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); });
+  const locked = () => document.pointerLockElement === view;
+  view.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+      if (!locked()) { if (running && view.requestPointerLock) { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } }
+      else if (e.button === 0) mouse |= B.FIRE;
+      else if (e.button === 2) mouse |= B.STRIKE;
+      return;
+    }
+    drag = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId);
+  });
   view.addEventListener('pointermove', e => {
+    if (locked()) { dragYaw += e.movementX * DRAG; dragPitch -= e.movementY * DRAG; return; }
     if (!drag) return;
     dragYaw += (e.clientX - drag[0]) * DRAG; dragPitch -= (e.clientY - drag[1]) * DRAG;
     drag = [e.clientX, e.clientY];
   });
-  for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, () => { drag = null; });
+  for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, e => {
+    drag = null;
+    if (e.button === 0) mouse &= ~B.FIRE; else if (e.button === 2) mouse &= ~B.STRIKE; else mouse = 0;
+  });
+  view.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('pointerlockchange', () => {
+    mouse = 0;
+    $('view').classList.toggle('locked', locked());
+    $('hint').textContent = locked() ? 'Esc frees the mouse' : 'Click the view to look with the mouse';
+  });
   const showSpeed = () => { $('turnBtn').textContent = 'Turn speed: ' + SPEEDS[speed][0]; };
   $('turnBtn').addEventListener('click', () => { speed = (speed + 1) % SPEEDS.length; store.set('turn', speed); showSpeed(); });
   showSpeed();
@@ -251,7 +282,7 @@ function wire() {
 }
 
 async function boot() {
-  ctx = $('screen').getContext('2d'); mapCtx = $('map').getContext('2d');
+  mapCtx = $('map').getContext('2d');
   const bytes = await (await fetch('bulkhead.wasm')).arrayBuffer();
   ex = (await WebAssembly.instantiate(bytes, { env: {} })).instance.exports;
   if (ex.__wasm_call_ctors) ex.__wasm_call_ctors();
@@ -259,7 +290,14 @@ async function boot() {
   st = grab(ST * 4); tex = grab(TEXB); lm = grab(LM * 4); fb = grab(W * H * 4); out = grab(OUT);
   new Int32Array(ex.memory.buffer, lm, LM).fill(0);
   ex.bh_textures(tex, TEXB);
-  image = new ImageData(new Uint8ClampedArray(ex.memory.buffer, fb, W * H * 4), W, H);
+  // The graphics card draws the view. Without one, the Blood software view takes over.
+  try { view3d = ex.bh_light ? BH_VIEW.make($('screen'), () => ex.memory, tex) : null; } catch (err) { console.warn('3D view unavailable:', err.message); view3d = null; }
+  if (!view3d) {
+    const old = $('screen'), plain = old.cloneNode(false);
+    plain.width = W; plain.height = H; old.replaceWith(plain);
+    ctx = plain.getContext('2d');
+    image = new ImageData(new Uint8ClampedArray(ex.memory.buffer, fb, W * H * 4), W, H);
+  }
   wire(); setMode(false);
   const saved = store.get('world', null);
   const seed = newSeed();

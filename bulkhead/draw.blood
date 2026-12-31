@@ -233,7 +233,8 @@ pub fn Game.draw(g: Game, tex: [u8], lm: [i32], mut fb: [u8], w: i32, h: i32, fr
     let hscale = wf / (2.0 * FOV)
     let bob = std.f64.sin(g.walked.to_f64() / 256.0 * 5.2) * hf * 0.007
     // Looking up or down slides the horizon (the walls stay upright, as in the old 3D games).
-    let horizon = hf / 2.0 + bob + std.f64.tan(radians(g.pitch)) * hscale
+    let tilt = if g.pitch > 380 { 380 } else if g.pitch < -380 { -380 } else { g.pitch }
+    let horizon = hf / 2.0 + bob + std.f64.tan(radians(tilt)) * hscale
     let shot_age = g.ticks - g.shot
     let burst = if shot_age < 3 { 1.6 } else { 0.0 }
     let amb: f64 = 0.035

@@ -455,7 +455,7 @@ jobs:
         run: |
           html=$(curl -sf https://dxedge.net/bulkhead/)
           echo "$html" | grep -q '<title>Bulkhead</title>' || { echo "ERROR: /bulkhead/ is not the game"; exit 1; }
-          for F in game.js style.css bulkhead.wasm audio/shot.mp3 NOTICE.txt; do
+          for F in game.js view.js style.css bulkhead.wasm audio/shot.mp3 NOTICE.txt; do
             code=$(curl -s -o /tmp/bulkhead -w '%{http_code}' "https://dxedge.net/bulkhead/$F")
             echo "/bulkhead/$F $code"
             [ "$code" = "200" ] || { echo "ERROR: /bulkhead/$F is not 200"; exit 1; }

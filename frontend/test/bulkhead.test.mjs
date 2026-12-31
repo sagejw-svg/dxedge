@@ -25,7 +25,7 @@ async function load() {
 
 test('the page script and the build agree on the functions', async () => {
   const g = await load();
-  for (const name of ['bh_textures', 'bh_new', 'bh_tick', 'bh_look', 'bh_draw', 'bh_text', 'blood_alloc', 'memory']) {
+  for (const name of ['bh_textures', 'bh_new', 'bh_tick', 'bh_look', 'bh_light', 'bh_draw', 'bh_text', 'blood_alloc', 'memory']) {
     assert.ok(g.ex[name], name + ' is exported');
   }
 });
@@ -83,12 +83,38 @@ test('looking around and up and down costs no time, and still draws', async () =
   assert.equal(g.ex.bh_look(g.st, ST, 100, 50), 50, 'tilted up');
   assert.equal(g.state()[3], (a + 100) % 4096, 'turned');
   assert.equal(g.state()[13], 0, 'no time passed');
-  assert.equal(g.ex.bh_look(g.st, ST, 0, 9000), 380, 'stops at the top');
+  assert.equal(g.ex.bh_look(g.st, ST, 0, 9000), 1000, 'stops at the top');
   g.ex.bh_draw(g.st, ST, g.tex, TEXB, g.lm, LM, g.fb, W * H * 4, W, H, 1000, 0);
-  assert.equal(g.ex.bh_look(g.st, ST, 0, -9000), -380, 'stops at the bottom');
+  assert.equal(g.ex.bh_look(g.st, ST, 0, -9000), -1000, 'stops at the bottom');
   g.ex.bh_draw(g.st, ST, g.tex, TEXB, g.lm, LM, g.fb, W * H * 4, W, H, 1000, 0);
   const px = new Uint8Array(g.ex.memory.buffer, g.fb, W * H * 4);
   let lit = 0;
   for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] > 0) lit++;
   assert.ok(lit > W * H / 2, 'most of the screen is drawn');
+});
+
+test('walking eases in and glides out, and the light map is there for the 3D view', async () => {
+  const g = await load();
+  g.start(7);
+  const x = g.state()[1], y = g.state()[2];
+  g.tick(1);
+  const first = Math.abs(g.state()[1] - x) + Math.abs(g.state()[2] - y);
+  assert.ok(first > 0 && first < 20, 'the first step is short');
+  for (let i = 0; i < 8; i++) g.tick(1);
+  assert.ok(g.state()[36] !== 0 || g.state()[37] !== 0, 'moving');
+  for (let i = 0; i < 6; i++) g.tick(0);
+  assert.equal(g.state()[36], 0); assert.equal(g.state()[37], 0);
+  const hash = g.ex.bh_light(g.st, ST, g.lm, LM);
+  const lm = new Int32Array(g.ex.memory.buffer, g.lm, LM);
+  assert.equal(lm[0], hash);
+  assert.ok(lm.slice(1).some(v => v > 0), 'some corner of the deck is lit');
+});
+
+test('the 3D view script is in step with the page', () => {
+  const dir = new URL('../public/bulkhead/', import.meta.url);
+  const html = readFileSync(new URL('index.html', dir), 'utf8');
+  assert.ok(html.indexOf('view.js') < html.indexOf('game.js') && html.includes('view.js'), 'view.js loads before game.js');
+  const view = readFileSync(new URL('view.js', dir), 'utf8');
+  assert.match(view, /const BH_VIEW/);
+  assert.doesNotThrow(() => new Function(view));
 });
