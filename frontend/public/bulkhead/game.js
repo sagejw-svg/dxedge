@@ -96,7 +96,8 @@ function drawMap(s) {
     const v = s[HEAD + y * MAXW + x];
     if (v < 256) continue;
     const t = v % 16;
-    c.fillStyle = t === 0 ? '#3a4a58' : t === 2 ? '#c9a227' : t === 3 ? '#5a6a48' : t === 4 ? '#ff4a3a' : t === 5 || t === 6 ? '#4fe08a' : '#11161b';
+    // Floor, doors, the way out, things still worth using, and furniture.
+    c.fillStyle = t === 0 ? '#3a4a58' : t === 2 ? '#c9a227' : t === 3 ? '#5a6a48' : t === 4 ? '#ff4a3a' : t === 5 || t === 6 ? '#4fe08a' : t === 7 || t === 10 || t === 12 || t === 14 ? '#5cc8ff' : t >= 9 ? '#25313c' : '#11161b';
     c.fillRect(x * px, y * px, px, px);
   }
   const ax = s[1] / 256 * px, ay = s[2] / 256 * px, a = s[3] / 4096 * Math.PI * 2;
@@ -300,7 +301,9 @@ async function boot() {
   }
   wire(); setMode(false);
   const saved = store.get('world', null);
-  const seed = newSeed();
+  // A link ending in ?world=1234 starts in that world.
+  const asked = Number(new URLSearchParams(location.search).get('world')) | 0;
+  const seed = asked > 0 && asked < 100000 ? asked : newSeed();
   takeLog(ex.bh_new(st, ST, seed, world.cls, 0, out, OUT)); hud();
   const buttons = [button('Start in a new world', true, () => startRun(seed, 0), 'Begin on Deck 1 of a freshly built station.')];
   if (saved && saved.seed) buttons.push(button('Return to world ' + saved.seed, false, () => startRun(saved.seed, saved.repeats + 1), 'Play the last world again from Deck 1. Every deck is exactly as it was, and points count 1.5 times more.'));

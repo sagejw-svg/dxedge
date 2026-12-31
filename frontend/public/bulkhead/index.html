@@ -17,7 +17,7 @@
 
   <div id="view">
     <canvas id="screen" width="480" height="300" title="Click here to look with the mouse; Esc frees it. On a phone, drag to look. Looking is free: time does not pass."></canvas>
-    <canvas id="map" width="104" height="104" title="Map of the ground you have seen. The bright dot is you. Green is the way out, red a locked door."></canvas>
+    <canvas id="map" width="104" height="104" title="Map of the ground you have seen. The bright dot is you. Green is the way out, red a locked door, blue something still worth using."></canvas>
     <div id="hurt"></div>
     <div id="aim" title="Where you are aiming."></div>
     <div id="hint" title="Click the view and the mouse stays in the window, so moving it looks around. Esc frees it. Then the left button fires and the right button strikes.">Click the view to look with the mouse</div>
@@ -57,7 +57,7 @@
     <div class="pad">
       <button data-b="64" class="act" title="Strike the hostile creature in front of you. Hold to keep striking. Key: Q.">Strike<small>Q</small></button>
       <button data-b="128" class="act" title="Fire the sidearm. Costs 3 energy and is loud: nearby hostile creatures wake. Hold to keep firing. Key: F.">Fire<small>F</small></button>
-      <button data-once="256" class="act" id="useBtn" title="Open the door ahead, or talk to a friendly creature. Key: E or Space.">Use<small>E</small></button>
+      <button data-once="256" class="act" id="useBtn" title="Open the door ahead, talk to a friendly creature, search a crate or locker, read a terminal, or use a med station. Things you can use have a light on them. Key: E or Space.">Use<small>E</small></button>
       <button data-once="512" title="Use a medkit: restores 12 health. Key: H.">Medkit<small>H</small></button>
       <button data-wait="1" title="Wait. Hold to let time pass. Key: X or full stop.">Wait<small>X</small></button>
       <button id="modeBtn" title="Switch between turn-based and live. Key: Enter.">Live<small>Enter</small></button>
