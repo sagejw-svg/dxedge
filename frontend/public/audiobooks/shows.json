@@ -135,6 +135,13 @@
      "duration": "1038",
      "episode": "18",
      "mp3": "/audiobooks/media/eleven-seconds-18-the-big-score.mp3"
+    },
+    {
+     "title": "Eleven Seconds, Chapter 19: Too Many",
+     "date": "2027-01-01T05:30:00-08:00",
+     "duration": "885",
+     "episode": "19",
+     "mp3": "/audiobooks/media/eleven-seconds-19-too-many.mp3"
     }
    ]
   },
