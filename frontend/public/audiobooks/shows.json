@@ -121,6 +121,13 @@
      "duration": "1008",
      "episode": "16",
      "mp3": "/audiobooks/media/eleven-seconds-16-help-desk.mp3"
+    },
+    {
+     "title": "Eleven Seconds, Chapter 17: Haunted",
+     "date": "2026-12-31T21:30:00-08:00",
+     "duration": "948",
+     "episode": "17",
+     "mp3": "/audiobooks/media/eleven-seconds-17-haunted.mp3"
     }
    ]
   },
