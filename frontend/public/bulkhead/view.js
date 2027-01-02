@@ -214,6 +214,7 @@ const BH_VIEW = (() => {
   const persp = (tanHalf, aspect, near, far) => new Float32Array([
     1 / (tanHalf * aspect), 0, 0, 0, 0, 1 / tanHalf, 0, 0,
     0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
+  const scale = k => new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]);
   const translate = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
   const rotX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
   const rotY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
@@ -461,7 +462,16 @@ const BH_VIEW = (() => {
       box(0, 0.50, 0, 0.44, 0.06, 0.44, [0.42, 0.30, 0.03]); box(0, 0.035, 0, 0.50, 0.07, 0.50, dark);
       box(0.24, 0.20, 0.20, 0.05, 0.40, 0.05, dark, 0, rotZ(0.3));
     });
-    return { data: new Float32Array(v), kinds };
+    // How much floor each model covers, so furniture can be fitted to its square.
+    const bounds = {};
+    for (const name in kinds) {
+      const bb = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+      for (const p of kinds[name]) for (let i = p.start; i < p.start + p.count; i++) {
+        bb.x0 = Math.min(bb.x0, v[i * 10]); bb.x1 = Math.max(bb.x1, v[i * 10]); bb.z0 = Math.min(bb.z0, v[i * 10 + 2]); bb.z1 = Math.max(bb.z1, v[i * 10 + 2]);
+      }
+      bounds[name] = bb;
+    }
+    return { data: new Float32Array(v), kinds, bounds };
   }
 
   // How a part is held at this moment. t is seconds, w the stride, mv how hard it is moving (0 to 1).
@@ -662,10 +672,14 @@ const BH_VIEW = (() => {
         }
         if (t === 7 || t >= 9) {
           // Furniture stands with its back to a wall.
-          let dir = [0, 1];
-          for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const n = tile(x + dx, y + dy); if (n === 1 || n === 8) { dir = [-dx, -dy]; break; } }
+          // The rules push it back against the first wall found north, east, south, west; so do we.
+          let dir = [0, 1], backed = false;
+          for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const n = tile(x + dx, y + dy); if (n === 1 || n === 8) { dir = [-dx, -dy]; backed = true; break; } }
           const name = t === 7 ? 'med' : t === 9 ? 'scene' + Math.min(4, s[0]) : ['crate', 'crateOpen', 'locker', 'lockerOpen', 'terminal', 'dead'][t - 10];
-          props.push({ name, m: mul(translate(x + 0.5, 0, y + 0.5), rotY(Math.atan2(dir[0], dir[1]))), l: lightAt(lm, x + 0.5, y + 0.5) });
+          // Sized to the part of the square it really blocks (0.625 of it), with its back on the wall.
+          const bb = models.bounds[name], k = Math.min(0.88, 0.6 / (bb.x1 - bb.x0), 0.6 / (bb.z1 - bb.z0));
+          const fit = mul(translate(-(bb.x0 + bb.x1) / 2 * k, 0, backed ? -0.495 - bb.z0 * k : -(bb.z0 + bb.z1) / 2 * k), scale(k));
+          props.push({ name, m: mul(mul(translate(x + 0.5, 0, y + 0.5), rotY(Math.atan2(dir[0], dir[1]))), fit), l: lightAt(lm, x + 0.5, y + 0.5) });
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, deck.buf);

@@ -157,3 +157,28 @@ test "rooms are furnished, nothing is cut off, and a crate can be searched once"
     }
     assert crates == 1
 }
+
+test "furniture leaves room to walk: every open square holds a body, and you can brush past a crate" {
+    for seed in 1..41i32 {
+        let g = Game.new(seed, 0, 0)
+        for d in 0..DECKS {
+            g.enter(d)
+            for y in 0..g.h {
+                for x in 0..g.w {
+                    if open_tile(g.tile(x, y)) { assert g.fits(x * U + 128, y * U + 128, BODY) }
+                }
+            }
+        }
+    }
+    // A crate against the north wall of an open room.
+    let g = Game.new(7, 0, 0)
+    for y in 0..8i32 {
+        for x in 0..8i32 { g.set_tile(x, y, if x == 0 || y == 0 || x == 7 || y == 7 { T_WALL } else { T_FLOOR }) }
+    }
+    g.set_tile(3, 1, T_CRATE)
+    assert g.prop_side(3, 1) == 0
+    assert !g.fits(3 * U + 128, U + 100, BODY)
+    // Inside the crate's own square, on the room side, there is space to stand in part.
+    assert g.fits(3 * U + 128, U + 128 + 130, BODY)
+    assert g.fits(2 * U + 200, U + 128, BODY)
+}

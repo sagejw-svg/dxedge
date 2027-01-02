@@ -344,9 +344,38 @@ pub fn Game.open_at(g: Game, x: i32, y: i32) -> bool {
     open_tile(g.tile(x / U, y / U))
 }
 
+/// Furniture takes up only part of its square: a block PROP_HALF to each side, pushed
+/// back against the wall it stands by. The rest of the square is free to walk through.
+pub const PROP_HALF: i32 = 80
+pub const PROP_BACK: i32 = 48
+
+/// Which way a thing in this square is pushed back: 0 north, 1 east, 2 south, 3 west, -1 not at all.
+pub fn Game.prop_side(g: Game, x: i32, y: i32) -> i32 {
+    let n = g.tile(x, y - 1)
+    if n == T_WALL || n == T_WALL2 { return 0 }
+    let e = g.tile(x + 1, y)
+    if e == T_WALL || e == T_WALL2 { return 1 }
+    let s = g.tile(x, y + 1)
+    if s == T_WALL || s == T_WALL2 { return 2 }
+    let w = g.tile(x - 1, y)
+    if w == T_WALL || w == T_WALL2 { return 3 }
+    -1
+}
+
 /// True when a body of the given half-width fits at a point.
 pub fn Game.fits(g: Game, x: i32, y: i32, r: i32) -> bool {
-    g.open_at(x - r, y - r) && g.open_at(x + r, y - r) && g.open_at(x - r, y + r) && g.open_at(x + r, y + r)
+    for ty in ((y - r) / U)..((y + r) / U + 1) {
+        for tx in ((x - r) / U)..((x + r) / U + 1) {
+            let t = g.tile(tx, ty)
+            if open_tile(t) { continue }
+            if !prop_tile(t) { return false }
+            let side = g.prop_side(tx, ty)
+            let cx = tx * U + 128 + (if side == 1 { PROP_BACK } else if side == 3 { 0 - PROP_BACK } else { 0 })
+            let cy = ty * U + 128 + (if side == 2 { PROP_BACK } else if side == 0 { 0 - PROP_BACK } else { 0 })
+            if abs(x - cx) < r + PROP_HALF && abs(y - cy) < r + PROP_HALF { return false }
+        }
+    }
+    true
 }
 
 /// The live creature in a deck square, or -1.
